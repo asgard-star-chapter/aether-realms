@@ -12353,6 +12353,18 @@
       const hud = document.getElementById('gameHud');
       if (ts) ts.classList.add('hidden');
       if (hud) hud.classList.remove('hidden');
+      try {
+        const _isQa = typeof location !== 'undefined' && /[?&]qa=1\b/.test(location.search || '');
+        if (!_isQa && typeof connectMmo === 'function' && mmoStatus === 'offline' && mmoCfg && mmoCfg.url) {
+          setTimeout(() => {
+            try {
+              if (gameStarted && mmoStatus === 'offline' && mmoCfg.url) {
+                connectMmo(mmoCfg.url, mmoCfg.channel || 1);
+              }
+            } catch (e) {}
+          }, 1200);
+        }
+      } catch (e) {}
 
       try { renderSkillBar(); } catch (e) { console.error('skillbar error', e); }
       try { changeMap(startMapId, 8, 10.2); } catch (e) { console.error('changemap error', e); }
@@ -12682,11 +12694,15 @@
 
 
   // === Phase 1 Multiplayer Client (Native WebSocket: Same-Map Presence + Chat) ===
+  const DEFAULT_MMO_URL = 'wss://aether-mmo-server.onrender.com';
   const MMO_KEY = 'aether_mmo_cfg_v1';
-  let mmoCfg = { url: '', channel: 1 };
+  let mmoCfg = { url: DEFAULT_MMO_URL, channel: 1 };
   try {
     const _saved = JSON.parse(localStorage.getItem(MMO_KEY) || 'null');
-    if (_saved && typeof _saved === 'object') mmoCfg = { url: String(_saved.url || ''), channel: Number(_saved.channel) || 1 };
+    if (_saved && typeof _saved === 'object') {
+      const _su = String(_saved.url || '').trim();
+      mmoCfg = { url: _su || DEFAULT_MMO_URL, channel: Number(_saved.channel) || 1 };
+    }
   } catch (e) {}
   let mmoWs = null;
   let mmoStatus = 'offline'; // offline | connecting | online
