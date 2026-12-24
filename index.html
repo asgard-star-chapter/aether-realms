@@ -1587,6 +1587,7 @@
       pointer-events: auto;
     }
     #mmoChatBox.collapsed #mmoChatBody { display: none; }
+    body:has(#titleScreen:not(.hidden)) #mmoChatBox { display: none !important; }
     #mmoChatHead {
       display: flex;
       align-items: center;
@@ -1906,6 +1907,7 @@
           <div class="auth-field">
             <label for="gatePass">密碼（至少 4 字元）</label>
             <input id="gatePass" type="password" maxlength="24" placeholder="請輸入密碼" autocomplete="new-password" />
+            <div style="font-size:10.5px;color:#e9d59c;opacity:0.9;margin-top:3px;">💡 快速帳號（GuestXXX）預設密碼為 <strong style="color:#fde047;">guest_pass</strong></div>
           </div>
           <div class="auth-field" id="gatePass2Wrap">
             <label for="gatePass2">確認密碼</label>
@@ -11037,7 +11039,7 @@
     player.hideGroundDrops = !!data.hideGroundDrops;
     syncDropsBtn();
     player.powerSaver = !!data.powerSaver;
-    syncPowerSaverBtn();
+    if (typeof syncPowerSaverBtn === 'function') syncPowerSaverBtn();
     player.equip = createEmptyEquip();
     EQUIP_SLOTS.forEach(s => { player.equip[s] = data.equip?.[s] || null; });
     player.inventory = Array.isArray(data.inventory) ? data.inventory.map(it => Object.assign({}, it)) : [];
@@ -11152,6 +11154,14 @@
             <div style="font-size:11.5px;color:#5c4228;">所在地圖：${mapName} ｜ 金幣：${sv?.gold ?? player.gold}G</div>
             <div style="font-size:10.5px;color:#7c5e3f;">最後存檔：${ts}</div>
           </div>
+          <div style="margin-top:8px;padding:8px 10px;border-radius:9px;background:rgba(255,250,238,0.95);border:1px solid rgba(180,130,50,0.35);">
+            <div style="font-weight:800;font-size:12px;color:#78350f;margin-bottom:4px;">🔑 帳號與密碼管理</div>
+            <div style="font-size:11px;color:#451a03;margin-bottom:5px;">登入帳號：<strong>${currentAccount}</strong>${db[currentAccount]?.passHash === simpleHash('guest_pass') ? '<br/><span style="color:#b45309;font-weight:700;">目前使用快速帳號預設密碼：guest_pass（建議改為自訂密碼）</span>' : ''}</div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input id="profNewPass" type="text" maxlength="24" placeholder="輸入新密碼（4-24 字元）" style="flex:1;padding:6px 8px;border-radius:7px;border:1.5px solid #c9a66b;background:#fff;color:#1e293b;font-size:12px;" />
+              <button id="btnProfSetPass" type="button" class="mini-btn amber" style="padding:6px 10px;font-size:11.5px;white-space:nowrap;">修改密碼</button>
+            </div>
+          </div>
           <div class="auth-checks" style="margin-top:8px;padding:6px 10px;border-radius:9px;background:rgba(255,250,238,0.88);border:1px solid rgba(230,184,92,0.28);">
             <label class="auth-check"><input id="profRemember" type="checkbox" ${AccountStore.getRemember()?.remember && AccountStore.getRemember()?.user === currentAccount ? 'checked' : ''} /> 記住帳號密碼</label>
             <label class="auth-check"><input id="profAutoLogin" type="checkbox" ${AccountStore.getRemember()?.autoLogin && AccountStore.getRemember()?.user === currentAccount ? 'checked' : ''} /> 下次自動登入</label>
@@ -11184,6 +11194,21 @@
           };
           body.querySelector('#profRemember')?.addEventListener('change', syncRem);
           body.querySelector('#profAutoLogin')?.addEventListener('change', syncRem);
+          body.querySelector('#btnProfSetPass')?.addEventListener('click', () => {
+            const np = (body.querySelector('#profNewPass')?.value || '').trim();
+            if (np.length < 4) { toast('新密碼至少需要 4 個字元', '#fca5a5'); return; }
+            const _db = AccountStore.readAll();
+            if (!_db[currentAccount]) { toast('找不到此帳號紀錄', '#fca5a5'); return; }
+            _db[currentAccount].passHash = simpleHash(np);
+            AccountStore.writeAll(_db);
+            const _rem = AccountStore.getRemember();
+            if (_rem && _rem.user === currentAccount) {
+              _rem.passEnc = encPass(np);
+              AccountStore.setRemember(_rem);
+            }
+            toast(`✅ 已更新「${currentAccount}」的密碼！`, '#86efac');
+            renderModal();
+          });
           body.querySelector('#btnAcctClearRem')?.addEventListener('click', () => {
             AccountStore.setRemember(null);
             AccountStore.setLast(null);
@@ -12223,6 +12248,14 @@
     b.style.color = player.hideGroundDrops ? '#75685a' : '#5c3d0c';
     b.style.opacity = player.hideGroundDrops ? '0.78' : '1';
   }
+  function syncPowerSaverBtn() {
+    const b = document.getElementById('btnPowerSaver');
+    if (!b) return;
+    b.textContent = player.powerSaver ? '⚡ 省電中' : '🔋 省電';
+    b.style.borderColor = player.powerSaver ? '#16a34a' : '#5a8f5e';
+    b.style.color = player.powerSaver ? '#14532d' : '#27522b';
+    b.style.background = player.powerSaver ? '#dcfce7' : '';
+  }
   function toggleGroundDrops() {
     player.hideGroundDrops = !player.hideGroundDrops;
     syncDropsBtn();
@@ -12468,7 +12501,7 @@
         updateTitleAccountUI();
         try { initTitleScreen(); } catch (e) { console.error(e); }
         try { AudioFX.levelUp(); } catch (e) {}
-        toast(`⚡ 已使用快速帳號「${guestUser}」登入，請選擇職業！`, '#86efac');
+        toast(`⚡ 快速帳號：${guestUser}｜預設密碼：guest_pass（可在右上「👤 帳號」修改密碼）`, '#fde047');
       } catch (e) {
         const gm = document.getElementById('gateMsg');
         if (gm) gm.textContent = '快速登入異常：' + (e.message || '請重試');
@@ -12528,14 +12561,7 @@
     syncMobHpBtn();
     document.getElementById('btnToggleDrops')?.addEventListener('click', toggleGroundDrops);
     syncDropsBtn();
-    function syncPowerSaverBtn() {
-      const b = document.getElementById('btnPowerSaver');
-      if (!b) return;
-      b.textContent = player.powerSaver ? '⚡ 省電中' : '🔋 省電';
-      b.style.borderColor = player.powerSaver ? '#16a34a' : '#5a8f5e';
-      b.style.color = player.powerSaver ? '#14532d' : '#27522b';
-      b.style.background = player.powerSaver ? '#dcfce7' : '';
-    }
+
     function togglePowerSaver() {
       player.powerSaver = !player.powerSaver;
       syncPowerSaverBtn();
