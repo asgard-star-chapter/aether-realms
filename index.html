@@ -1831,7 +1831,7 @@
     margin-top: 2px;
   }
 
-    /* === v3078: 3-Slot Character Select & Create Screens (Zero backdrop-filter) === */
+    /* === v3079: 3-Slot Character Select & Create Screens (Zero backdrop-filter) === */
     body:has(#charSelectScreen:not(.hidden)) #mmoChatBox,
     body:has(#charCreateScreen:not(.hidden)) #mmoChatBox { display: none !important; }
 
@@ -2252,7 +2252,7 @@
     </div>
 
     
-    <!-- v3078: 3-Slot Character Select Screen (Lineage-style) -->
+    <!-- v3079: 3-Slot Character Select Screen (Lineage-style) -->
     <div id="charSelectScreen" class="hidden">
       <div class="cs-topbar">
         <button id="csBtnBack" type="button" class="cs-btn-back">返回</button>
@@ -2278,7 +2278,7 @@
       </div>
     </div>
 
-    <!-- v3078: Create Character Screen (9 classes + Gender + Name + 8 Bonus Stat Points) -->
+    <!-- v3079: Create Character Screen (9 classes + Gender + Name + 8 Bonus Stat Points) -->
     <div id="charCreateScreen" class="hidden">
       <div class="cc-wrap">
         <div class="cc-header">建立角色</div>
@@ -11479,7 +11479,7 @@
     return ok;
   }
 
-  // === v3078: Automatic Cloud Account & 3-Slot Roster Sync (Render + Neon PostgreSQL) ===
+  // === v3079: Automatic Cloud Account & 3-Slot Roster Sync (Render + Neon PostgreSQL) ===
   const CLOUD_BASE_FALLBACK = 'https://aether-mmo-server.onrender.com';
   let _cloudPushTimer = null;
 
@@ -11624,7 +11624,7 @@
     }
   }
 
-  // === v3078: 3-Slot Character Select & Create Controller ===
+  // === v3079: 3-Slot Character Select & Create Controller ===
   let csSelectedIdx = 0;
   let ccSelectedCls = 'vanguard';
   let ccGender = 'm';
@@ -11931,7 +11931,14 @@
     });
   }
 
-  document.getElementById('csBtnBack')?.addEventListener('click', () => logoutAccount());
+  document.getElementById('csBtnBack')?.addEventListener('click', () => {
+    logoutAccount();
+    gameStarted = false;
+    document.getElementById('charSelectScreen')?.classList.add('hidden');
+    document.getElementById('charCreateScreen')?.classList.add('hidden');
+    document.getElementById('gameHud')?.classList.add('hidden');
+    document.getElementById('titleScreen')?.classList.remove('hidden');
+  });
   document.getElementById('csBtnEnter')?.addEventListener('click', enterSelectedChar);
   document.getElementById('csBtnDelete')?.addEventListener('click', confirmDeleteSelectedChar);
   document.getElementById('ccBtnBack')?.addEventListener('click', openCharSelectScreen);
@@ -11969,6 +11976,9 @@
       }
     } catch (e) {}
     closeModal();
+    document.getElementById('charSelectScreen')?.classList.add('hidden');
+    document.getElementById('charCreateScreen')?.classList.add('hidden');
+    document.getElementById('titleScreen')?.classList.remove('hidden');
     if (gameStarted) {
       gameStarted = false;
       autoHunt = false;
