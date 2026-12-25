@@ -2,7 +2,15 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="星界紀元" />
+  <meta name="theme-color" content="#0d0b09" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <title>星界紀元：蒼穹之約 — 韓系Q版奇幻 RPG</title>
   <style>
     :root {
@@ -2149,7 +2157,315 @@
     .cc-preview-img.swapping {
       animation: ccSwapGlow 0.26s ease-out both;
     }
-</style>
+
+    /* === v3081: Lineage-M Style Bottom Dock & Upward More Menu (No backdrop-filter) === */
+    .hud-tr .toolbar-row { display: none !important; }
+    .hud-bottom {
+      bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+      z-index: 24 !important;
+    }
+    #mmoChatBox {
+      bottom: calc(152px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    #hudDiamond {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      margin-left: 5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      background: rgba(14, 38, 62, 0.85);
+      color: #bae6fd;
+      font-size: 10.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    #bottomDock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      padding: 3px 6px calc(3px + env(safe-area-inset-bottom, 0px));
+      background: linear-gradient(180deg, #221a12 0%, #120d09 100%);
+      border-top: 2px solid #9d7d47;
+      box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.58);
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .bd-bars {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      padding: 0 2px;
+    }
+    .bd-bar {
+      position: relative;
+      height: 12px;
+      border-radius: 4px;
+      background: #0b0907;
+      border: 1px solid #6b5431;
+      overflow: hidden;
+    }
+    .bd-bar-fill {
+      height: 100%;
+      width: 100%;
+      transition: width 0.14s linear;
+    }
+    .bd-bar-fill.hp { background: linear-gradient(90deg, #991b1b, #ef4444); }
+    .bd-bar-fill.mp { background: linear-gradient(90deg, #1e40af, #38bdf8); }
+    .bd-bar-txt {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      font-weight: 800;
+      color: #fff;
+      text-shadow: 0 1px 2px #000;
+      pointer-events: none;
+    }
+    .bd-nav {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 3px;
+    }
+    .bd-btn {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      height: 44px;
+      padding: 2px 1px;
+      border-radius: 7px;
+      border: 1px solid #6e5430;
+      background: linear-gradient(180deg, #352718 0%, #1d150d 100%);
+      color: #f3e4bd;
+      font-size: 10px;
+      font-weight: 800;
+      white-space: nowrap;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .bd-btn:active { transform: scale(0.95); }
+    .bd-btn.active {
+      border-color: #f5d88b;
+      background: linear-gradient(180deg, #5a421f 0%, #312310 100%);
+      color: #fff6da;
+    }
+    .bd-btn-ic { font-size: 15px; line-height: 1; }
+    .bd-btn-lb { font-size: 9.5px; line-height: 1.1; }
+    .bd-dot {
+      position: absolute;
+      top: 3px;
+      right: 4px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ef4444;
+      border: 1px solid #fef2f2;
+    }
+    .bd-exp-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 2px;
+      font-size: 9.5px;
+      font-weight: 800;
+      color: #fde68a;
+    }
+    .bd-exp-track {
+      flex: 1;
+      height: 7px;
+      border-radius: 999px;
+      background: #0b0907;
+      border: 1px solid #6b5431;
+      overflow: hidden;
+    }
+    .bd-exp-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #b45309, #facc15);
+      transition: width 0.2s ease;
+    }
+    /* Upward More Menu Popup */
+    #moreMenuPopup {
+      position: fixed;
+      right: 8px;
+      bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+      width: min(214px, calc(100vw - 24px));
+      max-height: min(62vh, 460px);
+      overflow-y: auto;
+      z-index: 42;
+      padding: 6px;
+      border-radius: 12px;
+      border: 2px solid #c5a059;
+      background: linear-gradient(180deg, rgba(28, 20, 13, 0.98) 0%, rgba(14, 10, 7, 0.98) 100%);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.68);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .mm-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(197, 160, 89, 0.28);
+      background: rgba(45, 33, 21, 0.72);
+      color: #f8ecd0;
+      font-size: 13px;
+      font-weight: 800;
+      text-align: left;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .mm-item:active { background: #4a371e; border-color: #f5d88b; }
+    .mm-ic { width: 20px; text-align: center; font-size: 15px; }
+    .mm-badge {
+      margin-left: auto;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ef4444;
+    }
+    /* Cash Shop Modal */
+    #cashShopModal {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(6, 8, 12, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+    .cshop-card {
+      width: min(460px, 100%);
+      max-height: 86vh;
+      display: flex;
+      flex-direction: column;
+      border-radius: 14px;
+      border: 2px solid #d4af37;
+      background: linear-gradient(180deg, #241b12 0%, #120d09 100%);
+      color: #f8ecd0;
+      overflow: hidden;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
+    }
+    .cshop-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.35);
+      background: rgba(15, 11, 8, 0.9);
+    }
+    .cshop-wallet {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      background: rgba(10, 8, 6, 0.88);
+      border-bottom: 1px solid rgba(212, 175, 55, 0.2);
+      font-size: 12px;
+      font-weight: 800;
+      flex-wrap: wrap;
+    }
+    .cshop-pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid #8a6c40;
+      background: #1b140d;
+    }
+    .cshop-pill.dia { border-color: #38bdf8; color: #bae6fd; background: #0c2238; }
+    .cshop-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 8px 10px 4px;
+    }
+    .cshop-tab {
+      padding: 7px 4px;
+      border-radius: 7px;
+      border: 1px solid #6e5430;
+      background: #1c150e;
+      color: #d6c39c;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .cshop-tab.active {
+      border-color: #f5d88b;
+      background: #4e391b;
+      color: #fff6da;
+    }
+    .cshop-body {
+      padding: 8px 12px 14px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .cshop-item {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid #6e5430;
+      background: linear-gradient(180deg, #2d2115 0%, #1a130c 100%);
+    }
+    .cshop-item-ic { font-size: 24px; line-height: 1; }
+    .cshop-item-name { font-size: 12.5px; font-weight: 800; color: #fef3c7; }
+    .cshop-item-desc { font-size: 10.5px; color: #cbd5e1; line-height: 1.3; flex: 1; }
+    .cshop-buy-btn {
+      width: 100%;
+      padding: 7px 6px;
+      border-radius: 7px;
+      border: 1px solid #f5d88b;
+      background: linear-gradient(180deg, #7c5b22 0%, #4d3713 100%);
+      color: #fff8e7;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .cshop-buy-btn.dia {
+      border-color: #38bdf8;
+      background: linear-gradient(180deg, #0369a1 0%, #0c4a6e 100%);
+      color: #e0f2fe;
+    }
+    .cshop-buy-btn.cash {
+      border-color: #34d399;
+      background: linear-gradient(180deg, #047857 0%, #064e3b 100%);
+      color: #d1fae5;
+    }
+    .cshop-note {
+      grid-column: 1 / -1;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px dashed rgba(251, 191, 36, 0.45);
+      background: rgba(20, 15, 10, 0.85);
+      font-size: 11px;
+      color: #fde68a;
+      line-height: 1.4;
+    }
+    /* Keep Bottom Dock hidden on title/charSelect/charCreate */
+    body:has(#titleScreen:not(.hidden)) #bottomDock,
+    body:has(#titleScreen:not(.hidden)) #moreMenuPopup,
+    body:has(#charSelectScreen:not(.hidden)) #bottomDock,
+    body:has(#charSelectScreen:not(.hidden)) #moreMenuPopup,
+    body:has(#charCreateScreen:not(.hidden)) #bottomDock,
+    body:has(#charCreateScreen:not(.hidden)) #moreMenuPopup { display: none !important; }
+  </style>
 </head>
 <body>
 <div id="regionBanner" aria-live="polite">
@@ -2356,7 +2672,7 @@
           <div class="hud-bars">
             <div class="hud-name-row">
               <span id="hudName" class="hud-name">星辰旅人</span>
-              <span id="hudGold" class="hud-gold">💰 120</span>
+              <span id="hudGold" class="hud-gold">💰 120</span><span id="hudDiamond" title="星界鑽石（點擊開啟商城）">💎 0</span>
             </div>
             <div class="bar-track">
               <div id="hudHpBar" class="bar-fill hp" style="width:100%"></div>
@@ -4879,7 +5195,7 @@
     gx: 18, gy: 21.2, facing: 'down',
     lv: 1, exp: 0, nextExp: 180,
     hp: 150, maxHp: 150, mp: 60, maxMp: 60,
-    gold: 120, faithPts: 0, guardian: 'none', guardianLevels: {}, kills: {}, bestiaryClaimed: [],
+    gold: 120, diamonds: 0, faithPts: 0, guardian: 'none', guardianLevels: {}, kills: {}, bestiaryClaimed: [],
     statPts: 0, stats: { str: 10, int: 4, dex: 6, vit: 10 },
     potHp: 6, potMp: 6,
     activePet: 'lumi', ownedPets: ['lumi'], petLevels: { lumi: 1, fox: 1, penguin: 1 }, petEvolve: {}, petAutoLoot: true, showHpBars: true, hideSkillFx: false, hideMobHpBars: false, hideGroundDrops: false, powerSaver: false,
@@ -10448,6 +10764,56 @@
     document.getElementById('hudMpBar').style.width = `${Math.max(0, (player.mp / player.maxMp) * 100)}%`;
     document.getElementById('hudMpText').textContent = `${Math.ceil(player.mp)}/${player.maxMp}`;
     document.getElementById('hudExpBar').style.width = `${Math.min(100, (player.exp / player.nextExp) * 100)}%`;
+    const hdEl = document.getElementById('hudDiamond');
+    if (hdEl) hdEl.textContent = `💎 ${Math.max(0, Number(player.diamonds) || 0)}`;
+    const bdHp = document.getElementById('bdHpBar');
+    const bdHpT = document.getElementById('bdHpText');
+    const bdMp = document.getElementById('bdMpBar');
+    const bdMpT = document.getElementById('bdMpText');
+    const bdLv = document.getElementById('bdExpLv');
+    const bdExp = document.getElementById('bdExpBar');
+    const bdExpT = document.getElementById('bdExpPct');
+    const expPctVal = Math.min(100, (player.exp / Math.max(1, player.nextExp)) * 100);
+    if (bdHp) bdHp.style.width = `${Math.max(0, (player.hp / Math.max(1, player.maxHp)) * 100)}%`;
+    if (bdHpT) bdHpT.textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
+    if (bdMp) bdMp.style.width = `${Math.max(0, (player.mp / Math.max(1, player.maxMp)) * 100)}%`;
+    if (bdMpT) bdMpT.textContent = `${Math.ceil(player.mp)}/${player.maxMp}`;
+    if (bdLv) bdLv.textContent = `Lv.${player.lv}`;
+    if (bdExp) bdExp.style.width = `${expPctVal}%`;
+    if (bdExpT) bdExpT.textContent = `${expPctVal.toFixed(1)}%`;
+    const bdWrap = document.getElementById('bottomDock');
+    if (bdWrap) bdWrap.classList.toggle('hidden', !!document.getElementById('gameHud')?.classList.contains('hidden'));
+    window.__aetherBridge = {
+      getPlayer: () => player,
+      updateHud: () => updateHud(),
+      save: (silent) => { if (typeof saveCurrentAccount === 'function') saveCurrentAccount(silent); },
+      open: (name) => {
+        const fnMap = {
+          map: typeof openMapModal === 'function' ? openMapModal : null,
+          mmo: typeof openMmoModal === 'function' ? openMmoModal : null,
+          stats: typeof openStatsModal === 'function' ? openStatsModal : null,
+          magic: typeof openMagicBookModal === 'function' ? openMagicBookModal : null,
+          bag: typeof openInventoryModal === 'function' ? openInventoryModal : null,
+          cfg: typeof openAutoHuntModal === 'function' ? openAutoHuntModal : null,
+          enhance: typeof openEnhanceModal === 'function' ? openEnhanceModal : null,
+          auction: typeof openAuctionModal === 'function' ? openAuctionModal : null,
+          rank: typeof openLeaderboardModal === 'function' ? openLeaderboardModal : null,
+          job: typeof openJobNpcModal === 'function' ? openJobNpcModal : null,
+          faith: typeof openFaithModal === 'function' ? openFaithModal : null,
+          zodiac: typeof openZodiacModal === 'function' ? openZodiacModal : null,
+          mount: typeof openMountModal === 'function' ? openMountModal : null,
+          pet: typeof openPetModal === 'function' ? openPetModal : null,
+          bestiary: typeof openBestiaryModal === 'function' ? openBestiaryModal : null,
+          checkin: typeof openCheckInModal === 'function' ? openCheckInModal : null,
+          festival: typeof openFestivalModal === 'function' ? openFestivalModal : null,
+          account: typeof openAccountModal === 'function' ? openAccountModal : null,
+          guide: typeof openGuideModal === 'function' ? openGuideModal : null,
+          appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
+        };
+        if (fnMap[name]) fnMap[name]();
+      },
+      toast: (msg, color) => { if (typeof toast === 'function') toast(msg, color); }
+    };
     const gList = getActiveGuardians();
     const g0 = gList.length ? GUARDIANS[gList[0]] : GUARDIANS.none;
     document.getElementById('hudFaith').textContent = gList.length > 1
@@ -11318,6 +11684,7 @@
       hp: Math.max(1, Math.round(player.hp)),
       mp: Math.max(0, Math.round(player.mp)),
       gold: player.gold,
+      diamonds: Math.max(0, Number(player.diamonds) || 0),
       faithPts: player.faithPts,
       equipAlert: isEquipAlertOn(),
       guardian: player.guardian,
@@ -11391,6 +11758,7 @@
     player.exp = Math.max(0, Number(data.exp) || 0);
     player.nextExp = Math.max(calcNextExp(player.lv), Number(data.nextExp) || 180);
     player.gold = Math.max(0, Number(data.gold) || 0);
+    player.diamonds = Math.max(0, Number(data.diamonds) || 0);
     player.faithPts = Math.max(0, Number(data.faithPts) || 0);
     player.equipAlert = data.equipAlert !== false;
     player.guardian = data.guardian || 'none';
@@ -17047,5 +17415,345 @@
 })();
 </script>
 
+
+  <!-- v3081: Lineage-M Style Bottom Dock -->
+  <div id="bottomDock" class="hidden" aria-label="主功能列">
+    <div class="bd-bars">
+      <div class="bd-bar"><div id="bdHpBar" class="bd-bar-fill hp"></div><span id="bdHpText" class="bd-bar-txt">150/150</span></div>
+      <div class="bd-bar"><div id="bdMpBar" class="bd-bar-fill mp"></div><span id="bdMpText" class="bd-bar-txt">60/60</span></div>
+    </div>
+    <div class="bd-nav">
+      <button type="button" class="bd-btn" data-bd="hunt"><span class="bd-btn-ic">⚔️</span><span class="bd-btn-lb">狩獵場</span></button>
+      <button type="button" class="bd-btn" data-bd="chat"><span class="bd-btn-ic">💬</span><span class="bd-btn-lb">聊天</span></button>
+      <button type="button" class="bd-btn" data-bd="char"><span class="bd-btn-ic">👤</span><span class="bd-btn-lb">角色</span></button>
+      <button type="button" class="bd-btn" data-bd="magic"><span class="bd-btn-ic">📖</span><span class="bd-btn-lb">魔法</span></button>
+      <button type="button" class="bd-btn" data-bd="bag"><span class="bd-btn-ic">🎒</span><span class="bd-btn-lb">背包</span></button>
+      <button type="button" class="bd-btn" data-bd="cfg"><span class="bd-btn-ic">⚙️</span><span class="bd-btn-lb">設定</span></button>
+      <button type="button" class="bd-btn" id="bdBtnMore" data-bd="more"><span class="bd-btn-ic">⊞</span><span class="bd-btn-lb">更多</span><span class="bd-dot"></span></button>
+    </div>
+    <div class="bd-exp-row">
+      <span id="bdExpLv">Lv.1</span>
+      <div class="bd-exp-track"><div id="bdExpBar" class="bd-exp-fill"></div></div>
+      <span id="bdExpPct">0.0%</span>
+    </div>
+  </div>
+
+  <!-- v3081: Upward More Menu Popup -->
+  <div id="moreMenuPopup" class="hidden" role="menu">
+    <button type="button" class="mm-item" data-mm="shop"><span class="mm-ic">💎</span><span>星界商城</span><span class="mm-badge"></span></button>
+    <button type="button" class="mm-item" data-mm="enhance"><span class="mm-ic">🔨</span><span>製作強化</span></button>
+    <button type="button" class="mm-item" data-mm="auction"><span class="mm-ic">⚖️</span><span>交易所</span></button>
+    <button type="button" class="mm-item" data-mm="rank"><span class="mm-ic">🏆</span><span>排行榜</span></button>
+    <button type="button" class="mm-item" data-mm="job"><span class="mm-ic">⚔️</span><span>轉職</span></button>
+    <button type="button" class="mm-item" data-mm="faith"><span class="mm-ic">✨</span><span>守護神祝福</span></button>
+    <button type="button" class="mm-item" data-mm="zodiac"><span class="mm-ic">♈</span><span>星宮挑戰</span></button>
+    <button type="button" class="mm-item" data-mm="mount"><span class="mm-ic">🐴</span><span>坐騎</span></button>
+    <button type="button" class="mm-item" data-mm="pet"><span class="mm-ic">🐾</span><span>寵物</span></button>
+    <button type="button" class="mm-item" data-mm="bestiary"><span class="mm-ic">📕</span><span>怪物圖鑑</span></button>
+    <button type="button" class="mm-item" data-mm="checkin"><span class="mm-ic">📅</span><span>每日簽到</span></button>
+    <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
+    <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
+    <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
+  </div>
+
+  <!-- v3081: Dual-Currency Cash Shop Modal -->
+  <div id="cashShopModal" class="hidden" role="dialog" aria-modal="true" aria-label="星界商城">
+    <div class="cshop-card">
+      <div class="cshop-head">
+        <div style="font-size:15px;font-weight:900;color:#fde68a;">💎 星界商城</div>
+        <button id="cshopCloseBtn" type="button" style="background:none;border:1px solid #8a6c40;color:#fde68a;border-radius:6px;padding:3px 9px;font-weight:800;cursor:pointer;">✕</button>
+      </div>
+      <div class="cshop-wallet">
+        <span class="cshop-pill" id="cshopGoldText">💰 0</span>
+        <span class="cshop-pill dia" id="cshopDiaText">💎 0</span>
+        <button id="cshopTestDiaBtn" type="button" style="margin-left:auto;padding:3px 8px;border-radius:999px;border:1px solid #38bdf8;background:#0c4a6e;color:#e0f2fe;font-size:10.5px;font-weight:800;cursor:pointer;">🎁 領取測試 50 鑽</button>
+      </div>
+      <div class="cshop-tabs">
+        <button type="button" class="cshop-tab active" data-ctab="featured">推薦／月卡</button>
+        <button type="button" class="cshop-tab" data-ctab="items">便捷道具</button>
+        <button type="button" class="cshop-tab" data-ctab="cosmetic">外觀／坐騎</button>
+        <button type="button" class="cshop-tab" data-ctab="topup">鑽石儲值</button>
+      </div>
+      <div id="cshopBody" class="cshop-body"></div>
+    </div>
+  </div>
+
+  <script>
+  (function initV3081DockAndShop() {
+    const dock = document.getElementById('bottomDock');
+    const popup = document.getElementById('moreMenuPopup');
+    const btnMore = document.getElementById('bdBtnMore');
+    const cshop = document.getElementById('cashShopModal');
+    let cshopTab = 'featured';
+
+    function bridge() { return window.__aetherBridge || null; }
+    function safeToast(msg, color) {
+      try {
+        if (bridge()?.toast) bridge().toast(msg, color || '#fde68a');
+        else if (typeof toast === 'function') toast(msg, color || '#fde68a');
+      } catch (e) {}
+    }
+
+    function syncDockVisibility() {
+      const hud = document.getElementById('gameHud');
+      const show = hud && !hud.classList.contains('hidden');
+      if (dock) dock.classList.toggle('hidden', !show);
+      if (!show && popup) popup.classList.add('hidden');
+    }
+
+    const hudEl = document.getElementById('gameHud');
+    if (hudEl && typeof MutationObserver !== 'undefined') {
+      new MutationObserver(syncDockVisibility).observe(hudEl, { attributes: true, attributeFilter: ['class'] });
+    }
+    syncDockVisibility();
+
+    function closeMore() {
+      if (popup) popup.classList.add('hidden');
+      if (btnMore) btnMore.classList.remove('active');
+    }
+
+    dock?.addEventListener('click', (e) => {
+      const b = e.target.closest('.bd-btn');
+      if (!b) return;
+      const k = b.dataset.bd;
+      if (k === 'more') {
+        const open = popup.classList.contains('hidden');
+        popup.classList.toggle('hidden', !open);
+        btnMore.classList.toggle('active', open);
+        return;
+      }
+      closeMore();
+      try {
+        const br = bridge();
+        if (k === 'hunt') br?.open('map');
+        else if (k === 'chat') {
+          const cb = document.getElementById('mmoChatBox');
+          if (cb) cb.classList.toggle('collapsed');
+          else br?.open('mmo');
+        } else if (k === 'char') br?.open('stats');
+        else if (k === 'magic') br?.open('magic');
+        else if (k === 'bag') br?.open('bag');
+        else if (k === 'cfg') br?.open('cfg');
+      } catch (err) {
+        console.warn('v3081 dock error:', err);
+      }
+    });
+
+    popup?.addEventListener('click', (e) => {
+      const b = e.target.closest('.mm-item');
+      if (!b) return;
+      const k = b.dataset.mm;
+      closeMore();
+      try {
+        if (k === 'shop') window.openCashShopModal();
+        else bridge()?.open(k);
+      } catch (err) {
+        console.warn('v3081 more menu error:', err);
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!popup || popup.classList.contains('hidden')) return;
+      if (popup.contains(e.target) || (btnMore && btnMore.contains(e.target))) return;
+      closeMore();
+    });
+
+    document.getElementById('hudDiamond')?.addEventListener('click', () => window.openCashShopModal());
+
+    function getPlayerRef() {
+      return bridge()?.getPlayer() || null;
+    }
+
+    function syncWallet() {
+      const p = getPlayerRef();
+      const g = Math.max(0, Number(p?.gold || 0));
+      const d = Math.max(0, Number(p?.diamonds || 0));
+      const ge = document.getElementById('cshopGoldText');
+      const de = document.getElementById('cshopDiaText');
+      if (ge) ge.textContent = `💰 ${g}`;
+      if (de) de.textContent = `💎 ${d}`;
+      try { bridge()?.updateHud(); } catch (e) {}
+    }
+
+    function renderCashShop() {
+      syncWallet();
+      const body = document.getElementById('cshopBody');
+      if (!body) return;
+      let html = '';
+      if (cshopTab === 'featured') {
+        html = `
+          <div class="cshop-item">
+            <div class="cshop-item-ic">🌙</div>
+            <div class="cshop-item-name">星界榮耀月卡</div>
+            <div class="cshop-item-desc">立即領 300 鑽＋每日登入 50 鑽＋掛機經驗 +15%（30天）</div>
+            <button type="button" class="cshop-buy-btn cash" data-buy="cash:monthly">NT$ 150（待串接金流）</button>
+          </div>
+          <div class="cshop-item">
+            <div class="cshop-item-ic">🎁</div>
+            <div class="cshop-item-name">冒險者首儲禮包</div>
+            <div class="cshop-item-desc">內含 200 鑽、生命/魔力藥水各 20 瓶與限定稱號</div>
+            <button type="button" class="cshop-buy-btn cash" data-buy="cash:starter">NT$ 60（待串接金流）</button>
+          </div>
+          <div class="cshop-item">
+            <div class="cshop-item-ic">⚡</div>
+            <div class="cshop-item-name">成長通行證</div>
+            <div class="cshop-item-desc">依等級解鎖大量星界鑽石、強化素材與坐騎外觀</div>
+            <button type="button" class="cshop-buy-btn cash" data-buy="cash:pass">NT$ 290（待串接金流）</button>
+          </div>
+          <div class="cshop-item">
+            <div class="cshop-item-ic">🧪</div>
+            <div class="cshop-item-name">補給大禮盒</div>
+            <div class="cshop-item-desc">生命藥水 ×10 ＋ 魔力藥水 ×10</div>
+            <button type="button" class="cshop-buy-btn" data-buy="gold:potpack">💰 80 購買</button>
+          </div>
+          <div class="cshop-note">💡 已建立 <strong>金幣／星界鑽石雙貨幣架構</strong>。實際新台幣付款按鈕已預留 <strong>綠界 ECPay／藍新 NewebPay／Stripe</strong> 訂單接口，申請好金流商店代號後即可開通收款。</div>`;
+      } else if (cshopTab === 'items') {
+        html = `
+          <div class="cshop-item">
+            <div class="cshop-item-ic">🧪</div>
+            <div class="cshop-item-name">生命藥水 ×10</div>
+            <div class="cshop-item-desc">補充冒險續航力的紅藥水</div>
+            <button type="button" class="cshop-buy-btn" data-buy="gold:hp10">💰 50 購買</button>
+          </div>
+          <div class="cshop-item">
+            <div class="cshop-item-ic">💧</div>
+            <div class="cshop-item-name">魔力藥水 ×10</div>
+            <div class="cshop-item-desc">釋放技能必備的藍藥水</div>
+            <button type="button" class="cshop-buy-btn" data-buy="gold:mp10">💰 50 購買</button>
+          </div>
+          <div class="cshop-item">
+            <div class="cshop-item-ic">💰</div>
+            <div class="cshop-item-name">金幣補給袋</div>
+            <div class="cshop-item-desc">立即獲得 +500 金幣</div>
+            <button type="button" class="cshop-buy-btn dia" data-buy="dia:gold500">💎 15 兌換</button>
+          </div>
+          <div class="cshop-item">
+            <div class="cshop-item-ic">✨</div>
+            <div class="cshop-item-name">瞬間全滿祝福</div>
+            <div class="cshop-item-desc">HP 與 MP 立即恢復至 100%</div>
+            <button type="button" class="cshop-buy-btn dia" data-buy="dia:fullheal">💎 10 使用</button>
+          </div>`;
+      } else if (cshopTab === 'cosmetic') {
+        html = `
+          <div class="cshop-item">
+            <div class="cshop-item-ic">🎨</div>
+            <div class="cshop-item-name">外觀衣櫥</div>
+            <div class="cshop-item-desc">自由切換男女造型、髮型、髮色與瞳色</div>
+            <button type="button" class="cshop-buy-btn" data-buy="open:appear">前往外觀</button>
+          </div>
+          <div class="cshop-item">
+            <div class="cshop-item-ic">🐴</div>
+            <div class="cshop-item-name">坐騎殿堂</div>
+            <div class="cshop-item-desc">解鎖 24 隻全系列坐騎、進化與染色</div>
+            <button type="button" class="cshop-buy-btn" data-buy="open:mount">前往坐騎</button>
+          </div>
+          <div class="cshop-item">
+            <div class="cshop-item-ic">🐾</div>
+            <div class="cshop-item-name">精靈寵物</div>
+            <div class="cshop-item-desc">培養伴隨冒險的 Q 版守護寵物</div>
+            <button type="button" class="cshop-buy-btn" data-buy="open:pet">前往寵物</button>
+          </div>
+          <div class="cshop-item">
+            <div class="cshop-item-ic">♈</div>
+            <div class="cshop-item-name">星宮套裝</div>
+            <div class="cshop-item-desc">收集 12 星座套裝啟用完整變身外觀</div>
+            <button type="button" class="cshop-buy-btn" data-buy="open:zodiac">前往星宮</button>
+          </div>`;
+      } else if (cshopTab === 'topup') {
+        html = `
+          <div class="cshop-item">
+            <div class="cshop-item-ic">💎</div>
+            <div class="cshop-item-name">100 星界鑽石</div>
+            <div class="cshop-item-desc">輕量體驗包</div>
+            <button type="button" class="cshop-buy-btn cash" data-buy="cash:dia100">NT$ 30</button>
+          </div>
+          <div class="cshop-item">
+            <div class="cshop-item-ic">💎</div>
+            <div class="cshop-item-name">330 星界鑽石</div>
+            <div class="cshop-item-desc">含額外贈送 30 鑽</div>
+            <button type="button" class="cshop-buy-btn cash" data-buy="cash:dia330">NT$ 90</button>
+          </div>
+          <div class="cshop-item">
+            <div class="cshop-item-ic">💎</div>
+            <div class="cshop-item-name">1,200 星界鑽石</div>
+            <div class="cshop-item-desc">含額外贈送 200 鑽</div>
+            <button type="button" class="cshop-buy-btn cash" data-buy="cash:dia1200">NT$ 300</button>
+          </div>
+          <div class="cshop-item">
+            <div class="cshop-item-ic">👑</div>
+            <div class="cshop-item-name">3,600 星界鑽石</div>
+            <div class="cshop-item-desc">超值大禮包（贈 600 鑽）</div>
+            <button type="button" class="cshop-buy-btn cash" data-buy="cash:dia3600">NT$ 900</button>
+          </div>
+          <div class="cshop-note">🔒 正式營運時將由 Render 後端建立訂單並驗證綠界 ECPay / 藍新 NewebPay Webhook 簽章，再由後端將鑽石寫入 Neon 資料庫，避免前端修改刷幣。</div>`;
+      }
+      body.innerHTML = html;
+      body.querySelectorAll('[data-buy]').forEach(btn => {
+        btn.addEventListener('click', () => handleBuy(btn.dataset.buy));
+      });
+    }
+
+    function handleBuy(code) {
+      const p = getPlayerRef();
+      if (!p) return;
+      if (code.startsWith('cash:')) {
+        safeToast('金流尚未串接：請先申請綠界／藍新／Stripe 商店代號，或點上方「領取測試 50 鑽」體驗商城購買', '#fde68a');
+        return;
+      }
+      if (code.startsWith('open:')) {
+        cshop.classList.add('hidden');
+        bridge()?.open(code.slice(5));
+        return;
+      }
+      if (code === 'gold:hp10') {
+        if (p.gold < 50) return safeToast('金幣不足（需要 50 金幣）', '#fca5a5');
+        p.gold -= 50; p.potHp = (p.potHp || 0) + 10;
+        safeToast('✅ 已購買 生命藥水 ×10', '#86efac');
+      } else if (code === 'gold:mp10') {
+        if (p.gold < 50) return safeToast('金幣不足（需要 50 金幣）', '#fca5a5');
+        p.gold -= 50; p.potMp = (p.potMp || 0) + 10;
+        safeToast('✅ 已購買 魔力藥水 ×10', '#86efac');
+      } else if (code === 'gold:potpack') {
+        if (p.gold < 80) return safeToast('金幣不足（需要 80 金幣）', '#fca5a5');
+        p.gold -= 80; p.potHp = (p.potHp || 0) + 10; p.potMp = (p.potMp || 0) + 10;
+        safeToast('✅ 已購買 補給大禮盒', '#86efac');
+      } else if (code === 'dia:gold500') {
+        if ((p.diamonds || 0) < 15) return safeToast('星界鑽石不足（需要 15 鑽）', '#fca5a5');
+        p.diamonds -= 15; p.gold += 500;
+        safeToast('✅ 已兌換 +500 金幣！', '#86efac');
+      } else if (code === 'dia:fullheal') {
+        if ((p.diamonds || 0) < 10) return safeToast('星界鑽石不足（需要 10 鑽）', '#fca5a5');
+        p.diamonds -= 10; p.hp = p.maxHp; p.mp = p.maxMp;
+        safeToast('✨ HP / MP 已全滿！', '#86efac');
+      }
+      bridge()?.save(true);
+      syncWallet();
+    }
+
+    window.openCashShopModal = function() {
+      if (!cshop) return;
+      cshop.classList.remove('hidden');
+      renderCashShop();
+    };
+
+    document.getElementById('cshopCloseBtn')?.addEventListener('click', () => cshop.classList.add('hidden'));
+    cshop?.addEventListener('click', (e) => { if (e.target === cshop) cshop.classList.add('hidden'); });
+    document.querySelectorAll('.cshop-tab').forEach(t => {
+      t.addEventListener('click', () => {
+        cshopTab = t.dataset.ctab;
+        document.querySelectorAll('.cshop-tab').forEach(x => x.classList.toggle('active', x === t));
+        renderCashShop();
+      });
+    });
+    document.getElementById('cshopTestDiaBtn')?.addEventListener('click', () => {
+      const p = getPlayerRef();
+      if (!p) return;
+      p.diamonds = (p.diamonds || 0) + 50;
+      bridge()?.save(true);
+      syncWallet();
+      safeToast('🎁 已領取測試 50 星界鑽石！', '#bae6fd');
+    });
+  })();
+  </script>
 </body>
 </html>
