@@ -563,7 +563,7 @@
       align-items: flex-end;
       gap: 5px;
       pointer-events: none;
-      z-index: 30;
+      z-index: 9999;
       max-width: min(260px, 60vw);
     }
     .toast-item {
@@ -1831,7 +1831,7 @@
     margin-top: 2px;
   }
 
-    /* === v3077: 3-Slot Character Select & Create Screens (Zero backdrop-filter) === */
+    /* === v3078: 3-Slot Character Select & Create Screens (Zero backdrop-filter) === */
     body:has(#charSelectScreen:not(.hidden)) #mmoChatBox,
     body:has(#charCreateScreen:not(.hidden)) #mmoChatBox { display: none !important; }
 
@@ -2252,7 +2252,7 @@
     </div>
 
     
-    <!-- v3077: 3-Slot Character Select Screen (Lineage-style) -->
+    <!-- v3078: 3-Slot Character Select Screen (Lineage-style) -->
     <div id="charSelectScreen" class="hidden">
       <div class="cs-topbar">
         <button id="csBtnBack" type="button" class="cs-btn-back">返回</button>
@@ -2278,7 +2278,7 @@
       </div>
     </div>
 
-    <!-- v3077: Create Character Screen (9 classes + Gender + Name + 8 Bonus Stat Points) -->
+    <!-- v3078: Create Character Screen (9 classes + Gender + Name + 8 Bonus Stat Points) -->
     <div id="charCreateScreen" class="hidden">
       <div class="cc-wrap">
         <div class="cc-header">建立角色</div>
@@ -11475,7 +11475,115 @@
     const ok = AccountStore.writeAll(db);
     if (!silent) toast(ok ? `💾 已儲存「${snap.name || currentAccount}」進度` : '已暫存於本次工作階段', '#86efac');
     updateTitleAccountUI();
+    if (typeof cloudRosterPush === 'function') cloudRosterPush();
     return ok;
+  }
+
+  // === v3078: Automatic Cloud Account & 3-Slot Roster Sync (Render + Neon PostgreSQL) ===
+  const CLOUD_BASE_FALLBACK = 'https://aether-mmo-server.onrender.com';
+  let _cloudPushTimer = null;
+
+  function getCloudApiBase() {
+    try {
+      const b = (typeof getMmoHttpBase === 'function') ? getMmoHttpBase() : '';
+      if (b) return b;
+    } catch (e) {}
+    return CLOUD_BASE_FALLBACK;
+  }
+
+  function cloudRosterPush(immediate = false) {
+    try {
+      if (typeof location !== 'undefined' && /[?&]qa=1\b/.test(location.search || '')) return;
+      if (!currentAccount || typeof cloudAuth === 'undefined' || !cloudAuth.token) return;
+      const doPush = async () => {
+        try {
+          const db = AccountStore.readAll();
+          const acct = db[currentAccount];
+          if (!acct) return;
+          const chars = ensureAccountChars(acct);
+          const payload = {
+            __isRoster: true,
+            characters: chars,
+            activeCharSlot: Number(acct.activeCharSlot) || 0,
+            save: chars[Number(acct.activeCharSlot) || 0] || chars[0] || acct.save || null,
+            updatedAt: Date.now()
+          };
+          const res = await fetch(`${getCloudApiBase()}/api/character`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${cloudAuth.token}` },
+            body: JSON.stringify({ data: payload })
+          });
+          if (res.ok) {
+            const j = await res.json();
+            if (j.ok) {
+              cloudAuth.lastSaveAt = j.updatedAt || Date.now();
+              if (typeof saveCloudAuth === 'function') saveCloudAuth();
+            }
+          }
+        } catch (e) {}
+      };
+      if (_cloudPushTimer) clearTimeout(_cloudPushTimer);
+      if (immediate) doPush();
+      else _cloudPushTimer = setTimeout(doPush, 1200);
+    } catch (e) {}
+  }
+
+  async function cloudFetchWithTimeout(url, opts = {}, ms = 12000) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+    try {
+      return await fetch(url, Object.assign({}, opts, ctrl ? { signal: ctrl.signal } : {}));
+    } finally {
+      if (t) clearTimeout(t);
+    }
+  }
+
+  async function cloudRegisterAccount(user, pass) {
+    try {
+      if (typeof location !== 'undefined' && /[?&]qa=1\b/.test(location.search || '')) return false;
+      const res = await cloudFetchWithTimeout(`${getCloudApiBase()}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: user, password: pass })
+      }, 15000);
+      const j = await res.json();
+      if (res.ok && j.ok && j.token) {
+        cloudAuth.token = j.token;
+        cloudAuth.username = j.user?.username || user;
+        if (typeof saveCloudAuth === 'function') saveCloudAuth();
+        cloudRosterPush(true);
+        return true;
+      }
+      return false;
+    } catch (e) { return false; }
+  }
+
+  async function cloudLoginAndPullRoster(user, pass) {
+    try {
+      if (typeof location !== 'undefined' && /[?&]qa=1\b/.test(location.search || '')) return null;
+      const res = await cloudFetchWithTimeout(`${getCloudApiBase()}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: user, password: pass })
+      }, 15000);
+      const j = await res.json();
+      if (!res.ok || !j.ok || !j.token) return { ok: false, error: j.error || '' };
+      cloudAuth.token = j.token;
+      cloudAuth.username = j.user?.username || user;
+      if (typeof saveCloudAuth === 'function') saveCloudAuth();
+      let cloudData = null;
+      try {
+        const cr = await cloudFetchWithTimeout(`${getCloudApiBase()}/api/character`, {
+          method: 'GET',
+          headers: { 'Authorization': `Bearer ${cloudAuth.token}` }
+        }, 12000);
+        const cj = await cr.json();
+        if (cr.ok && cj.ok && cj.data) cloudData = cj.data;
+      } catch (e) {}
+      return { ok: true, username: cloudAuth.username, data: cloudData };
+    } catch (e) {
+      return { ok: false, network: true };
+    }
   }
 
   function updateTitleAccountUI() {
@@ -11516,7 +11624,7 @@
     }
   }
 
-  // === v3077: 3-Slot Character Select & Create Controller ===
+  // === v3078: 3-Slot Character Select & Create Controller ===
   let csSelectedIdx = 0;
   let ccSelectedCls = 'vanguard';
   let ccGender = 'm';
@@ -11751,6 +11859,7 @@
     acct.activeCharSlot = activeCharSlot;
     acct.save = newSave;
     AccountStore.writeAll(db);
+    if (typeof cloudRosterPush === 'function') cloudRosterPush(true);
     toast(`✨ 已建立角色「${name}」（${cls.name}）！`, '#86efac');
     openCharSelectScreen();
   }
@@ -11814,6 +11923,7 @@
         _acct.activeCharSlot = activeCharSlot;
         _acct.save = _chars[0] || null;
         AccountStore.writeAll(_db);
+        if (typeof cloudRosterPush === 'function') cloudRosterPush(true);
         closeModal();
         toast(`已刪除角色「${removed?.name || ''}」`, '#fca5a5');
         openCharSelectScreen();
@@ -13191,10 +13301,47 @@
           updateTitleAccountUI();
           try { initTitleScreen(); } catch (e) { console.error(e); }
           try { AudioFX.levelUp(); } catch (e) {}
-          toast(`🎉 帳號「${user}」創立成功！請選擇職業創建角色`, '#86efac');
+          toast(`🎉 帳號「${user}」創立成功！正在同步至雲端資料庫...`, '#86efac');
+          cloudRegisterAccount(user, pass).then(ok => {
+            if (ok) toast(`☁️ 帳號「${user}」已永久儲存至雲端！`, '#7dd3fc');
+          });
         } else {
           if (!existingKey) {
-            if (gm) gm.innerHTML = '此瀏覽器目前找不到帳號「' + user.replace(/[<>&]/g,'') + '」（預覽更新後本機存檔可能已重置）。請切換至「創立新帳號」或點下方「快速試玩」進入！';
+            if (gm) gm.textContent = '☁️ 正在從雲端資料庫搜尋帳號（若伺服器剛喚醒約需 15–30 秒）...';
+            cloudLoginAndPullRoster(user, pass).then(cl => {
+              if (cl && cl.ok) {
+                const _db = AccountStore.readAll();
+                const _uname = cl.username || user;
+                const _acct = { passHash: simpleHash(pass), createdAt: Date.now(), save: null, characters: [] };
+                if (cl.data) {
+                  if (Array.isArray(cl.data.characters)) {
+                    _acct.characters = cl.data.characters.slice(0, MAX_CHAR_SLOTS);
+                    _acct.activeCharSlot = Number(cl.data.activeCharSlot) || 0;
+                    _acct.save = _acct.characters[_acct.activeCharSlot] || _acct.characters[0] || cl.data.save || null;
+                  } else if (cl.data.classId) {
+                    _acct.characters = [cl.data];
+                    _acct.activeCharSlot = 0;
+                    _acct.save = cl.data;
+                  }
+                }
+                _db[_uname] = _acct;
+                AccountStore.writeAll(_db);
+                const wantAuto = !!document.getElementById('gateAutoLogin')?.checked;
+                const wantRem = !!document.getElementById('gateRemember')?.checked || wantAuto;
+                AccountStore.setLast(wantAuto ? _uname : null);
+                AccountStore.setRemember(wantRem ? { user: _uname, passEnc: encPass(pass), remember: true, autoLogin: wantAuto } : null);
+                currentAccount = _uname;
+                activeCharSlot = Number(_acct.activeCharSlot) || 0;
+                loadedSave = _acct.characters.length > 0;
+                if (gm) gm.textContent = '';
+                updateTitleAccountUI();
+                toast(`☁️ 已從雲端還原帳號「${_uname}」（${_acct.characters.length} 隻角色）！`, '#86efac');
+              } else if (cl && cl.network) {
+                if (gm) gm.textContent = '目前無法連上雲端伺服器，請稍後再試或點「創立新帳號」';
+              } else {
+                if (gm) gm.textContent = (cl && cl.error) ? cl.error : ('找不到帳號「' + user + '」或密碼錯誤，請確認帳密或切換至「創立新帳號」');
+              }
+            });
             return;
           }
           const rec = db[existingKey];
