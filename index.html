@@ -2465,6 +2465,116 @@
     body:has(#charSelectScreen:not(.hidden)) #moreMenuPopup,
     body:has(#charCreateScreen:not(.hidden)) #bottomDock,
     body:has(#charCreateScreen:not(.hidden)) #moreMenuPopup { display: none !important; }
+  
+    /* === v3082: Floating Lineage-Style Joystick, Unified Chat Tabs & Notice Modal === */
+    #floatJoy {
+      position: fixed;
+      width: 112px;
+      height: 112px;
+      margin-left: -56px;
+      margin-top: -56px;
+      border-radius: 50%;
+      border: 2px solid rgba(245, 216, 139, 0.72);
+      background: radial-gradient(circle, rgba(245, 216, 139, 0.14) 0%, rgba(16, 12, 8, 0.42) 72%);
+      box-shadow: 0 0 18px rgba(0, 0, 0, 0.45), inset 0 0 10px rgba(245, 216, 139, 0.2);
+      pointer-events: none;
+      z-index: 22;
+    }
+    #floatJoyKnob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 44px;
+      height: 44px;
+      margin-left: -22px;
+      margin-top: -22px;
+      border-radius: 50%;
+      border: 2px solid #f5d88b;
+      background: radial-gradient(circle at 35% 32%, #fff3cc 0%, #c5963e 65%, #5c3f14 100%);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+    }
+    .mmo-ch-tabs {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 2px;
+      padding: 4px 5px 2px;
+      background: rgba(16, 12, 8, 0.94);
+      border-bottom: 1px solid rgba(197, 160, 89, 0.25);
+    }
+    .mmo-ch-tab {
+      padding: 3px 1px;
+      border-radius: 4px;
+      border: 1px solid rgba(157, 125, 71, 0.35);
+      background: rgba(36, 26, 16, 0.85);
+      color: #d6c39c;
+      font-size: 9.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .mmo-ch-tab.active {
+      border-color: #f5d88b;
+      background: #5a421f;
+      color: #fff8e7;
+    }
+    #mmoChatLog .mmo-msg.ch-hidden { display: none; }
+    #noticeModal {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(6, 8, 12, 0.82);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .notice-card {
+      width: min(400px, 100%);
+      border-radius: 14px;
+      border: 2px solid #d4af37;
+      background: linear-gradient(180deg, #2a1f14 0%, #140e09 100%);
+      color: #f8ecd0;
+      padding: 16px 18px 14px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.72);
+    }
+    .notice-title {
+      font-size: 16px;
+      font-weight: 900;
+      color: #fde68a;
+      text-align: center;
+      margin-bottom: 10px;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.32);
+      padding-bottom: 8px;
+    }
+    .notice-list {
+      margin: 0 0 12px;
+      padding-left: 18px;
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: #f1e6cd;
+    }
+    .notice-list li { margin-bottom: 4px; }
+    .notice-opt {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #d6c39c;
+      margin-bottom: 10px;
+      cursor: pointer;
+    }
+    .notice-btn {
+      width: 100%;
+      padding: 10px;
+      border-radius: 9px;
+      border: 1.5px solid #f5d88b;
+      background: linear-gradient(180deg, #8b6625 0%, #523911 100%);
+      color: #fff8e7;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .notice-btn:active { transform: scale(0.98); }
   </style>
 </head>
 <body>
@@ -5647,6 +5757,9 @@
     el.textContent = msg;
     wrap.appendChild(el);
     setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 360); }, 2300);
+    try {
+      if (typeof window.__appendSysChat === 'function') window.__appendSysChat(msg, color);
+    } catch (e) {}
   }
 
   function spawnFloat(gx, gy, text, color = '#fff', size = 14) {
@@ -7104,6 +7217,7 @@
       if (keys['KeyA'] || keys['ArrowLeft']) sx -= 1;
       if (keys['KeyD'] || keys['ArrowRight']) sx += 1;
       if (touchDir.x || touchDir.y) { sx = touchDir.x; sy = touchDir.y; }
+      if (window.__floatJoy && window.__floatJoy.active && (window.__floatJoy.x || window.__floatJoy.y)) { sx = window.__floatJoy.x; sy = window.__floatJoy.y; }
     }
 
     const d = getDerivedStats();
@@ -7238,12 +7352,50 @@
       const _mn = getMapMin(map), _mx = getMapMax(map);
       const _nx = Math.max(_mn, Math.min(_mx, player.gx + vx * dt));
       const _ny = Math.max(_mn, Math.min(_mx, player.gy + vy * dt));
+      const _prevGx = player.gx, _prevGy = player.gy;
       const _curBlocked = !isWalkablePreBg(map, player.gx, player.gy);
       if (_curBlocked || isWalkablePreBg(map, _nx, _ny)) {
         player.gx = _nx; player.gy = _ny;
       } else {
-        if (isWalkablePreBg(map, _nx, player.gy)) player.gx = _nx;
-        if (isWalkablePreBg(map, player.gx, _ny)) player.gy = _ny;
+        let _moved = false;
+        if (isWalkablePreBg(map, _nx, player.gy)) { player.gx = _nx; _moved = true; }
+        if (isWalkablePreBg(map, player.gx, _ny)) { player.gy = _ny; _moved = true; }
+        if (!_moved) {
+          // v3082 Wall-sliding: sweep ±28°/±56°/±84° to glide smoothly along obstacle corners
+          const _baseAng = Math.atan2(vy, vx);
+          const _spd = Math.hypot(vx, vy) * dt;
+          const _offs = [0.49, -0.49, 0.98, -0.98, 1.46, -1.46];
+          for (let _i = 0; _i < _offs.length; _i++) {
+            const _a = _baseAng + _offs[_i];
+            const _tx = Math.max(_mn, Math.min(_mx, player.gx + Math.cos(_a) * _spd));
+            const _ty = Math.max(_mn, Math.min(_mx, player.gy + Math.sin(_a) * _spd));
+            if (isWalkablePreBg(map, _tx, _ty)) {
+              player.gx = _tx; player.gy = _ty; _moved = true; break;
+            }
+          }
+        }
+      }
+      // v3082 Auto-unstuck safety timer if still pinned for >0.55s while trying to move
+      const _stepDist = Math.hypot(player.gx - _prevGx, player.gy - _prevGy);
+      if (_stepDist < 0.012 * Math.max(0.5, dt * 60)) {
+        player._stuckT = (player._stuckT || 0) + dt;
+        if (player._stuckT > 0.55) {
+          let _escaped = false;
+          for (let _r = 0.6; _r <= 1.8 && !_escaped; _r += 0.6) {
+            for (let _k = 0; _k < 8; _k++) {
+              const _ang = _k * Math.PI / 4;
+              const _ex = Math.max(_mn, Math.min(_mx, player.gx + Math.cos(_ang) * _r));
+              const _ey = Math.max(_mn, Math.min(_mx, player.gy + Math.sin(_ang) * _r));
+              if (isWalkablePreBg(map, _ex, _ey)) {
+                player.gx = _ex; player.gy = _ey; _escaped = true; break;
+              }
+            }
+          }
+          if (!_escaped) { player.gx = _nx; player.gy = _ny; }
+          player._stuckT = 0;
+        }
+      } else {
+        player._stuckT = 0;
       }
     }
 
@@ -10790,6 +10942,8 @@
       open: (name) => {
         const fnMap = {
           map: typeof openMapModal === 'function' ? openMapModal : null,
+          quest: typeof openQuestModal === 'function' ? openQuestModal : null,
+          party: typeof openPartyModal === 'function' ? openPartyModal : null,
           mmo: typeof openMmoModal === 'function' ? openMmoModal : null,
           stats: typeof openStatsModal === 'function' ? openStatsModal : null,
           magic: typeof openMagicBookModal === 'function' ? openMagicBookModal : null,
@@ -14880,7 +15034,11 @@
     const log = document.getElementById('mmoChatLog');
     if (!log) return;
     const div = document.createElement('div');
+    const _ch = tag.includes('系統') ? 'sys' : (tag.includes('世界') ? 'world' : (tag.includes('隊伍') ? 'party' : (tag.includes('公會') ? 'guild' : 'map')));
     div.className = 'mmo-msg';
+    div.dataset.ch = _ch;
+    const _curTab = window.__activeChatTab || 'all';
+    if (_curTab !== 'all' && _curTab !== _ch) div.classList.add('ch-hidden');
     div.innerHTML = `<span class="mmo-tag" style="color:${color};">${escapeMmoHtml(tag)}</span><span>${escapeMmoHtml(text)}</span>`;
     log.appendChild(div);
     while (log.children.length > 60) log.removeChild(log.firstChild);
@@ -16689,6 +16847,14 @@
       </span>
     </div>
     <div id="mmoChatBody">
+      <div class="mmo-ch-tabs" id="mmoChTabs">
+        <button type="button" class="mmo-ch-tab active" data-chtab="all">全部</button>
+        <button type="button" class="mmo-ch-tab" data-chtab="world">世界</button>
+        <button type="button" class="mmo-ch-tab" data-chtab="map">地圖</button>
+        <button type="button" class="mmo-ch-tab" data-chtab="party">隊伍</button>
+        <button type="button" class="mmo-ch-tab" data-chtab="guild">公會</button>
+        <button type="button" class="mmo-ch-tab" data-chtab="sys">系統</button>
+      </div>
       <div id="mmoChatLog"><div class="mmo-msg" style="color:#c9b48a;">歡迎來到《星界紀元》！點「🌐 連線」輸入伺服器網址即可與多人同屏聊天。</div></div>
       <div id="mmoChatFoot">
         <input id="mmoChatInput" type="text" maxlength="100" placeholder="輸入訊息..." autocomplete="off" />
@@ -17440,6 +17606,8 @@
 
   <!-- v3081: Upward More Menu Popup -->
   <div id="moreMenuPopup" class="hidden" role="menu">
+    <button type="button" class="mm-item" data-mm="quest"><span class="mm-ic">📜</span><span>任務指引</span></button>
+    <button type="button" class="mm-item" data-mm="party"><span class="mm-ic">👥</span><span>隊伍組隊</span></button>
     <button type="button" class="mm-item" data-mm="shop"><span class="mm-ic">💎</span><span>星界商城</span><span class="mm-badge"></span></button>
     <button type="button" class="mm-item" data-mm="enhance"><span class="mm-ic">🔨</span><span>製作強化</span></button>
     <button type="button" class="mm-item" data-mm="auction"><span class="mm-ic">⚖️</span><span>交易所</span></button>
@@ -17753,6 +17921,184 @@
       syncWallet();
       safeToast('🎁 已領取測試 50 星界鑽石！', '#bae6fd');
     });
+  })();
+  </script>
+
+  <!-- v3082: Floating Dynamic Joystick -->
+  <div id="floatJoy" class="hidden" aria-hidden="true">
+    <div id="floatJoyKnob"></div>
+  </div>
+
+  <!-- v3082: Official Notice / Anti-Scam Confirmation Modal -->
+  <div id="noticeModal" class="hidden" role="dialog" aria-modal="true" aria-label="冒險者宣導公告">
+    <div class="notice-card">
+      <div class="notice-title">📢 官方宣導與安全提醒</div>
+      <ul class="notice-list">
+        <li><strong>防詐騙提醒</strong>：官方人員絕不會向玩家索取帳號密碼、驗證碼或要求私下轉帳。</li>
+        <li><strong>安全交易</strong>：道具交易請使用遊戲內「交易所」或面對面交易視窗，避免私下現金交易造成損失。</li>
+        <li><strong>帳號保護</strong>：建議定期更新密碼，並妥善保管個人帳號與角色資料。</li>
+        <li><strong>健康遊戲</strong>：適度遊玩、注意休息，祝各位冒險者在星界大陸旅途愉快！</li>
+      </ul>
+      <label class="notice-opt">
+        <input id="noticeSkipToday" type="checkbox" />
+        <span>今日不再顯示</span>
+      </label>
+      <button id="noticeConfirmBtn" type="button" class="notice-btn">我已閱讀並確認</button>
+    </div>
+  </div>
+
+  <script>
+  (function initV3082() {
+    // 1. Unified Chat Tabs + System Message Merge
+    window.__activeChatTab = 'all';
+    function applyChatFilter() {
+      const log = document.getElementById('mmoChatLog');
+      if (!log) return;
+      const tab = window.__activeChatTab || 'all';
+      log.querySelectorAll('.mmo-msg').forEach(el => {
+        const ch = el.dataset.ch || 'map';
+        el.classList.toggle('ch-hidden', tab !== 'all' && ch !== tab);
+      });
+      log.scrollTop = log.scrollHeight;
+    }
+    window.__appendSysChat = function(msg, color) {
+      const log = document.getElementById('mmoChatLog');
+      if (!log || !msg) return;
+      const div = document.createElement('div');
+      div.className = 'mmo-msg';
+      div.dataset.ch = 'sys';
+      const tab = window.__activeChatTab || 'all';
+      if (tab !== 'all' && tab !== 'sys') div.classList.add('ch-hidden');
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const tag = document.createElement('span');
+      tag.className = 'mmo-tag';
+      tag.style.color = color || '#fde68a';
+      tag.textContent = `[系統 ${hh}:${mm}] `;
+      const body = document.createElement('span');
+      body.textContent = String(msg);
+      div.appendChild(tag);
+      div.appendChild(body);
+      log.appendChild(div);
+      while (log.children.length > 80) log.removeChild(log.firstChild);
+      log.scrollTop = log.scrollHeight;
+    };
+    document.getElementById('mmoChTabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.mmo-ch-tab');
+      if (!btn) return;
+      window.__activeChatTab = btn.dataset.chtab || 'all';
+      document.querySelectorAll('#mmoChTabs .mmo-ch-tab').forEach(b => b.classList.toggle('active', b === btn));
+      applyChatFilter();
+    });
+
+    // 2. Lineage-Style Floating Dynamic Joystick (tap anywhere on canvas to move)
+    const fj = document.getElementById('floatJoy');
+    const knob = document.getElementById('floatJoyKnob');
+    const canvas = document.getElementById('gameCanvas') || document.querySelector('canvas');
+    window.__floatJoy = { x: 0, y: 0, active: false };
+    let fjPointerId = null;
+    let fjOriginX = 0, fjOriginY = 0;
+    const FJ_MAX_R = 40;
+
+    function isUiBlocked(target) {
+      if (!target || !target.closest) return false;
+      return !!target.closest('button, input, textarea, select, a, #bottomDock, #moreMenuPopup, #mmoChatBox, #cashShopModal, #noticeModal, #titleScreen, #charSelectScreen, #charCreateScreen, .modal-backdrop, .hud-bottom, #questBox');
+    }
+
+    function endFloatJoy() {
+      fjPointerId = null;
+      window.__floatJoy.active = false;
+      window.__floatJoy.x = 0;
+      window.__floatJoy.y = 0;
+      if (fj) fj.classList.add('hidden');
+      if (knob) knob.style.transform = 'translate(0px, 0px)';
+    }
+
+    document.addEventListener('pointerdown', (e) => {
+      const hud = document.getElementById('gameHud');
+      if (!hud || hud.classList.contains('hidden')) return;
+      if (fjPointerId !== null) return;
+      if (isUiBlocked(e.target)) return;
+      if (canvas && e.target !== canvas && e.target !== document.body && e.target !== document.getElementById('gameWrap')) return;
+      fjPointerId = e.pointerId;
+      fjOriginX = e.clientX;
+      fjOriginY = e.clientY;
+      if (fj) {
+        fj.style.left = fjOriginX + 'px';
+        fj.style.top = fjOriginY + 'px';
+        fj.classList.remove('hidden');
+      }
+      if (knob) knob.style.transform = 'translate(0px, 0px)';
+      window.__floatJoy.active = false;
+      window.__floatJoy.x = 0;
+      window.__floatJoy.y = 0;
+    }, { passive: true });
+
+    document.addEventListener('pointermove', (e) => {
+      if (fjPointerId === null || e.pointerId !== fjPointerId) return;
+      const dx = e.clientX - fjOriginX;
+      const dy = e.clientY - fjOriginY;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 6) {
+        window.__floatJoy.active = false;
+        window.__floatJoy.x = 0;
+        window.__floatJoy.y = 0;
+        if (knob) knob.style.transform = 'translate(0px, 0px)';
+        return;
+      }
+      const clamped = Math.min(FJ_MAX_R, dist);
+      const nx = dx / dist;
+      const ny = dy / dist;
+      if (knob) knob.style.transform = `translate(${nx * clamped}px, ${ny * clamped}px)`;
+      window.__floatJoy.active = true;
+      window.__floatJoy.x = nx;
+      window.__floatJoy.y = ny;
+    }, { passive: true });
+
+    document.addEventListener('pointerup', (e) => {
+      if (fjPointerId !== null && e.pointerId === fjPointerId) endFloatJoy();
+    }, { passive: true });
+    document.addEventListener('pointercancel', endFloatJoy, { passive: true });
+    window.addEventListener('blur', endFloatJoy);
+
+    // 3. Official Notice / Anti-Scam Confirmation Modal
+    const NOTICE_KEY = 'ar_notice_dismiss_date';
+    function getTodayStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    const noticeModal = document.getElementById('noticeModal');
+    let noticeShownThisSession = false;
+    function maybeShowNotice() {
+      if (noticeShownThisSession || !noticeModal) return;
+      try {
+        if (typeof location !== 'undefined' && /[?&]qa=1/.test(location.search || '')) return;
+      } catch (e) {}
+      const hud = document.getElementById('gameHud');
+      if (!hud || hud.classList.contains('hidden')) return;
+      try {
+        if (localStorage.getItem(NOTICE_KEY) === getTodayStr()) {
+          noticeShownThisSession = true;
+          return;
+        }
+      } catch (e) {}
+      noticeShownThisSession = true;
+      noticeModal.classList.remove('hidden');
+    }
+    document.getElementById('noticeConfirmBtn')?.addEventListener('click', () => {
+      try {
+        if (document.getElementById('noticeSkipToday')?.checked) {
+          localStorage.setItem(NOTICE_KEY, getTodayStr());
+        }
+      } catch (e) {}
+      noticeModal.classList.add('hidden');
+    });
+    const hudEl2 = document.getElementById('gameHud');
+    if (hudEl2 && typeof MutationObserver !== 'undefined') {
+      new MutationObserver(maybeShowNotice).observe(hudEl2, { attributes: true, attributeFilter: ['class'] });
+    }
+    window.openNoticeModal = () => { noticeModal?.classList.remove('hidden'); };
   })();
   </script>
 </body>
