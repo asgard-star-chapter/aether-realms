@@ -2080,12 +2080,41 @@
     }
     .cc-name-row input {
       flex: 1;
+      min-width: 0;
       padding: 7px 10px;
       border-radius: 7px;
       border: 1.5px solid #8a6c40;
       background: #0d0b09;
       color: #fff8e7;
       font-size: 13px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .cc-name-row input.cc-name-invalid {
+      border-color: #f87171;
+      box-shadow: 0 0 0 2px rgba(248,113,113,0.22);
+    }
+    .cc-name-rand-btn {
+      flex-shrink: 0;
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1.5px solid #c5a059;
+      background: linear-gradient(180deg, #4b381e 0%, #2b1f10 100%);
+      color: #fde68a;
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .cc-name-rand-btn:active {
+      transform: scale(0.96);
+    }
+    .cc-name-hint {
+      margin: -4px 4px 2px;
+      padding: 2px 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #f87171;
+      line-height: 1.35;
     }
     .cc-pts-box { padding: 10px 12px; border-radius: 12px; border: 1.5px solid #7d6238; background: rgba(16,13,9,0.92); }
     .cc-pts-head { text-align: center; font-size: 12px; color: #fde68a; font-weight: 800; margin-bottom: 8px; }
@@ -2300,7 +2329,9 @@
         <div class="cc-name-row">
           <label for="ccNameInput" style="font-size:13px;font-weight:800;color:#fde68a;white-space:nowrap;">名字</label>
           <input id="ccNameInput" type="text" maxlength="10" placeholder="請輸入 2~10 個字" />
+          <button id="ccBtnRandName" type="button" class="cc-name-rand-btn" title="隨機產生角色名字">🎲 隨機取名</button>
         </div>
+        <div id="ccNameHint" class="cc-name-hint hidden" role="alert" aria-live="polite"></div>
         <div class="cc-pts-box">
           <div id="ccPtsRemain" class="cc-pts-head">剩餘點數 8（自由分配初始能力值）</div>
           <div id="ccPtsRows"></div>
@@ -11817,7 +11848,15 @@
     ccGender = 'm';
     ccBonus = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
     const ni = document.getElementById('ccNameInput');
-    if (ni) ni.value = '';
+    if (ni) {
+      ni.value = '';
+      ni.classList.remove('cc-name-invalid');
+    }
+    const nh = document.getElementById('ccNameHint');
+    if (nh) {
+      nh.textContent = '';
+      nh.classList.add('hidden');
+    }
     document.getElementById('charSelectScreen')?.classList.add('hidden');
     document.getElementById('charCreateScreen')?.classList.remove('hidden');
     renderCharCreateScreen();
@@ -11834,6 +11873,12 @@
       return;
     }
     const name = (document.getElementById('ccNameInput')?.value || '').trim();
+    if (typeof validateCharNameUI === 'function' && !validateCharNameUI(true)) {
+      const niEl = document.getElementById('ccNameInput');
+      if (niEl) { niEl.focus(); niEl.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }
+      toast('角色名字請輸入 2～10 個字！', '#fca5a5');
+      return;
+    }
     if (name.length < 2 || name.length > 10) {
       toast('角色名字請輸入 2～10 個字！', '#fca5a5');
       return;
@@ -11942,6 +11987,59 @@
   document.getElementById('csBtnEnter')?.addEventListener('click', enterSelectedChar);
   document.getElementById('csBtnDelete')?.addEventListener('click', confirmDeleteSelectedChar);
   document.getElementById('ccBtnBack')?.addEventListener('click', openCharSelectScreen);
+  // === v3080: Inline Name Validation Hint & Random Name Generator ===
+  const CC_NAME_PREFIX = ['星辰','蒼穹','暮光','黎明','銀月','緋紅','霜雪','幻影','風吟','烈焰','琉璃','翠綠','暗夜','聖光','雷霆','白羽','青雲','紫晶'];
+  const CC_NAME_SUFFIX_M = ['亞瑟','萊昂','凱爾','諾亞','瑟雷','洛基','加百','雷恩','艾倫','澤諾','奧丁','卡爾'];
+  const CC_NAME_SUFFIX_F = ['艾莉','芙蕾','薇拉','莉娜','米拉','希雅','伊琳','諾雅','悠悠','蕾雅','賽琳','克蘿'];
+  const CC_NAME_SOLO_M = ['雷影','蒼刃','曜辰','燼羽','凜風','朔月','斷空','星曜','玄翼'];
+  const CC_NAME_SOLO_F = ['星語','霜華','雲璃','蝶影','暮雪','澄音','璃光','緋櫻','曉晴'];
+
+  function generateRandomCharName(gender) {
+    const isF = gender === 'f';
+    const solo = isF ? CC_NAME_SOLO_F : CC_NAME_SOLO_M;
+    const suffix = isF ? CC_NAME_SUFFIX_F : CC_NAME_SUFFIX_M;
+    const cur = (document.getElementById('ccNameInput')?.value || '').trim();
+    for (let i = 0; i < 12; i++) {
+      const candidate = Math.random() < 0.45
+        ? solo[Math.floor(Math.random() * solo.length)]
+        : CC_NAME_PREFIX[Math.floor(Math.random() * CC_NAME_PREFIX.length)] + suffix[Math.floor(Math.random() * suffix.length)];
+      if (candidate !== cur && candidate.length >= 2 && candidate.length <= 10) return candidate;
+    }
+    return isF ? '星語璃光' : '蒼穹雷影';
+  }
+
+  function validateCharNameUI(forceShowEmpty = false) {
+    const ni = document.getElementById('ccNameInput');
+    const nh = document.getElementById('ccNameHint');
+    if (!ni || !nh) return true;
+    const val = (ni.value || '').trim();
+    let msg = '';
+    if (val.length === 0) {
+      if (forceShowEmpty) msg = '請先輸入 2～10 個字的角色名字（也可點「隨機取名」）';
+    } else if (val.length < 2) {
+      msg = `名字至少需要 2 個字（目前 ${val.length} 字）`;
+    } else if (val.length > 10) {
+      msg = `名字最多 10 個字（目前 ${val.length} 字）`;
+    }
+    if (msg) {
+      nh.textContent = msg;
+      nh.classList.remove('hidden');
+      ni.classList.add('cc-name-invalid');
+      return false;
+    }
+    nh.textContent = '';
+    nh.classList.add('hidden');
+    ni.classList.remove('cc-name-invalid');
+    return val.length >= 2 && val.length <= 10;
+  }
+
+  document.getElementById('ccNameInput')?.addEventListener('input', () => validateCharNameUI(false));
+  document.getElementById('ccBtnRandName')?.addEventListener('click', () => {
+    const ni = document.getElementById('ccNameInput');
+    if (!ni) return;
+    ni.value = generateRandomCharName(ccGender);
+    validateCharNameUI(false);
+  });
   document.getElementById('ccBtnConfirm')?.addEventListener('click', confirmCreateNewChar);
   document.querySelectorAll('#charCreateScreen .cc-gender-btn').forEach(b => {
     b.addEventListener('click', () => {
