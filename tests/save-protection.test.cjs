@@ -53,3 +53,11 @@ test('every save must include a server revision, even if the level is unchanged'
   assert.doesNotThrow(() => assertSafeWrite(null, make(1, 120), null));
   assert.throws(() => assertSafeWrite({ data: make(2, 612), updatedAt: 5 }, make(2, 120), 4), { code: 'SAVE_CONFLICT' });
 });
+test('save field validation rejects cheated values', () => {
+  assert.throws(() => assertSafeWrite(null, make(999, 120), null), { code: 'SAVE_CONFLICT' });
+  assert.throws(() => assertSafeWrite({ data: make(2, 612), updatedAt: 5 }, make(2, 99999999), 5), { code: 'SAVE_CONFLICT' });
+  assert.throws(() => assertSafeWrite({ data: make(2, 612), updatedAt: 5 }, make(50, 612), 5), { code: 'SAVE_CONFLICT' });
+  const bad = make(2, 612); bad.characters[0].inventory = [{ name: 'x', lv: 1, atk: 999999 }];
+  assert.throws(() => assertSafeWrite({ data: make(2, 612), updatedAt: 5 }, bad, 5), { code: 'SAVE_CONFLICT' });
+  assert.doesNotThrow(() => assertSafeWrite({ data: make(2, 612), updatedAt: 5 }, make(3, 1500), 5));
+});
