@@ -386,3 +386,38 @@ test('guide lists 13 equipment slots incl medal (v3090)', () => {
   assert.doesNotMatch(index, /12 部位手繪裝備/);
   assert.match(index, /v3090/);
 });
+
+test('guardian star tiers add special attrs (v3091)', () => {
+  assert.match(index, /function getGuardianStar\(id\)/);
+  assert.match(index, /Math\.min\(5, Math\.floor\(getGuardianLv\(id\) \/ 10\)\)/);
+  assert.match(index, /out\.dmgRed = star \* 0\.02; out\.lifesteal = star \* 0\.005/);
+  assert.match(index, /\(g\.dmgRed \|\| 0\)/);
+  assert.match(index, /\(g\.lifesteal \|\| 0\)/);
+  assert.match(index, /v3091/);
+});
+
+test('bestiary bingo lines claimable and persisted (v3092)', () => {
+  assert.match(index, /bingoCells = entries\.slice\(0, 25\)/);
+  assert.match(index, /id: 'diag0'/);
+  assert.match(index, /id: 'full'/);
+  assert.match(index, /data-bingo=/);
+  assert.match(index, /bestiaryBingoClaimed: Array\.isArray\(player\.bestiaryBingoClaimed\)/);
+  assert.match(index, /player\.bestiaryBingoClaimed = Array\.isArray\(data\.bestiaryBingoClaimed\)/);
+  assert.match(index, /v3092/);
+});
+
+test('server seed hardening caps bosses and coords (v3093)', () => {
+  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(server, /bossSeeded < 2/);
+  assert.match(server, /isBoss: isBossSeed/);
+  assert.match(server, /Math\.max\(0, Math\.min\(40/);
+  assert.match(index, /v3093/);
+});
+
+test('channel congestion labels and guide pet tiers (v3094)', () => {
+  assert.match(index, /🟢 順暢/);
+  assert.match(index, /full && !isCur \? 'disabled'/);
+  assert.match(index, /5 階寵物進化/);
+  assert.doesNotMatch(index, /3 階寵物進化/);
+  assert.match(index, /v3094/);
+});
