@@ -7188,7 +7188,7 @@
   }
 
   // Bounded A* navigation: no teleporting across map geometry.
-  function findGroundRoute(map, ax, ay, gx, gy, maxNodes = 320) {
+  function findGroundRoute(map, ax, ay, gx, gy, maxNodes = 320, goalRadius = 1.6) {
     if (![ax, ay, gx, gy].every(Number.isFinite)) return null;
     const mn = getMapMin(map), mx = getMapMax(map);
     if (gx < mn || gx > mx || gy < mn || gy > mx) return null;
@@ -7207,7 +7207,7 @@
       const node = open.splice(bi, 1)[0];
       if (node.cost > best.get(key(node.ix,node.iy)) + 0.0001) continue;
       visited++;
-      if (heuristic(node.x,node.y) <= 1.6 && walkSegmentClear(map,node.x,node.y,gx,gy)) {
+      if (heuristic(node.x,node.y) <= goalRadius && (goalRadius > 1.6 || walkSegmentClear(map,node.x,node.y,gx,gy))) {
         const route = [{gx,gy}];
         for (let q = node; q.prev; q = q.prev) route.push({gx:q.x,gy:q.y});
         return route.reverse();
@@ -7229,10 +7229,10 @@
     return null;
   }
   let clickRoute = null;
-  function nextGroundWaypoint(map, target) {
+  function nextGroundWaypoint(map, target, maxNodes = 320, goalRadius = 1.6) {
     const blocked = !isWalkablePreBg(map,player.gx,player.gy);
     if (!clickRoute || clickRoute.map !== map || clickRoute.target !== target) {
-      clickRoute = {map,target,points:findGroundRoute(map,player.gx,player.gy,target.gx,target.gy),replans:0};
+      clickRoute = {map,target,points:findGroundRoute(map,player.gx,player.gy,target.gx,target.gy,maxNodes,goalRadius),replans:0};
     }
     if (!clickRoute.points) return null;
     while (clickRoute.points.length && Math.hypot(player.gx-clickRoute.points[0].gx,player.gy-clickRoute.points[0].gy) <= 0.14) clickRoute.points.shift();
@@ -7241,7 +7241,7 @@
     if (!walkSegmentClear(map,player.gx,player.gy,next.gx,next.gy,blocked)) {
       if (clickRoute.replans >= 1) return null;
       clickRoute.replans++;
-      clickRoute.points = findGroundRoute(map,player.gx,player.gy,target.gx,target.gy);
+      clickRoute.points = findGroundRoute(map,player.gx,player.gy,target.gx,target.gy,maxNodes,goalRadius);
       if (!clickRoute.points || !clickRoute.points.length) return null;
       next = clickRoute.points[0];
     }
@@ -7342,7 +7342,10 @@
         }
         updateQuestNavUI(step.label);
       } else if (step.kind === 'portal' || step.kind === 'npc') {
-        autoQuestTarget = { gx: step.gx, gy: step.gy };
+        if (!autoQuestTarget || autoQuestTarget.gx !== step.gx || autoQuestTarget.gy !== step.gy) {
+          autoQuestTarget = { gx: step.gx, gy: step.gy };
+          clickRoute = null;
+        }
         updateQuestNavUI(step.label);
         const dx = step.gx - player.gx, dy = step.gy - player.gy;
         const dist = Math.hypot(dx, dy);
@@ -7350,10 +7353,19 @@
           stopAutoQuest();
           openFaithModal();
         } else if (dist > 0.25) {
-          vx = (dx / dist) * d.speed;
-          vy = (dy / dist) * d.speed;
-          player.facing = getFacingFromDelta(dx, dy);
-          player.walkAnim += dt * 11;
+          // Quest navigation must use the same A* route as click-to-move;
+          // straight-line steering pins the player on fountains/NPC colliders.
+          const waypoint = nextGroundWaypoint(map, autoQuestTarget, 1600, step.kind === 'npc' ? 2.2 : 1.6);
+          const tx = waypoint ? waypoint.gx : step.gx;
+          const ty = waypoint ? waypoint.gy : step.gy;
+          const wdx = tx - player.gx, wdy = ty - player.gy;
+          const wdist = Math.hypot(wdx, wdy);
+          if (wdist > 0.01) {
+            vx = (wdx / wdist) * d.speed;
+            vy = (wdy / wdist) * d.speed;
+            player.facing = getFacingFromDelta(wdx, wdy);
+            player.walkAnim += dt * 11;
+          }
         }
       }
     } else if (player.moveTarget && !modalOpen) {
