@@ -10410,8 +10410,12 @@
             ctx.fillRect(p.x - bw / 2, by, bw * Math.max(0, player.hp / player.maxHp), 5);
             ctx.fillStyle = '#38bdf8';
             ctx.fillRect(p.x - bw / 2, by + 5.5, bw * Math.max(0, player.mp / player.maxMp), 2.5);
+            ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,16,8,0.85)';
+            ctx.strokeText(player.name, p.x, p.y - 71);
             ctx.fillText(player.name, p.x, p.y - 71);
           } else {
+            ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,16,8,0.85)';
+            ctx.strokeText(player.name, p.x, p.y - 68);
             ctx.fillText(player.name, p.x, p.y - 68);
           }
           ctx.restore();
@@ -15856,6 +15860,8 @@
           ctx.fillStyle = '#d9f2cf';
           ctx.shadowColor = '#000';
           ctx.shadowBlur = 4;
+          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,16,8,0.85)';
+          ctx.strokeText(`Lv.${rp.lv} ${rp.name}`, pos.x, pos.y - 68);
           ctx.fillText(`Lv.${rp.lv} ${rp.name}`, pos.x, pos.y - 68);
           if (rp.bubble) {
             const bt = rp.bubble.text.slice(0, 26);
@@ -17094,6 +17100,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3084（2026-12-27）', '・角色與其他玩家<b>名牌加上深色描邊</b>，在亮色地形與寵物聚集時更易讀。') +
         card('📰 v3083（2026-12-27）', '・新增 <b>99 級終極武器合成</b>（裝備商處，攻擊 +25%）；遊戲指南補齊自由快捷列、武器合成、交易所擺攤、圖鑑與簽到說明。') +
         card('📰 v3082（2026-12-27）', '・AI 輔助隊友會在戰鬥中<b>自動施放增益</b>：吟遊詩人戰歌（攻擊提升）、聖職者聖盾（防禦提升）、德魯伊甘露（回復＋護盾），每 20 秒一次；遠程隊友站位判定修正。') +
         card('📰 v3081（2026-12-27）', '・伺服器安全強化：CORS 來源白名單（ALLOWED_ORIGINS）與安全標頭（nosniff／Referrer-Policy／X-Frame-Options）。') +
@@ -17538,7 +17545,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3083; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3084; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
