@@ -14116,26 +14116,28 @@
   function flameForgeMaterials() {
     return player.inventory.filter(it => it.slot === 'weapon' && (it.rarity === 'rare' || it.rarity === 'legend') && !it.risk);
   }
-  function forgeFlameWeapon() {
+  function forgeFlameWeapon(tier = 'flame') {
+    const U = tier === 'ultimate';
+    const req = U ? { lv: 99, faith: 800, cry: 15, mats: 5, gold: 200000, mult: 1.25, label: '終極' } : { lv: 81, faith: 300, cry: 5, mats: 3, gold: 50000, mult: 1.15, label: '火焰' };
     const mats = flameForgeMaterials();
-    if (player.lv < 81) { toast(`火焰武器合成需 Lv.81（目前 Lv.${player.lv}）`, '#fca5a5'); return; }
-    if ((player.faithPts || 0) < 300) { toast(`信仰（名聲）不足：需 300，目前 ${player.faithPts || 0}`, '#fca5a5'); return; }
-    if ((Number(player.starCrystals) || 0) < 5) { toast('星神結晶不足：需 5（挑戰困難／星神 BOSS 取得）', '#fca5a5'); return; }
-    if (mats.length < 3) { toast(`熔鑄材料不足：需背包稀有以上武器 ×3，目前 ${mats.length}`, '#fca5a5'); return; }
-    if (player.gold < 50000) { toast('金幣不足：需 50,000G', '#fca5a5'); return; }
-    if (!confirm('確定合成火焰武器？將消耗星神結晶 ×5、背包稀有以上武器 ×3（最弱 3 把）與 50,000G，保證成功。')) return;
-    const consume = mats.slice().sort((a, b) => (a.atk || 0) - (b.atk || 0)).slice(0, 3);
+    if (player.lv < req.lv) { toast(`${req.label}武器合成需 Lv.${req.lv}（目前 Lv.${player.lv}）`, '#fca5a5'); return; }
+    if ((player.faithPts || 0) < req.faith) { toast(`信仰（名聲）不足：需 ${req.faith}，目前 ${player.faithPts || 0}`, '#fca5a5'); return; }
+    if ((Number(player.starCrystals) || 0) < req.cry) { toast(`星神結晶不足：需 ${req.cry}（挑戰困難／星神 BOSS 取得）`, '#fca5a5'); return; }
+    if (mats.length < req.mats) { toast(`熔鑄材料不足：需背包稀有以上武器 ×${req.mats}，目前 ${mats.length}`, '#fca5a5'); return; }
+    if (player.gold < req.gold) { toast(`金幣不足：需 ${req.gold.toLocaleString()}G`, '#fca5a5'); return; }
+    if (!confirm(`確定合成${req.label}武器？將消耗星神結晶 ×${req.cry}、背包稀有以上武器 ×${req.mats}（最弱 ${req.mats} 把）與 ${req.gold.toLocaleString()}G，保證成功。`)) return;
+    const consume = mats.slice().sort((a, b) => (a.atk || 0) - (b.atk || 0)).slice(0, req.mats);
     player.inventory = player.inventory.filter(it => !consume.includes(it));
-    player.starCrystals -= 5; player.gold -= 50000;
+    player.starCrystals -= req.cry; player.gold -= req.gold;
     const families = CLASS_WEAPONS[player.classId] || CLASS_WEAPONS.vanguard;
     const fam = families[Math.floor(Math.random() * families.length)];
     const rar = RARITIES.legend;
     const item = { uid: nextUid++, slot: 'weapon', rarity: 'legend',
-      name: `${rar.name}・火焰・${fam[3][Math.floor(Math.random() * fam[3].length)]}`,
-      icon: fam[2], classId: player.classId, weaponType: fam[0], weaponTypeName: fam[1], risk: null, flame: true,
-      price: Math.round((28 + 81 * 16) * rar.mult), atk: Math.round((6 + 81 * 4) * rar.mult * 1.15), def: 0, hp: 0, mp: 0 };
+      name: `${rar.name}・${req.label}・${fam[3][Math.floor(Math.random() * fam[3].length)]}`,
+      icon: fam[2], classId: player.classId, weaponType: fam[0], weaponTypeName: fam[1], risk: null, flame: !U, ultimate: U,
+      price: Math.round((28 + req.lv * 16) * rar.mult), atk: Math.round((6 + req.lv * 4) * rar.mult * req.mult), def: 0, hp: 0, mp: 0 };
     player.inventory.push(item);
-    toast(`🔥 合成成功：${item.name}（攻擊 ${item.atk}）！`, '#fb923c');
+    toast(`${U ? '👑' : '🔥'} 合成成功：${item.name}（攻擊 ${item.atk}）！`, '#fb923c');
     try { AudioFX.levelUp(); } catch (e) {}
     updateHud(); saveCurrentAccount(true); openShopModal();
   }
@@ -14148,6 +14150,7 @@
       <div class="list-row"><div><strong style="color:#0369a1;">💧 魔力藥水 × 3</strong></div><button data-buy="mp" class="metal-btn" style="padding:5px 12px;font-size:11px;">35G</button></div>
       <div class="list-row"><div><strong style="color:#8a4b06;">🎁 神秘裝備寶箱</strong></div><button data-buy="box" class="metal-btn" style="padding:5px 12px;font-size:11px;">${boxCost}G</button></div>
       <div class="list-row"><div><strong style="color:#c2410c;">🔥 火焰武器合成（本職業專屬）</strong><div style="font-size:11px;color:#7c2d12;">需求：Lv.81＋信仰 300＋星神結晶 ×5＋稀有以上武器 ×3（背包，作熔鑄材料）＋ 50,000G；保證成功，成品攻擊 +15% 並附火焰標記。你的進度：Lv.${player.lv}／信仰 ${player.faithPts}／結晶 ${Number(player.starCrystals) || 0}／材料武器 ${flameForgeMaterials().length}</div></div><button data-buy="flame" class="metal-btn" style="padding:5px 12px;font-size:11px;">合成</button></div>
+      <div class="list-row"><div><strong style="color:#92400e;">👑 終極武器合成（本職業專屬）</strong><div style="font-size:11px;color:#7c2d12;">需求：Lv.99＋信仰 800＋星神結晶 ×15＋稀有以上武器 ×5＋200,000G；保證成功，成品攻擊 +25%。</div></div><button data-buy="ultimate" class="metal-btn" style="padding:5px 12px;font-size:11px;">合成</button></div>
     `, (body) => {
       body.querySelectorAll('[data-buy]').forEach(btn => btn.addEventListener('click', () => {
         const k = btn.dataset.buy;
@@ -14158,7 +14161,7 @@
           player.gold -= boxCost;
           const it = generateItem(player.lv + 1, Math.random() < 0.14 ? 'legend' : Math.random() < 0.45 ? 'rare' : 'fine');
           player.inventory.push(it); toast(`開出 ${it.name}！`, RARITIES[it.rarity].color); AudioFX.levelUp();
-        } else if (k === 'flame') { forgeFlameWeapon(); return; }
+        } else if (k === 'flame' || k === 'ultimate') { forgeFlameWeapon(k); return; }
         else toast('金幣不足！', '#fca5a5');
         updateHud(); openShopModal();
       }));
@@ -17086,9 +17089,12 @@
         card('🤝 好友・密語・黑名單', '・更多選單「<b>🤝 好友密語</b>」可加好友、看在線狀態、從附近玩家加入；好友名單隨角色存檔保存。<br/>・聊天指令：<b>/w 角色名 訊息</b> 密語、<b>/r 訊息</b> 回覆上一位密語者、<b>/friend add|remove|block|unblock 角色名</b> 管理名單。<br/>・封鎖後不再收到對方任何頻道訊息；官方人員絕不會索取密碼或要求私下轉帳。') +
         card('🏰 公會', '・更多選單「<b>🏰 公會</b>」可建立／加入／離開公會並查看列表（需連線登入雲端帳號）；加入後聊天切到「<b>公會</b>」分頁即可與成員聊天，公會資料保存在伺服器。') +
         card('📣 隊伍招募與 ⚠️ 失落武器', '・連線面板「<b>隊伍招募列表</b>」：組隊後可發布招募（標題＋最低等級，30 分鐘），其他玩家可直接一鍵加入；也可瀏覽別人的招募加入。<br/>・<b>失落武器</b>攻擊較高，但裝備中死亡會掉落在死亡地點；背包會標示 ⚠️失落，裝備前會跳警告，自動換裝不會擅自換上。') +
+        card('⚙️ 自由快捷列與 🔥 武器合成', '・底部 4 個虛線框快捷格（鍵盤 <b>5–8</b>）點 ⚙️ 或長按設定，可放技能／奧義／寵技／藥水／自動狩獵，隨存檔保存。<br/>・裝備商・艾倫可合成<b>火焰武器</b>（Lv.81＋信仰 300＋結晶 ×5＋稀有武器 ×3＋50,000G）與<b>終極武器</b>（Lv.99＋信仰 800＋結晶 ×15＋稀有武器 ×5＋200,000G），皆為本職業專屬、保證成功。') +
+        card('🏪 交易所・擺攤・📕 圖鑑・📅 簽到', '・交易所可上架／購買／擺攤（開攤命名、🏪 標示、離線自動收攤），金幣道具由伺服器原子扣帳。<br/>・怪物圖鑑（B）紀錄擊殺並領收集獎勵；每日簽到（L）連續領金幣／信仰／裝備。') +
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3083（2026-12-27）', '・新增 <b>99 級終極武器合成</b>（裝備商處，攻擊 +25%）；遊戲指南補齊自由快捷列、武器合成、交易所擺攤、圖鑑與簽到說明。') +
         card('📰 v3082（2026-12-27）', '・AI 輔助隊友會在戰鬥中<b>自動施放增益</b>：吟遊詩人戰歌（攻擊提升）、聖職者聖盾（防禦提升）、德魯伊甘露（回復＋護盾），每 20 秒一次；遠程隊友站位判定修正。') +
         card('📰 v3081（2026-12-27）', '・伺服器安全強化：CORS 來源白名單（ALLOWED_ORIGINS）與安全標頭（nosniff／Referrer-Policy／X-Frame-Options）。') +
         card('📰 v3080（2026-12-27）', '・新增 <b>火焰武器合成</b>：裝備商・艾倫處，Lv.81＋信仰 300＋星神結晶 ×5＋背包稀有以上武器 ×3＋50,000G，保證合成<b>本職業專屬</b>火焰傳說武器（攻擊 +15%）。') +
@@ -17532,7 +17538,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3082; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3083; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
