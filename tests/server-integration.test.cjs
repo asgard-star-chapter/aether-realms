@@ -27,7 +27,7 @@ async function start(dir, dbUrl) {
   const child = spawn(process.execPath, ['server.js'], {
     cwd: root,
     env: { ...process.env, PORT: String(p), DATA_DIR: dir, DATABASE_URL: dbUrl,
-      PG_SSL: 'false', AUTH_SECRET: 'integration-test-only-not-for-production' },
+      PG_SSL: 'false', AUTH_SECRET: 'integration-test-only-not-for-production', ALLOWED_ORIGINS: 'https://allowed.example' },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   let logs = '';
@@ -89,6 +89,12 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
   try {
     server = await start(dir, postgres);
     assert.equal(server.health.storage, postgres ? 'postgres' : 'json');
+    // CORS allowlist (v3081): listed origin reflected, foreign origin gets no ACAO, security headers set
+    const okCors = await fetch(server.base + '/health', { headers: { Origin: 'https://allowed.example' } });
+    assert.equal(okCors.headers.get('access-control-allow-origin'), 'https://allowed.example');
+    assert.equal(okCors.headers.get('x-content-type-options'), 'nosniff');
+    const badCors = await fetch(server.base + '/health', { headers: { Origin: 'https://evil.example' } });
+    assert.equal(badCors.headers.get('access-control-allow-origin'), null);
     const request = (...args) => server.request(...args);
     assert.equal((await request('/api/character')).status, 401);
     const register = await request('/api/auth/register', { body: { username: user, password: pass } });

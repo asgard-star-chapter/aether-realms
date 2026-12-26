@@ -305,3 +305,10 @@ test('flame weapon forge gates and consumes materials (v3080)', () => {
   assert.match(index, /flame: true/);
   assert.match(index, /v3080/);
 });
+
+test('cors allowlist and security headers (v3081)', () => {
+  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(server, /ALLOWED_ORIGINS/);
+  assert.match(server, /X-Content-Type-Options/);
+  assert.match(index, /v3081/);
+});
