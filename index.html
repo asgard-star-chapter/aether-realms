@@ -4681,7 +4681,7 @@
   let camera = { x: 0, y: 0, shake: 0 };
   const WORLD_ZOOM = (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches) ? 1.14 : 1.05;
 
-  const EQUIP_SLOTS = ['weapon', 'helmet', 'armor', 'undershirt', 'cloak', 'belt', 'pants', 'greaves', 'boots', 'necklace', 'earring', 'ring'];
+  const EQUIP_SLOTS = ['weapon', 'helmet', 'armor', 'undershirt', 'cloak', 'belt', 'pants', 'greaves', 'boots', 'necklace', 'earring', 'ring', 'medal'] // v3089 awakened medal slot;
   const EQUIP_META = {
     weapon: { name: '武器', icon: '⚔️' },
     helmet: { name: '頭盔', icon: '🪖' },
@@ -4694,7 +4694,8 @@
     boots: { name: '鞋子', icon: '👢' },
     necklace: { name: '項鍊', icon: '📿' },
     earring: { name: '耳環', icon: '💎' },
-    ring: { name: '飾品', icon: '💍' }
+    ring: { name: '飾品', icon: '💍' },
+    medal: { name: '勳章', icon: '🎖️' }
   };
   function calcGearScore(item) {
     if (!item || typeof item !== 'object') return 0;
@@ -5860,7 +5861,8 @@
       boots: ['皮製短靴', '旅人長靴', '輕羽戰靴', '星界飛靴'],
       necklace: ['露珠項鍊', '翡翠墜鍊', '聖光護符', '星核之鍊'],
       earring: ['銀輝耳環', '紅寶耳墜', '月石耳環', '蒼穹耳飾'],
-      ring: ['露珠戒指', '守護聖戒', '星界指環', '蒼穹之眼']
+      ring: ['露珠戒指', '守護聖戒', '星界指環', '蒼穹之眼'],
+      medal: ['晨曦勳章', '星輝徽記', '蒼穹榮勳', '覺醒聖徽']
     };
     let weaponMeta = null;
     if (slot === 'weapon') {
@@ -5891,6 +5893,7 @@
     else if (slot === 'necklace') { item.atk = Math.round((2.5 + lv * 1.7) * rar.mult); item.mp = Math.round((14 + lv * 7) * rar.mult); }
     else if (slot === 'earring') { item.atk = Math.round((2 + lv * 1.4) * rar.mult); item.hp = Math.round((10 + lv * 6) * rar.mult); }
     else if (slot === 'ring') { item.atk = Math.round((2 + lv * 1.5) * rar.mult); item.mp = Math.round((12 + lv * 6) * rar.mult); }
+    else if (slot === 'medal') { item.atk = Math.round((1 + lv * 1.1) * rar.mult); item.def = Math.round((1 + lv * 0.8) * rar.mult); item.hp = Math.round((14 + lv * 7) * rar.mult); item.mp = Math.round((10 + lv * 5) * rar.mult); } // v3089
     return item;
   }
 
@@ -17164,6 +17167,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3089（2026-12-27）', '・新增第 13 個裝備欄位<b>🎖️ 覺醒勳章</b>（攻／防／生命／魔力綜合加成），怪物掉落與寶箱皆可取得，舊角色自動補空欄位。') +
         card('📰 v3088（2026-12-27）', '・新增<b>🔕 系統提醒彈窗開關</b>（掛機設定內）：關閉後提示只留聊天系統頻道，不再跳彈窗；指南組隊說明同步更新。') +
         card('📰 v3087（2026-12-27）', '・世界王討伐新增<b>🧩 團本碎片保底</b>：依名次發放碎片，集滿 10 枚可至裝備商・艾倫保證兌換本職業傳說武器，不再純靠隨機。') +
         card('📰 v3086（2026-12-27）', '・新增<b>每日維護公告</b>：每天 04:00（台北時間）維護約 10 分鐘，提前 30／10／5／1 分鐘全服公告＋畫面倒數橫幅提醒存檔。') +
@@ -17613,7 +17617,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3088; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3089; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
