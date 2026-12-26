@@ -17,6 +17,21 @@ const RESPAWN_TICK_MS = 250;
 const MAX_BODY_BYTES = 512 * 1024;
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const ADMIN_KEY = String(process.env.ADMIN_KEY || '').trim();
+// CORS: set ALLOWED_ORIGINS=https://example.com,https://foo to tighten.
+// Same-origin and localhost are always allowed; unset keeps '*' for
+// backwards compatibility with any legacy cross-origin client.
+const ALLOWED_ORIGINS = String(process.env.ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
+function corsOrigin(req) {
+  const origin = String(req.headers.origin || '');
+  if (!origin) return ALLOWED_ORIGINS.length ? '' : '*';
+  try {
+    const u = new URL(origin);
+    if (u.host === String(req.headers.host || '')) return origin;
+    if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') return origin;
+  } catch { return ''; }
+  if (ALLOWED_ORIGINS.includes(origin)) return origin;
+  return ALLOWED_ORIGINS.length ? '' : '*';
+}
 // Trade/auction asset mutations are server-authoritative (db.js *Atomic /
 // economyTrade): both sides must be cloud accounts, items/gold are taken
 // from the saved roster inside one transaction, and the response carries
@@ -121,7 +136,6 @@ function readJsonBody(req) {
 function sendJson(res, status, obj) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Key',
   });
@@ -623,7 +637,12 @@ function serveStatic(req, res, pathname) {
 
 // === HTTP Server (Health + Auth + Cloud Save + World Boss Status/Trigger) ===
 const server = http.createServer(async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const _cors = corsOrigin(req);
+  if (_cors) res.setHeader('Access-Control-Allow-Origin', _cors);
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Admin-Key');
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
