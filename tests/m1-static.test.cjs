@@ -72,7 +72,7 @@ test('M2 mobile controls, HUD separation, quest credit, version file', () => {
   assert.match(html, /#touchPad \{ position: fixed !important; display: grid !important;/);
   assert.match(html, /_questByMap\[currentMapId\]/);
   assert.match(server, /'\/version\.json'/);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version, 3068);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version, 3069);
 });
 
 test('quest auto-path uses A* waypoint routing', () => {
@@ -187,4 +187,11 @@ test('authoritative economy: atomic trade/auction, cloud-only, revision sync', (
   assert.match(server, /雙方都需登入雲端帳號才能交易/);
   assert.match(index, /applyEconomyRevision/);
   assert.match(index, /economyPreSave/);
+});
+
+test('inventory items can be enhanced without equipping', () => {
+  assert.match(index, /data-enh-inv/);
+  assert.match(index, /data-enh5-inv/);
+  assert.match(index, /背包裝備（免穿戴直接強化）/);
+  assert.match(index, /v3069/);
 });
