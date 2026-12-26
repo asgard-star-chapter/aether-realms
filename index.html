@@ -11158,6 +11158,7 @@
           map: typeof openMapModal === 'function' ? openMapModal : null,
           quest: typeof openQuestModal === 'function' ? openQuestModal : null,
           party: typeof openPartyModal === 'function' ? openPartyModal : null,
+          friends: typeof openFriendsModal === 'function' ? openFriendsModal : null,
           mmo: typeof openMmoModal === 'function' ? openMmoModal : null,
           stats: typeof openStatsModal === 'function' ? openStatsModal : null,
           magic: typeof openMagicBookModal === 'function' ? openMagicBookModal : null,
@@ -11644,9 +11645,18 @@
 
   function openModal(title, html, onBind) {
     modalOpen = true;
-    document.getElementById('modalTitle').textContent = title;
+    const _titleEl = document.getElementById('modalTitle');
     const body = document.getElementById('modalBody');
+    // Same modal re-rendered (refine/enhance/bestiary): keep scroll position
+    // so repeated clicks do not jump back to the top of the list.
+    const _keepScroll = _titleEl.textContent === title && !document.getElementById('modalOverlay').classList.contains('hidden');
+    const _scrolls = _keepScroll ? [body.scrollTop, ...[...body.querySelectorAll('*')].map(el => el.scrollTop || 0)] : null;
+    _titleEl.textContent = title;
     body.innerHTML = html;
+    if (_scrolls) {
+      body.scrollTop = _scrolls[0] || 0;
+      [...body.querySelectorAll('*')].forEach((el, i) => { if (_scrolls[i + 1]) el.scrollTop = _scrolls[i + 1]; });
+    }
     const _ov = document.getElementById('modalOverlay'); if (_ov) { if (_ov.parentElement !== document.body) document.body.appendChild(_ov); _ov.style.zIndex = '100050'; _ov.style.position = 'fixed'; _ov.style.inset = '0'; _ov.style.display = ''; _ov.classList.remove('hidden'); }
     if (onBind) onBind(body);
   }
@@ -12055,6 +12065,8 @@
       diamonds: Math.max(0, Number(player.diamonds) || 0),
       faithPts: player.faithPts,
       equipAlert: isEquipAlertOn(),
+      friends: Array.isArray(player.friends) ? player.friends.slice(0, 50) : [],
+      blockedNames: Array.isArray(player.blockedNames) ? player.blockedNames.slice(0, 50) : [],
       guardian: player.guardian,
       guardians: getActiveGuardians(),
       guardianLevels: Object.assign({}, player.guardianLevels || {}),
@@ -12129,6 +12141,8 @@
     player.diamonds = Math.max(0, Number(data.diamonds) || 0);
     player.faithPts = Math.max(0, Number(data.faithPts) || 0);
     player.equipAlert = data.equipAlert !== false;
+    player.friends = Array.isArray(data.friends) ? data.friends.filter(x => typeof x === 'string').slice(0, 50) : [];
+    player.blockedNames = Array.isArray(data.blockedNames) ? data.blockedNames.filter(x => typeof x === 'string').slice(0, 50) : [];
     player.guardian = data.guardian || 'none';
     player.guardians = Array.isArray(data.guardians) ? data.guardians.filter(id => GUARDIANS[id]) : (player.guardian !== 'none' ? [player.guardian] : []);
     player.guardianLevels = Object.assign({}, data.guardianLevels || {});
@@ -15234,7 +15248,7 @@
     const log = document.getElementById('mmoChatLog');
     if (!log) return;
     const div = document.createElement('div');
-    const _ch = tag.includes('系統') ? 'sys' : (tag.includes('世界') ? 'world' : (tag.includes('隊伍') ? 'party' : (tag.includes('公會') ? 'guild' : 'map')));
+    const _ch = tag.includes('系統') ? 'sys' : (tag.includes('密語') ? 'whisper' : (tag.includes('世界') ? 'world' : (tag.includes('隊伍') ? 'party' : (tag.includes('公會') ? 'guild' : 'map'))));
     div.className = 'mmo-msg';
     div.dataset.ch = _ch;
     const _curTab = window.__activeChatTab || 'all';
@@ -15462,9 +15476,14 @@
             if (msg.kind === 'cast') { rp.castAnim = 0.52; rp.castColor = msg.color || '#f5d68a'; }
             else { rp.swingAnim = 0.24; }
           }
+        } else if (msg.type === 'presence') {
+          window.__friendOnline = new Set(Array.isArray(msg.online) ? msg.online : []);
+          if (document.getElementById('modalTitle')?.textContent.includes('好友') && typeof window.openFriendsModal === 'function') window.openFriendsModal(true);
         } else if (msg.type === 'chat') {
-          const scLabel = msg.scope === 'world' ? '[世界]' : (msg.scope === 'guild' ? '[公會]' : (msg.scope === 'party' ? '[隊伍]' : '[地圖]'));
-          const scCol = msg.scope === 'world' ? '#f5d68a' : '#a8d1f7';
+          if (msg.id !== mmoMyId && Array.isArray(player.blockedNames) && player.blockedNames.some(n => n.toLowerCase() === String(msg.name || '').toLowerCase())) return;
+          if (msg.scope === 'whisper' && msg.id !== mmoMyId) window.__lastWhisperFrom = msg.name;
+          const scLabel = msg.scope === 'world' ? '[世界]' : (msg.scope === 'guild' ? '[公會]' : (msg.scope === 'party' ? '[隊伍]' : (msg.scope === 'whisper' ? '[密語]' : (msg.scope === 'whisperOut' ? `[密語→${msg.toName || ''}]` : '[地圖]'))));
+          const scCol = (msg.scope === 'whisper' || msg.scope === 'whisperOut') ? '#f9a8d4' : (msg.scope === 'world' ? '#f5d68a' : '#a8d1f7');
           appendMmoChat(`${scLabel} ${msg.name}:`, msg.text, scCol);
           if (msg.id === mmoMyId) {
             mmoLocalBubble = { text: msg.text, life: 5.0 };
@@ -15802,6 +15821,12 @@
       if (!text) return;
       inp.value = '';
       if (mmoStatus === 'online') {
+        const wm = text.match(/^\/(?:w|whisper)\s+(\S+)\s+(.+)$/i);
+        if (wm) { mmoSend({ type: 'chat', scope: 'whisper', to: wm[1], text: wm[2] }); return; }
+        const rm = text.match(/^\/r\s+(.+)$/i);
+        if (rm) { if (window.__lastWhisperFrom) mmoSend({ type: 'chat', scope: 'whisper', to: window.__lastWhisperFrom, text: rm[1] }); else appendMmoChat('[系統]', '尚無密語對象，先用 /w 角色名 訊息', '#fca5a5'); return; }
+        const fm = text.match(/^\/friend\s+(add|remove|block|unblock)\s+(.+)$/i);
+        if (fm && typeof window.__friendAction === 'function') { window.__friendAction(fm[1].toLowerCase(), fm[2].trim()); return; }
         const gm = text.match(/^\/guild\s+(create|join|leave|list)(?:\s+(.+))?$/i);
         if (gm) { mmoSend({ type: 'guild_' + gm[1].toLowerCase(), name: (gm[2] || '').trim() }); return; }
         if (window.__activeChatTab === 'guild') { mmoSend({ type: 'guild_chat', text }); return; }
@@ -16375,6 +16400,93 @@
       updateHud(); openZodiacModal('refine');
     }));
   }
+
+  function friendLists() {
+    if (!Array.isArray(player.friends)) player.friends = [];
+    if (!Array.isArray(player.blockedNames)) player.blockedNames = [];
+    return { friends: player.friends, blocked: player.blockedNames };
+  }
+  window.__friendAction = function (action, name) {
+    const nm = String(name || '').trim().slice(0, 16);
+    if (!nm) return false;
+    if (nm.toLowerCase() === String(player.name || '').toLowerCase()) { toast('不能把自己加入名單', '#fca5a5'); return false; }
+    const { friends, blocked } = friendLists();
+    const has = (arr) => arr.some(x => x.toLowerCase() === nm.toLowerCase());
+    if (action === 'add') {
+      if (has(friends)) { toast(`【${nm}】已在好友名單`, '#fde68a'); return false; }
+      if (friends.length >= 50) { toast('好友名單已滿（50）', '#fca5a5'); return false; }
+      friends.push(nm); blocked.splice(0, blocked.length, ...blocked.filter(x => x.toLowerCase() !== nm.toLowerCase()));
+      toast(`🤝 已加入好友【${nm}】`, '#86efac');
+    } else if (action === 'remove') {
+      player.friends = friends.filter(x => x.toLowerCase() !== nm.toLowerCase());
+      toast(`已移除好友【${nm}】`, '#cbd5e1');
+    } else if (action === 'block') {
+      if (!has(blocked)) blocked.push(nm);
+      player.friends = friends.filter(x => x.toLowerCase() !== nm.toLowerCase());
+      toast(`🚫 已封鎖【${nm}】，將不再收到其訊息`, '#fca5a5');
+    } else if (action === 'unblock') {
+      player.blockedNames = blocked.filter(x => x.toLowerCase() !== nm.toLowerCase());
+      toast(`已解除封鎖【${nm}】`, '#86efac');
+    } else return false;
+    if (currentAccount) saveCurrentAccount(true);
+    return true;
+  };
+  function openFriendsModal(skipPresence) {
+    const { friends, blocked } = friendLists();
+    const online = window.__friendOnline || new Set();
+    if (!skipPresence && mmoStatus === 'online' && friends.length) mmoSend({ type: 'presence', names: friends.slice(0, 50) });
+    const row = (nm, isBlocked) => {
+      const on = online.has(nm);
+      return `<div style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:7px;background:#f7f1e1;border:1px solid #c8ab72;font-size:11.5px;">
+        <span style="width:9px;height:9px;border-radius:50%;background:${on ? '#22c55e' : '#9ca3af'};flex-shrink:0;" title="${on ? '在線' : '離線/未知'}"></span>
+        <b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeMmoHtml(nm)}</b>
+        <span style="font-size:10px;color:#6b4f2f;">${on ? '在線' : '離線'}</span>
+        ${isBlocked
+          ? `<button type="button" class="mini-btn" data-fact="unblock" data-fname="${escapeMmoHtml(nm)}" style="padding:4px 8px;font-size:10.5px;">解除封鎖</button>`
+          : `<button type="button" class="mini-btn amber" data-fact="whisper" data-fname="${escapeMmoHtml(nm)}" style="padding:4px 8px;font-size:10.5px;">💬 密語</button>
+             <button type="button" class="mini-btn" data-fact="party" data-fname="${escapeMmoHtml(nm)}" style="padding:4px 8px;font-size:10.5px;">👥 邀隊</button>
+             <button type="button" class="mini-btn" data-fact="remove" data-fname="${escapeMmoHtml(nm)}" style="padding:4px 8px;font-size:10.5px;">移除</button>
+             <button type="button" class="mini-btn" data-fact="block" data-fname="${escapeMmoHtml(nm)}" style="padding:4px 8px;font-size:10.5px;">🚫</button>`}
+      </div>`;
+    };
+    const nearby = [...remotePlayers.values()].map(r => r.name).filter(n => n && !friends.some(f => f.toLowerCase() === n.toLowerCase()));
+    const html = `<div style="font-size:11.5px;color:#3d2b18;display:flex;flex-direction:column;gap:7px;">
+      <div style="display:flex;gap:6px;"><input id="friendNameInput" maxlength="16" placeholder="輸入角色名加好友" style="flex:1;padding:7px 9px;border-radius:7px;border:1px solid #bfa065;font-size:12px;" />
+      <button type="button" id="friendAddBtn" class="metal-btn" style="padding:6px 12px;font-size:11.5px;">🤝 加好友</button></div>
+      <div style="font-weight:900;">好友（${friends.length}/50）${mmoStatus === 'online' ? '' : '・未連線，狀態未知'}</div>
+      ${friends.length ? friends.map(n => row(n, false)).join('') : '<div style="color:#7c5e3f;">尚無好友，可從下方附近玩家或輸入角色名加入。</div>'}
+      ${nearby.length ? `<div style="font-weight:900;">附近玩家</div>` + nearby.map(n => `<div style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:7px;background:#efe6d2;border:1px solid #c8ab72;font-size:11.5px;"><b style="flex:1;">${escapeMmoHtml(n)}</b><button type="button" class="mini-btn amber" data-fact="add" data-fname="${escapeMmoHtml(n)}" style="padding:4px 8px;font-size:10.5px;">🤝 加好友</button></div>`).join('') : ''}
+      ${blocked.length ? `<div style="font-weight:900;">🚫 黑名單（${blocked.length}）</div>` + blocked.map(n => row(n, true)).join('') : ''}
+      <div style="font-size:10px;color:#6b4f2f;">聊天指令：/w 角色名 訊息（密語）、/r 訊息（回覆）、/friend add|remove|block|unblock 角色名</div>
+    </div>`;
+    openModal('🤝 好友・密語・黑名單', html, (body) => {
+      body.querySelector('#friendAddBtn')?.addEventListener('click', () => {
+        const v = body.querySelector('#friendNameInput')?.value || '';
+        if (window.__friendAction('add', v)) openFriendsModal();
+      });
+      body.querySelectorAll('[data-fact]').forEach(b => b.addEventListener('click', () => {
+        const nm = b.dataset.fname, act = b.dataset.fact;
+        if (act === 'whisper') {
+          if (mmoStatus !== 'online') { toast('密語需先連線（🌐 連線）', '#fca5a5'); return; }
+          closeModal();
+          const box = document.getElementById('mmoChatBox'); box?.classList.remove('collapsed');
+          const inp = document.getElementById('mmoChatInput');
+          if (inp) { inp.value = `/w ${nm} `; inp.focus(); }
+          return;
+        }
+        if (act === 'party') {
+          if (mmoStatus !== 'online') { toast('組隊需先連線', '#fca5a5'); return; }
+          if (!mmoPartyId) { toast('先在「👥 隊伍組隊」建立/加入隊伍，再邀請好友', '#fde68a'); return; }
+          mmoSend({ type: 'chat', scope: 'whisper', to: nm, text: `邀請你加入我的隊伍【${mmoPartyId}】，在組隊視窗輸入隊伍碼加入！` });
+          toast(`已密語邀請【${nm}】加入隊伍 ${mmoPartyId}`, '#86efac');
+          return;
+        }
+        if (window.__friendAction(act, nm)) openFriendsModal();
+      }));
+    });
+  }
+  window.openFriendsModal = openFriendsModal;
+
 
   window.__AR_QA__ = {
     getState() {
@@ -17063,6 +17175,7 @@
         <button type="button" class="mmo-ch-tab" data-chtab="map">地圖</button>
         <button type="button" class="mmo-ch-tab" data-chtab="party">隊伍</button>
         <button type="button" class="mmo-ch-tab" data-chtab="guild">公會</button>
+        <button type="button" class="mmo-ch-tab" data-chtab="whisper">密語</button>
         <button type="button" class="mmo-ch-tab" data-chtab="sys">系統</button>
       </div>
       <div id="mmoChatLog"><div class="mmo-msg" style="color:#c9b48a;">歡迎來到《星界紀元》！點「🌐 連線」輸入伺服器網址即可與多人同屏聊天。</div></div>
@@ -17076,7 +17189,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3063; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3064; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -17818,6 +17931,7 @@
   <div id="moreMenuPopup" class="hidden" role="menu">
     <button type="button" class="mm-item" data-mm="quest"><span class="mm-ic">📜</span><span>任務指引</span></button>
     <button type="button" class="mm-item" data-mm="party"><span class="mm-ic">👥</span><span>隊伍組隊</span></button>
+    <button type="button" class="mm-item" data-mm="friends"><span class="mm-ic">🤝</span><span>好友密語</span></button>
     <button type="button" class="mm-item" data-mm="shop"><span class="mm-ic">💎</span><span>星界商城</span><span class="mm-badge"></span></button>
     <button type="button" class="mm-item" data-mm="enhance"><span class="mm-ic">🔨</span><span>製作強化</span></button>
     <button type="button" class="mm-item" data-mm="auction"><span class="mm-ic">⚖️</span><span>交易所</span></button>
@@ -18311,5 +18425,41 @@
     window.openNoticeModal = () => { noticeModal?.classList.remove('hidden'); };
   })();
   </script>
+
+<script>
+(function antiScamNotice() {
+  var KEY = 'ar_antiscam_ack_v1';
+  try { if (localStorage.getItem(KEY)) return; } catch (e) {}
+  if (/[?&]qa=1\b/.test(location.search || '')) return;
+  function show() {
+    if (document.getElementById('antiScamOverlay')) return;
+    var ov = document.createElement('div');
+    ov.id = 'antiScamOverlay';
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', '防詐騙提醒');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:100200;display:flex;align-items:center;justify-content:center;background:rgba(10,6,2,.72);padding:16px;box-sizing:border-box;';
+    ov.innerHTML = '<div style="max-width:420px;width:100%;background:linear-gradient(180deg,#fdf6e0,#f3e5c3);border:2px solid #c99d4b;border-radius:14px;padding:18px;color:#3d2b18;font-size:13px;line-height:1.65;box-shadow:0 12px 40px rgba(0,0,0,.5);">'
+      + '<div style="font-size:17px;font-weight:900;margin-bottom:8px;">🛡️ 防詐騙提醒</div>'
+      + '<p style="margin:0 0 8px;">官方人員<b>絕不會</b>向你索取帳號密碼、驗證碼，也不會要求私下轉帳、購買點數或到其他網站「領獎／驗證」。</p>'
+      + '<p style="margin:0 0 8px;">請只在官方網址遊玩：<b>' + location.host + '</b>。遇到可疑訊息，請用好友黑名單封鎖對方，不要點擊陌生連結。</p>'
+      + '<label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0;cursor:pointer;"><input id="antiScamCheck" type="checkbox" style="margin-top:3px;width:18px;height:18px;" /><span>我已閱讀並了解以上防詐騙提醒</span></label>'
+      + '<button id="antiScamOk" type="button" disabled style="width:100%;padding:11px;border-radius:9px;border:1px solid #8a6c40;background:#9c722c;color:#fff;font-weight:900;font-size:14px;opacity:.45;">確認，進入遊戲</button></div>';
+    document.body.appendChild(ov);
+    var chk = ov.querySelector('#antiScamCheck'), ok = ov.querySelector('#antiScamOk');
+    chk.addEventListener('change', function () { ok.disabled = !chk.checked; ok.style.opacity = chk.checked ? '1' : '.45'; });
+    ok.addEventListener('click', function () {
+      if (!chk.checked) return;
+      try { localStorage.setItem(KEY, new Date().toISOString()); } catch (e) {}
+      ov.remove();
+    });
+  }
+  function maybeShow() {
+    var hud = document.getElementById('gameHud');
+    if (hud && !hud.classList.contains('hidden')) { show(); return true; }
+    return false;
+  }
+  var iv = setInterval(function () { if (maybeShow()) clearInterval(iv); }, 800);
+  setTimeout(function () { clearInterval(iv); }, 120000);
+})();
+</script>
 </body>
 </html>
