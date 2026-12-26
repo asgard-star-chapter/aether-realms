@@ -11297,6 +11297,7 @@
           bestiary: typeof openBestiaryModal === 'function' ? openBestiaryModal : null,
           checkin: typeof openCheckInModal === 'function' ? openCheckInModal : null,
           festival: typeof openFestivalModal === 'function' ? openFestivalModal : null,
+          life: typeof openLifeModal === 'function' ? openLifeModal : null, // v3100
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -11912,6 +11913,59 @@
       if (currentAccount) saveCurrentAccount(true); // 更新存檔時間，避免重複領取
     } catch (e) {}
   }
+
+  // v3100 生活技能：釣魚／採集，等級與熟練度隨存檔保存
+  function ensureLifeSkills() {
+    if (!player.lifeSkills || typeof player.lifeSkills !== 'object') player.lifeSkills = {};
+    for (const k of ['fish', 'gather']) {
+      if (!player.lifeSkills[k] || typeof player.lifeSkills[k] !== 'object') player.lifeSkills[k] = { lv: 1, exp: 0, count: 0 };
+    }
+    return player.lifeSkills;
+  }
+  let _lifeBusyUntil = 0;
+  function openLifeModal() {
+    const ls = ensureLifeSkills();
+    const row = (kind, icon, name, desc) => {
+      const st = ls[kind]; const need = st.lv * 20;
+      return `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">${icon} ${name} Lv.${st.lv}</div>
+        <div style="font-size:10px;color:#5c4228;">${desc}｜熟練 ${st.exp}/${need}｜累計 ${st.count} 次</div></div>
+        <button data-life="${kind}" class="metal-btn" style="padding:6px 12px;font-size:11px;">開始</button></div>`;
+    };
+    const html = `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">在城鎮與野外都能進行，每次約 2 秒；等級越高收穫越好，偶爾釣到寶物或採到稀有藥草。</div>`
+      + row('fish', '🎣', '釣魚', '收穫：金幣／信仰，稀有：鑽石')
+      + row('gather', '🌿', '採集', '收穫：金幣／生命藥水，稀有：信仰');
+    openModal('🎣 生活技能', html, (body) => {
+      body.querySelectorAll('[data-life]').forEach(btn => btn.addEventListener('click', () => {
+        if (Date.now() < _lifeBusyUntil) { toast('⏳ 正在進行中…', '#cbd5e1'); return; }
+        _lifeBusyUntil = Date.now() + 2000;
+        btn.disabled = true; btn.textContent = '進行中…';
+        const kind = btn.dataset.life;
+        setTimeout(() => {
+          const st = ensureLifeSkills()[kind];
+          st.count++; st.exp += 4 + Math.floor(Math.random() * 4);
+          const need = st.lv * 20;
+          let lvUp = false;
+          if (st.exp >= need) { st.exp -= need; st.lv++; lvUp = true; }
+          const base = 20 + st.lv * 15 + (Number(player.lv) || 1) * 2;
+          const gold = Math.floor(base * (0.7 + Math.random() * 0.8));
+          player.gold += gold;
+          let extra = '';
+          const roll = Math.random();
+          if (kind === 'fish') {
+            const faith = 2 + Math.floor(Math.random() * (3 + st.lv));
+            player.faithPts += faith; extra = `、+${faith} 信仰`;
+            if (roll < 0.04) { player.diamonds = (Number(player.diamonds) || 0) + 1; extra += '、💎+1 稀有寶物！'; }
+          } else {
+            if (roll < 0.45) { player.potHp = (Number(player.potHp) || 0) + 1; extra = '、🧪 生命藥水 +1'; }
+            else if (roll < 0.55) { const faith = 5 + st.lv * 2; player.faithPts += faith; extra = `、🌟 稀有藥草 +${faith} 信仰`; }
+          }
+          toast(`${kind === 'fish' ? '🎣 釣到收穫' : '🌿 採集完成'}：+${gold.toLocaleString()}G${extra}${lvUp ? `｜🎉 ${kind === 'fish' ? '釣魚' : '採集'}升至 Lv.${st.lv}！` : ''}`, '#fde047');
+          if (currentAccount) saveCurrentAccount(true);
+          updateHud(); openLifeModal();
+        }, 2000);
+      }));
+    });
+  }
   function dailyToday() {
     try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -12400,6 +12454,7 @@
       festTitle: player.festTitle || '', // v3096
       lifeStats: player.lifeStats && typeof player.lifeStats === 'object' ? JSON.parse(JSON.stringify(player.lifeStats)) : null, // v3097
       achClaimed: Array.isArray(player.achClaimed) ? player.achClaimed.slice() : [], // v3097
+      lifeSkills: player.lifeSkills && typeof player.lifeSkills === 'object' ? JSON.parse(JSON.stringify(player.lifeSkills)) : null, // v3100
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -12485,6 +12540,7 @@
     player.festTitle = typeof data.festTitle === 'string' ? data.festTitle.slice(0, 24) : ''; // v3096
     player.lifeStats = data.lifeStats && typeof data.lifeStats === 'object' ? data.lifeStats : null; // v3097
     player.achClaimed = Array.isArray(data.achClaimed) ? data.achClaimed.slice() : []; // v3097
+    player.lifeSkills = data.lifeSkills && typeof data.lifeSkills === 'object' ? data.lifeSkills : null; // v3100
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -17382,6 +17438,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3100（2026-12-27）', '・新增<b>🎣 生活技能</b>（更多選單）：釣魚與採集各有等級／熟練度，收穫金幣、信仰、藥水，稀有機會獲得鑽石。') +
         card('📰 v3099（2026-12-27）', '・新增<b>🪽 翅膀欄位</b>（第 14 裝備欄）：掉落／寶箱可取得，裝備後背後顯示拍動光翼，稀有度越高光翼越華麗，並提供攻／防／生命／敏捷。') +
         card('📰 v3098（2026-12-27）', '・新增<b>🌙 離線收益</b>：離線 30 分鐘以上回來自動結算金幣／經驗／信仰（依等級計算，上限 12 小時）。') +
         card('📰 v3097（2026-12-27）', '・新增<b>🏆 成就系統</b>（任務→成就）：累計討伐／BOSS／強化／等級／圖鑑種類共 14 項，達成領金幣、信仰與鑽石，終身不重置。') +
@@ -17842,7 +17899,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3099; // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3100; // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -18651,6 +18708,7 @@
     <button type="button" class="mm-item" data-mm="pet"><span class="mm-ic">🐾</span><span>寵物</span></button>
     <button type="button" class="mm-item" data-mm="bestiary"><span class="mm-ic">📕</span><span>怪物圖鑑</span></button>
     <button type="button" class="mm-item" data-mm="checkin"><span class="mm-ic">📅</span><span>每日簽到</span></button>
+    <button type="button" class="mm-item" data-mm="life"><span class="mm-ic">🎣</span><span>生活技能</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
