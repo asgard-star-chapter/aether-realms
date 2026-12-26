@@ -5344,7 +5344,7 @@
     gx: 18, gy: 21.2, facing: 'down',
     lv: 1, exp: 0, nextExp: 180,
     hp: 150, maxHp: 150, mp: 60, maxMp: 60,
-    gold: 120, diamonds: 0, faithPts: 0, guardian: 'none', guardianLevels: {}, kills: {}, bestiaryClaimed: [], bestiaryBingoClaimed: [], daily: null, // v3092/v3095
+    gold: 120, diamonds: 0, faithPts: 0, guardian: 'none', guardianLevels: {}, kills: {}, bestiaryClaimed: [], bestiaryBingoClaimed: [], daily: null, lifeStats: null, achClaimed: [], // v3092/v3095/v3097
     statPts: 0, stats: { str: 10, int: 4, dex: 6, vit: 10 },
     potHp: 6, potMp: 6,
     activePet: 'lumi', ownedPets: ['lumi'], petLevels: { lumi: 1, fox: 1, penguin: 1 }, petEvolve: {}, petAutoLoot: true, showHpBars: true, hideSkillFx: false, hideMobHpBars: false, hideGroundDrops: false, powerSaver: false,
@@ -11827,6 +11827,42 @@
     { id: 'd_boss3', kind: 'boss', target: 3, text: '擊敗任意 BOSS 3 隻', gold: 3500, faith: 220 },
     { id: 'd_enh3', kind: 'enhance', target: 3, text: '進行裝備強化 3 次', gold: 900, faith: 60 },
   ];
+
+  // v3097 成就系統：終身統計（討伐/BOSS/強化）＋等級/圖鑑種類，達成領獎
+  const ACHIEVEMENTS = [
+    { id: 'a_kill100', kind: 'kills', target: 100, icon: '⚔️', name: '初露鋒芒', text: '累計討伐魔物 100 隻', gold: 1000, faith: 50 },
+    { id: 'a_kill1000', kind: 'kills', target: 1000, icon: '⚔️', name: '百戰之身', text: '累計討伐魔物 1,000 隻', gold: 8000, faith: 300 },
+    { id: 'a_kill10000', kind: 'kills', target: 10000, icon: '👑', name: '萬魔斬', text: '累計討伐魔物 10,000 隻', gold: 60000, faith: 1500, diamonds: 20 },
+    { id: 'a_boss1', kind: 'boss', target: 1, icon: '🐉', name: '屠龍者入門', text: '累計擊敗 BOSS 1 隻', gold: 1500, faith: 80 },
+    { id: 'a_boss10', kind: 'boss', target: 10, icon: '🐉', name: '王獸獵手', text: '累計擊敗 BOSS 10 隻', gold: 12000, faith: 500 },
+    { id: 'a_boss50', kind: 'boss', target: 50, icon: '🏆', name: '諸王剋星', text: '累計擊敗 BOSS 50 隻', gold: 80000, faith: 2000, diamonds: 30 },
+    { id: 'a_enh10', kind: 'enhance', target: 10, icon: '🔨', name: '鍛造學徒', text: '累計強化裝備 10 次', gold: 2000, faith: 60 },
+    { id: 'a_enh50', kind: 'enhance', target: 50, icon: '🔨', name: '名匠之路', text: '累計強化裝備 50 次', gold: 15000, faith: 400 },
+    { id: 'a_lv10', kind: 'lv', target: 10, icon: '⭐', name: '嶄露頭角', text: '角色達到 Lv.10', gold: 1000, faith: 50 },
+    { id: 'a_lv30', kind: 'lv', target: 30, icon: '⭐', name: '名震一方', text: '角色達到 Lv.30', gold: 6000, faith: 250 },
+    { id: 'a_lv60', kind: 'lv', target: 60, icon: '🌟', name: '星界強者', text: '角色達到 Lv.60', gold: 30000, faith: 1000, diamonds: 10 },
+    { id: 'a_lv99', kind: 'lv', target: 99, icon: '👑', name: '傳說降臨', text: '角色達到 Lv.99', gold: 100000, faith: 3000, diamonds: 50 },
+    { id: 'a_sp10', kind: 'species', target: 10, icon: '📖', name: '見習博物學者', text: '圖鑑記錄 10 種魔物', gold: 2000, faith: 80 },
+    { id: 'a_sp25', kind: 'species', target: 25, icon: '📖', name: '魔物通', text: '圖鑑記錄 25 種魔物', gold: 10000, faith: 400 },
+  ];
+  function ensureLife() {
+    if (!player.lifeStats || typeof player.lifeStats !== 'object') {
+      const k = Object.values(player.kills || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+      player.lifeStats = { kills: k, boss: 0, enhance: 0 }; // 舊存檔以圖鑑擊殺數遷移
+    }
+    if (!Array.isArray(player.achClaimed)) player.achClaimed = [];
+    return player.lifeStats;
+  }
+  function achProgress(a) {
+    const life = ensureLife();
+    if (a.kind === 'lv') return Number(player.lv) || 1;
+    if (a.kind === 'species') return Object.keys(player.kills || {}).length;
+    return Number(life[a.kind]) || 0;
+  }
+  function achReadyList() {
+    ensureLife();
+    return ACHIEVEMENTS.filter(a => achProgress(a) >= a.target && !player.achClaimed.includes(a.id));
+  }
   function dailyToday() {
     try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -11842,6 +11878,9 @@
   function advanceDaily(kind, n = 1) {
     const d = ensureDaily();
     d[kind] = (Number(d[kind]) || 0) + n;
+    const life = ensureLife(); life[kind] = (Number(life[kind]) || 0) + n; // v3097 終身統計
+    const achReady = ACHIEVEMENTS.filter(a => a.kind === kind && achProgress(a) >= a.target && !player.achClaimed.includes(a.id));
+    if (achReady.length) toast(`🏆 成就達成：${achReady.map(a => a.name).join('、')}（任務→成就領獎）`, '#fde047');
     const ready = DAILY_QUESTS.filter(q => q.kind === kind && d[kind] >= q.target && !d.claimed.includes(q.id));
     if (ready.length) toast(`🌅 每日任務可領獎：${ready.map(q => q.text).join('、')}（任務→每日）`, '#fde047');
   }
@@ -11853,6 +11892,7 @@
       <button data-qtab="main" class="auth-tab ${tab === 'main' ? 'active' : ''}" style="padding:5px 8px;font-size:11px;">主線 (${Math.min(questIdx, QUESTS.length)}/${QUESTS.length})</button>
       <button data-qtab="side" class="auth-tab ${tab === 'side' ? 'active' : ''}" style="padding:5px 8px;font-size:11px;">支線 (${claimedCnt}/${SIDE_QUESTS.length})${claimable ? ` · ${claimable}可領` : ''}</button>
       <button data-qtab="daily" class="auth-tab ${tab === 'daily' ? 'active' : ''}" style="padding:5px 8px;font-size:11px;">🌅 每日 (${ensureDaily().claimed.length}/${DAILY_QUESTS.length})</button>
+      <button data-qtab="ach" class="auth-tab ${tab === 'ach' ? 'active' : ''}" style="padding:5px 8px;font-size:11px;">🏆 成就 (${ensureLife() && player.achClaimed.length}/${ACHIEVEMENTS.length})${achReadyList().length ? ` · ${achReadyList().length}可領` : ''}</button>
       ${claimable > 0 ? `<button data-claim-all="1" class="metal-btn" style="padding:5px 10px;font-size:11px;margin-left:auto;">🎁 一鍵領獎 (${claimable})</button>` : ''}
     </div>`;
 
@@ -11887,6 +11927,18 @@
         return `<div class="list-row" style="${ready ? 'border-color:#15803d;background:rgba(20,62,40,0.16);' : ''}">
           <div><div style="font-weight:800;color:#92400e;font-size:11.5px;">🌅 ${q.text}</div><div style="font-size:10px;color:#5c4228;">進度 ${prog}/${q.target} ｜ 獎勵 ${q.gold.toLocaleString()}G / ${q.faith} 信仰</div></div>
           ${claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : ready ? `<button data-dclaim="${q.id}" class="metal-btn" style="padding:5px 10px;font-size:11px;">領獎</button>` : '<span style="font-size:10px;color:#7c5e3f;">進行中</span>'}
+        </div>`;
+      }).join('');
+    } else if (tab === 'ach') { // v3097
+      ensureLife();
+      bodyHtml = `<div style="font-size:10.5px;color:#6b4f2f;margin-bottom:6px;">終身成就不會重置；討伐／BOSS／強化隨角色存檔，單機與連線皆計入。</div>` + ACHIEVEMENTS.map(a => {
+        const prog = Math.min(a.target, achProgress(a));
+        const claimed = player.achClaimed.includes(a.id);
+        const ready = prog >= a.target && !claimed;
+        const reward = `${a.gold.toLocaleString()}G / ${a.faith} 信仰${a.diamonds ? ` / 💎${a.diamonds}` : ''}`;
+        return `<div class="list-row" style="${ready ? 'border-color:#15803d;background:rgba(20,62,40,0.16);' : claimed ? 'opacity:0.7;' : ''}">
+          <div><div style="font-weight:800;color:#92400e;font-size:11.5px;">${a.icon} ${a.name}</div><div style="font-size:10px;color:#5c4228;">${a.text} ｜ 進度 ${prog.toLocaleString()}/${a.target.toLocaleString()} ｜ 獎勵 ${reward}</div></div>
+          ${claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : ready ? `<button data-aclaim="${a.id}" class="metal-btn" style="padding:5px 10px;font-size:11px;">領獎</button>` : '<span style="font-size:10px;color:#7c5e3f;">進行中</span>'}
         </div>`;
       }).join('');
     } else {
@@ -11955,6 +12007,18 @@
         toast(`🌅 每日任務【${q.text}】獎勵：+${q.gold.toLocaleString()}G、+${q.faith} 信仰！`, '#fde047');
         if (currentAccount) saveCurrentAccount(true);
         updateHud(); openQuestModal('daily', 0, sFilter);
+      }));
+      body.querySelectorAll('[data-aclaim]').forEach(btn => btn.addEventListener('click', () => { // v3097
+        const a = ACHIEVEMENTS.find(x => x.id === btn.dataset.aclaim);
+        ensureLife();
+        if (!a || player.achClaimed.includes(a.id) || achProgress(a) < a.target) return;
+        player.achClaimed.push(a.id);
+        player.gold += a.gold; player.faithPts += a.faith;
+        if (a.diamonds) player.diamonds = (Number(player.diamonds) || 0) + a.diamonds;
+        try { AudioFX.levelUp(); } catch (e) {}
+        toast(`🏆 成就【${a.name}】獎勵：+${a.gold.toLocaleString()}G、+${a.faith} 信仰${a.diamonds ? `、💎+${a.diamonds}` : ''}！`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openQuestModal('ach', 0, sFilter);
       }));
       body.querySelectorAll('[data-claim]').forEach(btn => btn.addEventListener('click', () => {
         const sq = SIDE_QUESTS.find(x => x.id === btn.dataset.claim);
@@ -12285,6 +12349,8 @@
       bestiaryBingoClaimed: Array.isArray(player.bestiaryBingoClaimed) ? player.bestiaryBingoClaimed.slice() : [], // v3092
       daily: player.daily && typeof player.daily === 'object' ? JSON.parse(JSON.stringify(player.daily)) : null, // v3095
       festTitle: player.festTitle || '', // v3096
+      lifeStats: player.lifeStats && typeof player.lifeStats === 'object' ? JSON.parse(JSON.stringify(player.lifeStats)) : null, // v3097
+      achClaimed: Array.isArray(player.achClaimed) ? player.achClaimed.slice() : [], // v3097
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -12368,6 +12434,8 @@
     player.bestiaryBingoClaimed = Array.isArray(data.bestiaryBingoClaimed) ? data.bestiaryBingoClaimed.slice() : []; // v3092
     player.daily = data.daily && typeof data.daily === 'object' ? data.daily : null; // v3095
     player.festTitle = typeof data.festTitle === 'string' ? data.festTitle.slice(0, 24) : ''; // v3096
+    player.lifeStats = data.lifeStats && typeof data.lifeStats === 'object' ? data.lifeStats : null; // v3097
+    player.achClaimed = Array.isArray(data.achClaimed) ? data.achClaimed.slice() : []; // v3097
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -17262,6 +17330,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3097（2026-12-27）', '・新增<b>🏆 成就系統</b>（任務→成就）：累計討伐／BOSS／強化／等級／圖鑑種類共 14 項，達成領金幣、信仰與鑽石，終身不重置。') +
         card('📰 v3096（2026-12-27）', '・修正<b>節日限定稱號</b>重登消失：稱號現在隨角色存檔保存，並顯示在角色名牌上方（👑 稱號）。') +
         card('📰 v3095（2026-12-27）', '・新增<b>🌅 每日任務</b>（任務面板「每日」分頁）：討伐 30／100 隻、BOSS 1／3 隻、強化 3 次，每日重置領金幣與信仰，單機與連線進度皆計入並隨存檔保存。') +
         card('📰 v3094（2026-12-27）', '・分流頻道按鈕新增<b>擁擠狀態</b>（🟢順暢／🟡普通／🟠擁擠／🔴已滿），已滿的線不可點選切換；指南寵物進化說明校正為實際 5 階門檻與成功率。') +
@@ -17719,7 +17788,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3096; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3097; // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
