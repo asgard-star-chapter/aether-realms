@@ -91,3 +91,8 @@ test('expanded quest types all have auto-path routes', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   for (const t of ['dawnKill','auroraBoss','abyssKill','mirrorKill','solarKill','chaosKill','genesisKill','lv250']) assert.match(html, new RegExp(t + ':'));
 });
+
+test('class-exclusive weapon families and equip guard exist', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  for (const t of ['CLASS_WEAPONS','魔法珠','神聖槌','小刀','長槍','樂器','canEquipItem']) assert.match(html, new RegExp(t));
+});
