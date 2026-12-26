@@ -144,6 +144,7 @@ async function saveCharSafe(userId, data, expectedUpdatedAt) {
 const players = new Map();
 const roomMobs = new Map();
 const parties = new Map();
+const guilds = new Map(); // name -> {name, leader, members:Set<accountId>, notice}
 // Active secure trades: tradeId -> session
 const trades = new Map();
 // playerId -> tradeId
@@ -1174,6 +1175,40 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type && msg.type.startsWith('guild_')) {
+      if (!p.accountId) { send(ws, { type: 'error', message: '請先登入帳號再使用公會' }); return; }
+      const gname = cleanText(msg.name || '', 16);
+      const myGuild = [...guilds.values()].find(g => g.members.has(p.accountId));
+      const state = (g) => ({ type: 'guildState', guild: g ? { name: g.name, leader: g.leader, members: [...g.members].length, notice: g.notice || '' } : null });
+      if (msg.type === 'guild_create') {
+        if (!gname) { send(ws, { type: 'error', message: '請輸入公會名稱' }); return; }
+        if (myGuild) { send(ws, { type: 'error', message: '你已在公會中' }); return; }
+        if (guilds.has(gname)) { send(ws, { type: 'error', message: '公會名稱已存在' }); return; }
+        const g = { name: gname, leader: p.name, members: new Set([p.accountId]), notice: '' };
+        guilds.set(gname, g); p.guildName = gname; send(ws, state(g)); return;
+      }
+      if (msg.type === 'guild_join') {
+        const g = guilds.get(gname);
+        if (!g) { send(ws, { type: 'error', message: '找不到該公會' }); return; }
+        if (myGuild && myGuild !== g) { send(ws, { type: 'error', message: '請先離開目前公會' }); return; }
+        g.members.add(p.accountId); p.guildName = g.name; send(ws, state(g)); return;
+      }
+      if (msg.type === 'guild_leave') {
+        if (myGuild) { myGuild.members.delete(p.accountId); if (!myGuild.members.size) guilds.delete(myGuild.name); }
+        p.guildName = null; send(ws, state(null)); return;
+      }
+      if (msg.type === 'guild_list') {
+        send(ws, { type: 'guildList', guilds: [...guilds.values()].map(g => ({ name: g.name, leader: g.leader, members: g.members.size })) });
+        send(ws, state(myGuild)); return;
+      }
+      if (msg.type === 'guild_chat') {
+        if (!myGuild) { send(ws, { type: 'error', message: '尚未加入公會，輸入 /guild create 名稱 建立' }); return; }
+        const text = cleanText(msg.text || '', 100); if (!text) return;
+        for (const q of players.values()) if (q.accountId && myGuild.members.has(q.accountId)) send(q.ws, { type: 'chat', scope: 'guild', id: p.id, name: p.name, text });
+        return;
+      }
+      return;
+    }
     if (msg.type === 'party_join') {
       const pid = cleanText(msg.partyId || '', 16).toUpperCase();
       if (!pid) return;

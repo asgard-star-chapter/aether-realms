@@ -116,3 +116,9 @@ test('weapon appearance layer by type and series glow', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.match(html, /drawWeaponLayer/); assert.match(html, /player\.equip\?\.weapon/); assert.match(html, /火焰.*#f97316/);
 });
+
+test('guild create join leave list chat exist', () => {
+  const srv = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(srv, /guild_create/); assert.match(srv, /guild_chat/); assert.match(html, /guildState/); assert.match(html, /\/guild/);
+});
