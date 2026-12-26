@@ -5870,7 +5870,7 @@
       weaponTypeName: weaponMeta?.weaponTypeName || null, risk: weaponMeta?.risk || null,
       price: Math.round((28 + lv * 16) * rar.mult), atk: 0, def: 0, hp: 0, mp: 0
     };
-    if (slot === 'weapon') item.atk = Math.round((6 + lv * 4) * rar.mult);
+    if (slot === 'weapon') item.atk = Math.round((6 + lv * 4) * rar.mult * (item.risk === 'death-drop' ? 1.35 : 1)); // 失落武器：高攻換死亡掉落風險
     else if (slot === 'armor') { item.def = Math.round((4 + lv * 2.5) * rar.mult); item.hp = Math.round((18 + lv * 10) * rar.mult); }
     else if (slot === 'helmet') { item.def = Math.round((3 + lv * 1.8) * rar.mult); item.hp = Math.round((12 + lv * 7) * rar.mult); }
     else if (slot === 'undershirt') { item.hp = Math.round((16 + lv * 9) * rar.mult); item.mp = Math.round((10 + lv * 5) * rar.mult); }
@@ -5888,8 +5888,20 @@
   // =========================================================================
   // Map Switching & Spawning
   // =========================================================================
+  // v3075 balance: raw table stats grow ~quadratically while player atk/hp grow ~linearly,
+  // making high-level mobs/bosses effectively unkillable (Lv.250 boss needed ~9000 hits and one-shot players).
+  // Cap spawned stats by level so same-level fights stay feasible; low-level values below caps are unchanged.
+  function mobStatCaps(lv, isBoss) {
+    const L = Math.max(1, Number(lv) || 1);
+    return isBoss
+      ? { hp: Math.round((300 * L + 1200) * (1 + L / 250)), atk: Math.round(6 * L + Math.pow(L, 1.35)), def: Math.round(6 * L + 20) }
+      : { hp: Math.round((70 * L + 100) * (1 + L / 250)), atk: Math.round(5 * L + Math.pow(L, 1.3)), def: Math.round(4 * L + 10) };
+  }
+  try { window.__arMobStatCaps = mobStatCaps; } catch (e) {}
   function spawnMonster(typeKey, map) {
     const t = MONSTER_TYPES[typeKey];
+    const _caps = mobStatCaps(t.lv, !!t.isBoss);
+    const _hp = Math.min(t.hp, _caps.hp), _atk = Math.min(t.atk, _caps.atk), _def = Math.min(t.def, _caps.def);
     let gx, gy;
     if (t.isBoss) { gx = map.size / 2; gy = map.size * 0.36; }
     else {
@@ -5899,7 +5911,7 @@
     entities.push({
       uid: nextUid++, type: typeKey, name: t.name, lv: t.lv,
       gx, gy, homeX: gx, homeY: gy,
-      hp: t.hp, maxHp: t.hp, atk: t.atk, def: t.def,
+      hp: _hp, maxHp: _hp, atk: _atk, def: _def,
       exp: t.exp, gold: t.gold, faith: t.faith, spd: t.spd, r: t.r,
       color: t.color, accent: t.accent, isBoss: !!t.isBoss,
       facing: 'down', atkCd: 0.9, stun: 0, slow: 0, hurtFlash: 0,
@@ -6769,6 +6781,13 @@
       player.hp = 0;
       player.deadTimer = 2.4;
       autoHunt = false; updateAutoBtn();
+      const _riskW = player.equip && player.equip.weapon;
+      if (_riskW && _riskW.risk === 'death-drop') {
+        player.equip.weapon = null;
+        drops.push({ uid: nextUid++, kind: 'item', item: _riskW, gx: player.gx, gy: player.gy, bob: 0 });
+        toast(`⚠️ 失落武器【${_riskW.name}】已掉落在死亡地點，復活後盡快回去拾回！`, '#fca5a5');
+        syncMaxStats(false);
+      }
       spawnFloat(player.gx, player.gy - 0.3, 'RIP 🪦', '#e2e8f0', 18);
       toast('🪦 力竭變成小墓碑了！聖泉即將送你回晨曦廣場…', '#fca5a5');
     }
@@ -7616,7 +7635,7 @@
         const _curEq = player.equip[dr.item.slot];
         const _isBetter = getEquipScore(dr.item) > getEquipScore(_curEq);
         if (player.inventory.length < getBagMax()) {
-          if (_isBetter && autoHunt && autoHuntCfg.autoEquipBetter) {
+          if (_isBetter && autoHunt && autoHuntCfg.autoEquipBetter && dr.item.risk !== 'death-drop') {
             if (_curEq) player.inventory.push(_curEq);
             player.equip[dr.item.slot] = dr.item;
             syncMaxStats(false);
@@ -7742,7 +7761,7 @@
           const _curEq = player.equip[dr.item.slot];
           const _isBetter = getEquipScore(dr.item) > getEquipScore(_curEq);
           if (player.inventory.length < getBagMax()) {
-            if (_isBetter && autoHunt && autoHuntCfg.autoEquipBetter) {
+            if (_isBetter && autoHunt && autoHuntCfg.autoEquipBetter && dr.item.risk !== 'death-drop') {
               if (_curEq) player.inventory.push(_curEq);
               player.equip[dr.item.slot] = dr.item;
               syncMaxStats(false);
@@ -13668,7 +13687,7 @@
           let bestIdx = -1;
           let bestScore = scoreItem(player.equip[slot]);
           player.inventory.forEach((it, idx) => {
-            if (it.slot !== slot || !canEquipItem(it)) return;
+            if (it.slot !== slot || !canEquipItem(it) || it.risk === 'death-drop') return; // 失落武器不自動換裝
             const sc = scoreItem(it);
             if (sc > bestScore) { bestScore = sc; bestIdx = idx; }
           });
@@ -13731,6 +13750,7 @@
         if (idx < 0) return;
         const it = player.inventory[idx];
         if (!canEquipItem(it)) { toast(`此武器為${CLASSES[it.classId]?.name || '其他職業'}專用（${it.weaponTypeName || '武器'}），無法裝備。`, '#fca5a5'); return; }
+        if (it.risk === 'death-drop' && !window.confirm(`⚠️【${it.name}】是失落武器：攻擊力較高，但裝備中死亡時會掉落在死亡地點（可能遺失）。確定要裝備嗎？`)) return;
         player.inventory.splice(idx, 1);
         if (player.equip[it.slot]) player.inventory.push(player.equip[it.slot]);
         player.equip[it.slot] = it; advanceSideQuest('sq_equip'); syncMaxStats(false); spawnEquipRing(false); updateHud(); openInventoryModal();
@@ -16920,6 +16940,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3075（2026-12-27）', '・<b>BOSS／怪物數值平衡</b>：高等怪物與 BOSS 血量、攻擊、防禦改依等級上限正規化，同等級合理裝備可擊殺，不再被一擊秒殺。<br/>・<b>失落武器</b>正式生效：攻擊 +35%，但裝備中死亡會掉落在死亡地點；裝備前會跳警告確認，自動換裝不會擅自換上。') +
         card('📰 v3074（2026-12-27）', '・新增<b>擺攤</b>：交易所上方開攤命名，你的上架商品標示🏪攤位、買家可「只看攤位」篩選；收攤或離線自動結束，交易仍由伺服器原子扣帳。') +
         card('📰 v3073（2026-12-27）', '・手機版<b>世界王橫幅</b>下移至目標血條下方並縮窄，不再蓋住任務面板；頂部加上瀏海安全區間距。') +
         card('📰 v3072（2026-12-27）', '・新增<b>公會面板</b>：更多選單「🏰 公會」直接建立／加入／離開／看列表，不必再打聊天指令；指南補公會、星宮、坐騎與節日活動說明。') +
@@ -17355,7 +17376,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3074; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3075; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
