@@ -4681,7 +4681,7 @@
   let camera = { x: 0, y: 0, shake: 0 };
   const WORLD_ZOOM = (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches) ? 1.14 : 1.05;
 
-  const EQUIP_SLOTS = ['weapon', 'helmet', 'armor', 'undershirt', 'cloak', 'belt', 'pants', 'greaves', 'boots', 'necklace', 'earring', 'ring', 'medal'] // v3089 awakened medal slot;
+  const EQUIP_SLOTS = ['weapon', 'helmet', 'armor', 'undershirt', 'cloak', 'belt', 'pants', 'greaves', 'boots', 'necklace', 'earring', 'ring', 'medal', 'wing'] // v3089 medal, v3099 wing slot;
   const EQUIP_META = {
     weapon: { name: '武器', icon: '⚔️' },
     helmet: { name: '頭盔', icon: '🪖' },
@@ -4695,7 +4695,8 @@
     necklace: { name: '項鍊', icon: '📿' },
     earring: { name: '耳環', icon: '💎' },
     ring: { name: '飾品', icon: '💍' },
-    medal: { name: '勳章', icon: '🎖️' }
+    medal: { name: '勳章', icon: '🎖️' },
+    wing: { name: '翅膀', icon: '🪽' } // v3099
   };
   function calcGearScore(item) {
     if (!item || typeof item !== 'object') return 0;
@@ -5869,7 +5870,8 @@
       necklace: ['露珠項鍊', '翡翠墜鍊', '聖光護符', '星核之鍊'],
       earring: ['銀輝耳環', '紅寶耳墜', '月石耳環', '蒼穹耳飾'],
       ring: ['露珠戒指', '守護聖戒', '星界指環', '蒼穹之眼'],
-      medal: ['晨曦勳章', '星輝徽記', '蒼穹榮勳', '覺醒聖徽']
+      medal: ['晨曦勳章', '星輝徽記', '蒼穹榮勳', '覺醒聖徽'],
+      wing: ['微光羽翼', '晨風之翼', '星塵光翼', '蒼穹神翼'] // v3099
     };
     let weaponMeta = null;
     if (slot === 'weapon') {
@@ -5901,6 +5903,7 @@
     else if (slot === 'earring') { item.atk = Math.round((2 + lv * 1.4) * rar.mult); item.hp = Math.round((10 + lv * 6) * rar.mult); }
     else if (slot === 'ring') { item.atk = Math.round((2 + lv * 1.5) * rar.mult); item.mp = Math.round((12 + lv * 6) * rar.mult); }
     else if (slot === 'medal') { item.atk = Math.round((1 + lv * 1.1) * rar.mult); item.def = Math.round((1 + lv * 0.8) * rar.mult); item.hp = Math.round((14 + lv * 7) * rar.mult); item.mp = Math.round((10 + lv * 5) * rar.mult); } // v3089
+    else if (slot === 'wing') { item.atk = Math.round((1 + lv * 0.9) * rar.mult); item.def = Math.round((1 + lv * 0.6) * rar.mult); item.hp = Math.round((10 + lv * 5) * rar.mult); item.dex = Math.round((1 + lv * 0.08) * rar.mult); } // v3099
     return item;
   }
 
@@ -7926,6 +7929,30 @@
   // =========================================================================
   // 4-Direction Korean Chibi Sprite Renderer
   // =========================================================================
+
+  // v3099 翅膀外觀層：裝備翅膀時在角色背後繪製拍動光翼（依稀有度變色）
+  function drawWingLayer(c, wing) {
+    if (!wing) return;
+    const rar = String(wing.rarity || 'common').toLowerCase();
+    const col = rar === 'legend' || rar === 'mythic' ? '#facc15' : rar === 'rare' || rar === 'epic' ? '#c084fc' : rar === 'fine' || rar === 'uncommon' ? '#7dd3fc' : '#e2e8f0';
+    const flap = Math.sin((typeof globalTime !== 'undefined' ? globalTime : 0) * 6) * 0.18;
+    c.save();
+    c.globalAlpha = 0.85;
+    c.shadowColor = col; c.shadowBlur = 10;
+    for (const dir of [-1, 1]) {
+      c.save();
+      c.translate(dir * 6, -38);
+      c.rotate(dir * (0.55 + flap));
+      c.fillStyle = col;
+      for (let f = 0; f < 3; f++) {
+        c.beginPath();
+        c.ellipse(dir * (14 + f * 7), -4 + f * 7, 16 - f * 3, 5.5 - f, dir * -0.5, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.restore();
+    }
+    c.restore();
+  }
   function drawWeaponLayer(c, weapon, swingAnim) {
     if (!weapon) return;
     const name = String(weapon.name || '');
@@ -8023,6 +8050,7 @@
       if (hurtAnim > 0) {
         c.filter = 'brightness(1.85) saturate(0.45)';
       }
+      if (scale >= 1.2) drawWingLayer(c, player.equip?.wing); // v3099
       c.drawImage(_him, -_hw / 2, -_hh + 8, _hw, _hh);
       if (scale >= 1.2) drawWeaponLayer(c, player.equip?.weapon, swingAnim);
       if (hurtAnim > 0) c.filter = 'none';
@@ -17332,7 +17360,7 @@
         card('💾 存檔與離線遊玩', '・無須連線也可完整單機遊玩；登入「<b>🌐 連線</b>」內的雲端帳號後，系統每 <b>60 秒</b> 自動備份角色至雲端。');
     } else if (tab === 'gear') {
       body =
-        card('🛡️ 13 部位手繪裝備與稀有度', '・涵蓋武器、副手、頭盔、鎧甲、披風、腰帶、護腿、脛甲、戰靴、項鍊、耳環、戒指、🎖️ 覺醒勳章，<b>13/13 部位皆為手繪圖示</b>。<br/>・稀有度分為：普通（1.0×）、精良（1.35×）、稀有（1.8×）、傳說（2.45×）、神話（2.8×），裝備外框會顯示對應光澤。') +
+        card('🛡️ 14 部位手繪裝備（含翅膀）與稀有度', '・涵蓋武器、副手、頭盔、鎧甲、披風、腰帶、護腿、脛甲、戰靴、項鍊、耳環、戒指、🎖️ 覺醒勳章，<b>13/13 部位皆為手繪圖示</b>。<br/>・稀有度分為：普通（1.0×）、精良（1.35×）、稀有（1.8×）、傳說（2.45×）、神話（2.8×），裝備外框會顯示對應光澤。') +
         card('🔨 強化祭壇（最高 +15）', '・於背包開啟裝備強化，支援單次強化與「<b>連強 ×5</b>」快速提升；每次強化額外提升裝備評分 <b>+12%</b>。') +
         card('📊 裝備評分與細項公式', '・評分公式：<code>(等級×14 ＋ 屬性加權) × 稀有度倍率 × (1 ＋ 強化×12%)</code><br/>・拍賣行商品會即時顯示<b>細項拆解</b>及與你身上同部位裝備的 <b>(+Δ / -Δ)</b> 差距；點擊下方按鈕可一次檢視 13 部位總覽。<div style="margin-top:6px;"><button id="guideOpenGsBtn" type="button" class="mini-btn amber" style="padding:4px 10px;font-size:10.5px;">📊 開啟裝備評分細項（目前 ${calcTotalGearScore().toLocaleString()}）</button></div>');
     } else if (tab === 'hunt') {
@@ -17354,6 +17382,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3099（2026-12-27）', '・新增<b>🪽 翅膀欄位</b>（第 14 裝備欄）：掉落／寶箱可取得，裝備後背後顯示拍動光翼，稀有度越高光翼越華麗，並提供攻／防／生命／敏捷。') +
         card('📰 v3098（2026-12-27）', '・新增<b>🌙 離線收益</b>：離線 30 分鐘以上回來自動結算金幣／經驗／信仰（依等級計算，上限 12 小時）。') +
         card('📰 v3097（2026-12-27）', '・新增<b>🏆 成就系統</b>（任務→成就）：累計討伐／BOSS／強化／等級／圖鑑種類共 14 項，達成領金幣、信仰與鑽石，終身不重置。') +
         card('📰 v3096（2026-12-27）', '・修正<b>節日限定稱號</b>重登消失：稱號現在隨角色存檔保存，並顯示在角色名牌上方（👑 稱號）。') +
@@ -17813,7 +17842,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3098; // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3099; // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
