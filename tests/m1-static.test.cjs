@@ -74,3 +74,9 @@ test('M2 mobile controls, HUD separation, quest credit, version file', () => {
   assert.match(server, /'\/version\.json'/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version, 3063);
 });
+
+test('quest auto-path uses A* waypoint routing', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, /nextGroundWaypoint\(map, autoQuestTarget, 1600/);
+  assert.match(html, /goalRadius = 1\.6/);
+});
