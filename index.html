@@ -11298,6 +11298,7 @@
           checkin: typeof openCheckInModal === 'function' ? openCheckInModal : null,
           festival: typeof openFestivalModal === 'function' ? openFestivalModal : null,
           life: typeof openLifeModal === 'function' ? openLifeModal : null, // v3100
+          mail: typeof openMailModal === 'function' ? openMailModal : null, // v3101
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -11966,6 +11967,42 @@
       }));
     });
   }
+
+  // v3101 信箱：系統信件與附件領取（每封限領一次，隨存檔保存）
+  const SYSTEM_MAILS = [
+    { id: 'mail_welcome', icon: '💌', title: '歡迎來到星界紀元', body: '晨曦廣場的冒險者公會送上啟程禮。完成主線任務、每日任務與成就都能獲得豐厚獎勵，祝旅途順利！', gold: 1000, faith: 50, potHp: 5 },
+    { id: 'mail_life', icon: '🎣', title: '生活技能開放', body: '釣魚與採集已在更多選單開放。提升生活等級可獲得更好的收穫，偶爾還能釣到稀有寶物。', gold: 500, faith: 30 },
+    { id: 'mail_wing', icon: '🪽', title: '翅膀欄位開放', body: '第 14 裝備欄「翅膀」已開放，野外掉落與寶箱都有機會取得，裝備後背後會顯示拍動光翼。', gold: 800, faith: 40 },
+    { id: 'mail_safety', icon: '🛡️', title: '帳號安全提醒', body: '官方人員絕不會索取密碼、驗證碼或要求私下轉帳。請只在官方網站登入，保護好你的角色與裝備。', gold: 300, faith: 20 },
+  ];
+  function openMailModal() {
+    if (!Array.isArray(player.mailClaimed)) player.mailClaimed = [];
+    const unread = SYSTEM_MAILS.filter(m => !player.mailClaimed.includes(m.id)).length;
+    const rows = SYSTEM_MAILS.map(m => {
+      const claimed = player.mailClaimed.includes(m.id);
+      const attach = [m.gold ? `${m.gold.toLocaleString()}G` : '', m.faith ? `${m.faith} 信仰` : '', m.potHp ? `生命藥水 ×${m.potHp}` : ''].filter(Boolean).join(' / ');
+      return `<div class="list-row" style="${claimed ? 'opacity:0.7;' : 'border-color:#15803d;'}"><div>
+        <div style="font-weight:800;color:#92400e;font-size:12px;">${m.icon} ${m.title}${claimed ? '' : ' <span style="color:#b91c1c;font-size:10px;">● 未領</span>'}</div>
+        <div style="font-size:10.5px;color:#5c4228;">${m.body}</div>
+        <div style="font-size:10px;color:#7c5e3f;">附件：${attach}</div></div>
+        ${claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : `<button data-mail="${m.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;">領取</button>`}
+      </div>`;
+    }).join('');
+    openModal(`📬 信箱${unread ? `（${unread} 封未領）` : ''}`, rows, (body) => {
+      body.querySelectorAll('[data-mail]').forEach(btn => btn.addEventListener('click', () => {
+        const m = SYSTEM_MAILS.find(x => x.id === btn.dataset.mail);
+        if (!m || player.mailClaimed.includes(m.id)) return;
+        player.mailClaimed.push(m.id);
+        if (m.gold) player.gold += m.gold;
+        if (m.faith) player.faithPts += m.faith;
+        if (m.potHp) player.potHp = (Number(player.potHp) || 0) + m.potHp;
+        try { AudioFX.coin(); } catch (e) {}
+        toast(`📬 已領取【${m.title}】附件`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openMailModal();
+      }));
+    });
+  }
   function dailyToday() {
     try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -12455,6 +12492,7 @@
       lifeStats: player.lifeStats && typeof player.lifeStats === 'object' ? JSON.parse(JSON.stringify(player.lifeStats)) : null, // v3097
       achClaimed: Array.isArray(player.achClaimed) ? player.achClaimed.slice() : [], // v3097
       lifeSkills: player.lifeSkills && typeof player.lifeSkills === 'object' ? JSON.parse(JSON.stringify(player.lifeSkills)) : null, // v3100
+      mailClaimed: Array.isArray(player.mailClaimed) ? player.mailClaimed.slice() : [], // v3101
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -12541,6 +12579,7 @@
     player.lifeStats = data.lifeStats && typeof data.lifeStats === 'object' ? data.lifeStats : null; // v3097
     player.achClaimed = Array.isArray(data.achClaimed) ? data.achClaimed.slice() : []; // v3097
     player.lifeSkills = data.lifeSkills && typeof data.lifeSkills === 'object' ? data.lifeSkills : null; // v3100
+    player.mailClaimed = Array.isArray(data.mailClaimed) ? data.mailClaimed.slice() : []; // v3101
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -17438,6 +17477,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3101（2026-12-27）', '・新增<b>📬 信箱</b>（更多選單）：系統信件附件一鍵領取，含啟程禮與安全提醒，每封限領一次。') +
         card('📰 v3100（2026-12-27）', '・新增<b>🎣 生活技能</b>（更多選單）：釣魚與採集各有等級／熟練度，收穫金幣、信仰、藥水，稀有機會獲得鑽石。') +
         card('📰 v3099（2026-12-27）', '・新增<b>🪽 翅膀欄位</b>（第 14 裝備欄）：掉落／寶箱可取得，裝備後背後顯示拍動光翼，稀有度越高光翼越華麗，並提供攻／防／生命／敏捷。') +
         card('📰 v3098（2026-12-27）', '・新增<b>🌙 離線收益</b>：離線 30 分鐘以上回來自動結算金幣／經驗／信仰（依等級計算，上限 12 小時）。') +
@@ -17899,7 +17939,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3100; // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3101; // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -18709,6 +18749,7 @@
     <button type="button" class="mm-item" data-mm="bestiary"><span class="mm-ic">📕</span><span>怪物圖鑑</span></button>
     <button type="button" class="mm-item" data-mm="checkin"><span class="mm-ic">📅</span><span>每日簽到</span></button>
     <button type="button" class="mm-item" data-mm="life"><span class="mm-ic">🎣</span><span>生活技能</span></button>
+    <button type="button" class="mm-item" data-mm="mail"><span class="mm-ic">📬</span><span>信箱</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
