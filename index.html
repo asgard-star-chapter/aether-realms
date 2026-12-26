@@ -16239,7 +16239,7 @@
         <b style="color:#b45309;font-size:12px;">${d.total.toLocaleString()}</b>
       </div>`;
     }).join('');
-    openModal('📊 裝備評分細項（12 部位總覽）', `
+    openModal('📊 裝備評分細項（13 部位總覽）', `
       <div style="font-size:12px;color:#3d2b18;">
         <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:7px;background:#fef3c7;border:1.5px solid #d97706;margin-bottom:8px;">
           <span>總裝備評分（同步全服排行榜）</span>
@@ -17145,9 +17145,9 @@
         card('💾 存檔與離線遊玩', '・無須連線也可完整單機遊玩；登入「<b>🌐 連線</b>」內的雲端帳號後，系統每 <b>60 秒</b> 自動備份角色至雲端。');
     } else if (tab === 'gear') {
       body =
-        card('🛡️ 12 部位手繪裝備與稀有度', '・涵蓋武器、副手、頭盔、鎧甲、披風、腰帶、護腿、脛甲、戰靴、項鍊、耳環、戒指，<b>12/12 部位皆為手繪圖示</b>。<br/>・稀有度分為：普通（1.0×）、精良（1.35×）、稀有（1.8×）、傳說（2.45×）、神話（2.8×），裝備外框會顯示對應光澤。') +
+        card('🛡️ 13 部位手繪裝備與稀有度', '・涵蓋武器、副手、頭盔、鎧甲、披風、腰帶、護腿、脛甲、戰靴、項鍊、耳環、戒指、🎖️ 覺醒勳章，<b>13/13 部位皆為手繪圖示</b>。<br/>・稀有度分為：普通（1.0×）、精良（1.35×）、稀有（1.8×）、傳說（2.45×）、神話（2.8×），裝備外框會顯示對應光澤。') +
         card('🔨 強化祭壇（最高 +15）', '・於背包開啟裝備強化，支援單次強化與「<b>連強 ×5</b>」快速提升；每次強化額外提升裝備評分 <b>+12%</b>。') +
-        card('📊 裝備評分與細項公式', '・評分公式：<code>(等級×14 ＋ 屬性加權) × 稀有度倍率 × (1 ＋ 強化×12%)</code><br/>・拍賣行商品會即時顯示<b>細項拆解</b>及與你身上同部位裝備的 <b>(+Δ / -Δ)</b> 差距；點擊下方按鈕可一次檢視 12 部位總覽。<div style="margin-top:6px;"><button id="guideOpenGsBtn" type="button" class="mini-btn amber" style="padding:4px 10px;font-size:10.5px;">📊 開啟裝備評分細項（目前 ${calcTotalGearScore().toLocaleString()}）</button></div>');
+        card('📊 裝備評分與細項公式', '・評分公式：<code>(等級×14 ＋ 屬性加權) × 稀有度倍率 × (1 ＋ 強化×12%)</code><br/>・拍賣行商品會即時顯示<b>細項拆解</b>及與你身上同部位裝備的 <b>(+Δ / -Δ)</b> 差距；點擊下方按鈕可一次檢視 13 部位總覽。<div style="margin-top:6px;"><button id="guideOpenGsBtn" type="button" class="mini-btn amber" style="padding:4px 10px;font-size:10.5px;">📊 開啟裝備評分細項（目前 ${calcTotalGearScore().toLocaleString()}）</button></div>');
     } else if (tab === 'hunt') {
       body =
         card('⚔️ 自動狩獵與掛機', '・開啟「自動狩獵」後可自動尋怪、放技能、拾取戰利品，亦可設定<b>背包滿自動出售</b>、<b>自動補購藥水</b>與<b>自動換上更強裝備</b>。') +
@@ -17167,6 +17167,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3090（2026-12-27）', '・指南裝備說明更新為 <b>13 部位</b>（含覺醒勳章），與實際欄位一致。') +
         card('📰 v3089（2026-12-27）', '・新增第 13 個裝備欄位<b>🎖️ 覺醒勳章</b>（攻／防／生命／魔力綜合加成），怪物掉落與寶箱皆可取得，舊角色自動補空欄位。') +
         card('📰 v3088（2026-12-27）', '・新增<b>🔕 系統提醒彈窗開關</b>（掛機設定內）：關閉後提示只留聊天系統頻道，不再跳彈窗；指南組隊說明同步更新。') +
         card('📰 v3087（2026-12-27）', '・世界王討伐新增<b>🧩 團本碎片保底</b>：依名次發放碎片，集滿 10 枚可至裝備商・艾倫保證兌換本職業傳說武器，不再純靠隨機。') +
@@ -17617,7 +17618,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3089; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3090; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
