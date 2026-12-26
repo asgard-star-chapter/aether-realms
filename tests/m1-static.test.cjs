@@ -111,3 +111,8 @@ test('server authority caps seed stats, damage, range, speed', () => {
   const srv = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
   assert.match(srv, /_hpCap/); assert.match(srv, /_dmgCap/); assert.match(srv, /range check/); assert.match(srv, /blocks teleports/);
 });
+
+test('weapon appearance layer by type and series glow', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, /drawWeaponLayer/); assert.match(html, /player\.equip\?\.weapon/); assert.match(html, /火焰.*#f97316/);
+});
