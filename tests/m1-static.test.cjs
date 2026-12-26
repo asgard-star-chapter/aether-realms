@@ -375,15 +375,15 @@ test('system toast mute toggle and guide fix (v3088)', () => {
 });
 
 test('awakened medal equipment slot (v3089)', () => {
-  assert.match(index, /'ring', 'medal'\]/);
+  assert.match(index, /'ring', 'medal', 'wing'\]/); // v3099
   assert.match(index, /medal: \{ name: '勳章'/);
   assert.match(index, /slot === 'medal'/);
   assert.match(index, /v3089/);
 });
 
 test('guide lists 13 equipment slots incl medal (v3090)', () => {
-  assert.match(index, /13 部位手繪裝備/);
-  assert.doesNotMatch(index, /12 部位手繪裝備/);
+  assert.match(index, /14 部位手繪裝備/); // v3099 wing
+  assert.doesNotMatch(index, /13 部位手繪裝備/);
   assert.match(index, /v3090/);
 });
 
@@ -460,4 +460,13 @@ test('offline earnings capped and granted on enter (v3098)', () => {
   assert.match(index, /Math\.min\(12, elapsedMs \/ 3600000\)/);
   assert.match(index, /grantOfflineEarnings\(_offlineSaved\)/);
   assert.match(index, /v3098/);
+});
+
+test('wing equipment slot with visual layer (v3099)', () => {
+  assert.match(index, /'medal', 'wing'\]/);
+  assert.match(index, /wing: \{ name: '翅膀', icon: '🪽' \}/);
+  assert.match(index, /slot === 'wing'/);
+  assert.match(index, /function drawWingLayer\(c, wing\)/);
+  assert.match(index, /drawWingLayer\(c, player\.equip\?\.wing\)/);
+  assert.match(index, /v3099/);
 });
