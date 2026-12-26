@@ -1511,7 +1511,7 @@
     /* === World Boss Live Banner & Top 10 Damage Ranking (Zero backdrop-filter) === */
     #wbBanner {
       position: fixed;
-      top: 58px;
+      top: calc(58px + env(safe-area-inset-top, 0px));
       left: 50%;
       transform: translateX(-50%);
       width: min(340px, calc(100vw - 24px));
@@ -2587,6 +2587,8 @@
       #regionBanner { top: 34% !important; padding: 5px 16px 6px !important; min-width: 150px !important; } #regionBanner .rb-title { font-size: 15px !important; } #toastWrap { bottom: calc(292px + env(safe-area-inset-bottom, 0px)) !important; right: 8px !important; max-width: min(240px, 58vw) !important; z-index: 44 !important; }
       #equipAlertBox { bottom: calc(292px + env(safe-area-inset-bottom, 0px)) !important; max-width: calc(100vw - 16px) !important; min-width: 0 !important; z-index: 46 !important; }
       #targetBarWrap { position: fixed !important; top: calc(112px + env(safe-area-inset-top, 0px)) !important; left: 50% !important; transform: translateX(-50%) !important; width: min(230px, 62vw) !important; min-width: 0 !important; z-index: 34 !important; }
+      /* v3073: world-boss banner below target bar, clear of quest card + notch */
+      #wbBanner { top: calc(152px + env(safe-area-inset-top, 0px)) !important; width: min(300px, 86vw) !important; z-index: 33 !important; }
       .hud-tr { max-width: 34vw !important; }
       .minimap-shell { max-width: 34vw; box-sizing: border-box; }
       .quest-head { padding-right: 18px; }
@@ -16901,6 +16903,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3073（2026-12-27）', '・手機版<b>世界王橫幅</b>下移至目標血條下方並縮窄，不再蓋住任務面板；頂部加上瀏海安全區間距。') +
         card('📰 v3072（2026-12-27）', '・新增<b>公會面板</b>：更多選單「🏰 公會」直接建立／加入／離開／看列表，不必再打聊天指令；指南補公會、星宮、坐騎與節日活動說明。') +
         card('📰 v3071（2026-12-27）', '・線上裝備掉落改由<b>伺服器擲骰</b>：Boss 傳說裝歸擊殺者、協力者 30% 稀有裝，一般怪 25% 掉裝由伺服器判定，不再每人複製一份。') +
         card('📰 v3070（2026-12-27）', '・更強裝備提醒新增<b>裝備評分差</b>；世界王傷害改由伺服器依等級封頂並限頻，排行更公平。') +
@@ -17334,7 +17337,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3072; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3073; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
