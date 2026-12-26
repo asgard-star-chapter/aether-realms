@@ -365,3 +365,11 @@ test('world boss pity fragments and exchange (v3087)', () => {
   assert.match(index, /player\.raidFragments = Math\.max\(0/);
   assert.match(index, /v3087/);
 });
+
+test('system toast mute toggle and guide fix (v3088)', () => {
+  assert.match(index, /player\.muteToasts/);
+  assert.match(index, /togMuteToasts/);
+  assert.match(index, /muteToasts: !!player\.muteToasts/);
+  assert.match(index, /免費 4 名，更多名額以鑽石逐格解鎖/);
+  assert.match(index, /v3088/);
+});
