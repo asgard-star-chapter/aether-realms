@@ -3742,6 +3742,24 @@
     }
   };
 
+
+  // Class-exclusive weapon families (original names; type drives equip rules).
+  const CLASS_WEAPONS = {
+    vanguard: [['sword','劍','⚔️',['晨曦長劍','曜陽軍刀','龍焰誓劍','黃昏星劍']],['axe','斧','🪓',['鐵衛戰斧','裂岩斧','熔核巨斧']],['mace','戰槌','🔨',['小型戰槌','希望戰槌','蒼穹重槌']]],
+    mage: [['orb','魔法珠','🔮',['微風法珠','暴風星珠','水晶光球','千年星核']],['eye','魔眼','👁️',['洞察魔眼','真視之眼','星界千瞳']]],
+    ranger: [['bow','弓','🏹',['翠風長弓','蒼鷹獵弓','星羽神弓']]],
+    cleric: [['staff','聖杖','✨',['木靈聖杖','綠藤聖杖','晨光權杖']],['mace','神聖槌','🔨',['神聖之槌','審判之槌','裁光者']]],
+    assassin: [['dagger','小刀','🗡️',['背刺小刀','突刺小刀','沉滅影刃']],['dual','雙刃','⚔️',['夜幕雙刃','影舞雙刃']]],
+    lancer: [['spear','長槍','🔱',['龍魂長槍','破雲龍槍','蒼穹神槍']]],
+    berserker: [['axe','巨斧','🪓',['狂雷巨斧','符文雙刃斧','裂天戰斧']],['mace','戰槌','🔨',['雷鳴戰槌','泰坦重槌']]],
+    bard: [['instrument','樂器','🎵',['星韻豎琴','霹靂弦琴','靈魂豎琴','蒼穹交響琴']]],
+    druid: [['staff','藤杖','🌿',['世界樹藤杖','翡翠賢者杖']],['whip','自然鞭','🌿',['荊棘長鞭','萬木之鞭']]]
+  };
+  function canEquipItem(it) {
+    if (!it || it.slot !== 'weapon' || !it.classId) return true;
+    return it.classId === player.classId;
+  }
+
   const GUARDIANS = {
     none: { id: 'none', name: '尚未選擇', icon: '⚪', aura: null, desc: '獲得信仰點後可選擇守護神獲得永久光環加成。', buff: {} },
     helios: { id: 'helios', sprite: 'guard_helios', name: '太陽神・赫利歐', icon: '☀️', aura: '#fb923c', desc: '攻擊力 +18%、暴擊率 +8%，腳下閃耀太陽聖紋。', buff: { atkPct: 0.18, crit: 0.08 } },
@@ -5808,7 +5826,7 @@
     let rKey = forceRarity || (Math.random() < 0.06 ? 'legend' : Math.random() < 0.25 ? 'rare' : Math.random() < 0.6 ? 'fine' : 'common');
     const rar = RARITIES[rKey];
     const names = {
-      weapon: ['騎士鐵劍', '星輝法杖', '翠風長弓', '聖銀權杖', '蒼穹聖刃'],
+      weapon: ['騎士鐵劍'],
       helmet: ['青銅頭盔', '晨曦鐵盔', '月光頭冠', '龍角戰盔'],
       armor: ['旅人皮甲', '晨曦鎖甲', '月光法袍', '天羽聖衣', '龍鱗護甲'],
       undershirt: ['棉織內衣', '絲綢內襯', '秘銀內甲', '星織貼身衣'],
@@ -5821,10 +5839,21 @@
       earring: ['銀輝耳環', '紅寶耳墜', '月石耳環', '蒼穹耳飾'],
       ring: ['露珠戒指', '守護聖戒', '星界指環', '蒼穹之眼']
     };
+    let weaponMeta = null;
+    if (slot === 'weapon') {
+      const classIds = Object.keys(CLASS_WEAPONS);
+      const classId = Math.random() < 0.75 ? player.classId : classIds[Math.floor(Math.random() * classIds.length)];
+      const families = CLASS_WEAPONS[classId] || CLASS_WEAPONS.vanguard;
+      const fam = families[Math.floor(Math.random() * families.length)];
+      const series = lv >= 99 && rKey === 'legend' ? '終極・' : lv >= 81 && rKey !== 'common' ? '火焰・' : rKey === 'legend' && Math.random() < 0.18 ? '失落・' : '';
+      weaponMeta = { classId, weaponType: fam[0], weaponTypeName: fam[1], icon: fam[2], baseName: series + fam[3][Math.floor(Math.random() * fam[3].length)], risk: series === '失落・' ? 'death-drop' : null };
+    }
     const item = {
       uid: nextUid++, slot, rarity: rKey,
-      name: `${rar.name}・${names[slot][Math.floor(Math.random() * names[slot].length)]}`,
-      icon: EQUIP_META[slot].icon,
+      name: `${rar.name}・${weaponMeta ? weaponMeta.baseName : names[slot][Math.floor(Math.random() * names[slot].length)]}`,
+      icon: weaponMeta ? weaponMeta.icon : EQUIP_META[slot].icon,
+      classId: weaponMeta?.classId || null, weaponType: weaponMeta?.weaponType || null,
+      weaponTypeName: weaponMeta?.weaponTypeName || null, risk: weaponMeta?.risk || null,
       price: Math.round((28 + lv * 16) * rar.mult), atk: 0, def: 0, hp: 0, mp: 0
     };
     if (slot === 'weapon') item.atk = Math.round((6 + lv * 4) * rar.mult);
@@ -13486,7 +13515,7 @@
           let bestIdx = -1;
           let bestScore = scoreItem(player.equip[slot]);
           player.inventory.forEach((it, idx) => {
-            if (it.slot !== slot) return;
+            if (it.slot !== slot || !canEquipItem(it)) return;
             const sc = scoreItem(it);
             if (sc > bestScore) { bestScore = sc; bestIdx = idx; }
           });
@@ -13547,7 +13576,9 @@
       body.querySelectorAll('[data-eq]').forEach(btn => btn.addEventListener('click', () => {
         const idx = player.inventory.findIndex(i => i.uid === Number(btn.dataset.eq));
         if (idx < 0) return;
-        const it = player.inventory.splice(idx, 1)[0];
+        const it = player.inventory[idx];
+        if (!canEquipItem(it)) { toast(`此武器為${CLASSES[it.classId]?.name || '其他職業'}專用（${it.weaponTypeName || '武器'}），無法裝備。`, '#fca5a5'); return; }
+        player.inventory.splice(idx, 1);
         if (player.equip[it.slot]) player.inventory.push(player.equip[it.slot]);
         player.equip[it.slot] = it; advanceSideQuest('sq_equip'); syncMaxStats(false); spawnEquipRing(false); updateHud(); openInventoryModal();
       }));
