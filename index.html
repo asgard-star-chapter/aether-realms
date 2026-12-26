@@ -16973,6 +16973,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3077（2026-12-27）', '・<b>遊玩中自動更新提示</b>：長時間遊玩時每 10 分鐘（及切回遊戲時）檢查新版，出現「存檔並更新」橫幅，不必重開遊戲才知道有新版。') +
         card('📰 v3076（2026-12-27）', '・新增<b>隊伍招募列表</b>：連線面板可發布招募（標題＋最低等級，30 分鐘）、瀏覽其他隊伍並一鍵加入；等級不足會被門檻擋下。') +
         card('📰 v3075（2026-12-27）', '・<b>BOSS／怪物數值平衡</b>：高等怪物與 BOSS 血量、攻擊、防禦改依等級上限正規化，同等級合理裝備可擊殺，不再被一擊秒殺。<br/>・<b>失落武器</b>正式生效：攻擊 +35%，但裝備中死亡會掉落在死亡地點；裝備前會跳警告確認，自動換裝不會擅自換上。') +
         card('📰 v3074（2026-12-27）', '・新增<b>擺攤</b>：交易所上方開攤命名，你的上架商品標示🏪攤位、買家可「只看攤位」篩選；收攤或離線自動結束，交易仍由伺服器原子扣帳。') +
@@ -17410,7 +17411,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3076; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3077; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -17547,6 +17548,42 @@
 
   window.runAutoUpdateCheck = runAutoUpdateCheck;
   window.AR_APP_VERSION = APP_RES_VERSION;
+
+  // v3077: while playing, poll for a newer release and offer a non-blocking update banner
+  // (startup check alone misses deploys during long sessions). Save first, then update.
+  let _updDismissedUntil = 0;
+  async function pollNewerVersion() {
+    if (Date.now() < _updDismissedUntil) return;
+    if (!((location.protocol === 'https:' || location.protocol === 'http:') && location.hostname)) return;
+    try {
+      const res = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const info = await res.json();
+      const remoteVer = Number(info && info.version) || 0;
+      if (remoteVer <= APP_RES_VERSION) return;
+      if (document.getElementById('arUpdBanner')) return;
+      const bar = document.createElement('div');
+      bar.id = 'arUpdBanner';
+      bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom,0px));z-index:9999;display:flex;gap:8px;align-items:center;background:rgba(43,30,16,.95);color:#fde68a;border:1.5px solid #d4af37;border-radius:10px;padding:8px 12px;font-size:12px;font-weight:800;box-shadow:0 4px 16px rgba(0,0,0,.4);max-width:92vw;';
+      bar.innerHTML = '<span>🆕 新版本 v' + remoteVer + ' 已推出</span>';
+      const go = document.createElement('button');
+      go.textContent = '存檔並更新';
+      go.style.cssText = 'background:#d4af37;color:#2b1e10;border:none;border-radius:7px;padding:5px 10px;font-weight:900;font-size:12px;cursor:pointer;';
+      go.addEventListener('click', () => {
+        try { if (window.__aetherBridge && window.__aetherBridge.save) window.__aetherBridge.save(true); } catch (e) {}
+        bar.remove();
+        setTimeout(() => runAutoUpdateCheck(true), 600);
+      });
+      const later = document.createElement('button');
+      later.textContent = '稍後';
+      later.style.cssText = 'background:transparent;color:#fde68a;border:1px solid #d4af37;border-radius:7px;padding:5px 9px;font-weight:800;font-size:12px;cursor:pointer;';
+      later.addEventListener('click', () => { _updDismissedUntil = Date.now() + 30 * 60 * 1000; bar.remove(); });
+      bar.appendChild(go); bar.appendChild(later);
+      document.body.appendChild(bar);
+    } catch (e) {}
+  }
+  setInterval(pollNewerVersion, 10 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollNewerVersion(); });
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => runAutoUpdateCheck(false));
   } else {
