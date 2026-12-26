@@ -1,0 +1,160 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const net = require('node:net');
+const { WebSocket } = require('ws');
+const { Pool } = require('pg');
+
+const root = path.resolve(__dirname, '..');
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const postgres = process.env.TEST_DATABASE_URL || '';
+// Never use the application's production DATABASE_URL; this is an explicit test-only connection.
+async function port() {
+  const socket = net.createServer();
+  socket.listen(0, '127.0.0.1');
+  await once(socket, 'listening');
+  const p = socket.address().port;
+  await new Promise((resolve, reject) => socket.close(e => e ? reject(e) : resolve()));
+  return p;
+}
+async function start(dir, dbUrl) {
+  const p = await port();
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: root,
+    env: { ...process.env, PORT: String(p), DATA_DIR: dir, DATABASE_URL: dbUrl,
+      PG_SSL: 'false', AUTH_SECRET: 'integration-test-only-not-for-production' },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let logs = '';
+  child.stdout.on('data', d => { logs += d; });
+  child.stderr.on('data', d => { logs += d; });
+  const base = 'http://127.0.0.1:' + p;
+  async function request(route, { token, body } = {}) {
+    const response = await fetch(base + route, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(5000)
+    });
+    return { status: response.status, data: await response.json() };
+  }
+  async function stop() {
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    const done = once(child, 'exit');
+    child.kill('SIGTERM');
+    await done;
+  }
+  for (let i = 0; i < 100; i++) {
+    if (child.exitCode !== null) break;
+    try { const health = await request('/health'); if (health.status === 200 && health.data.ok) return { request, base, stop, health: health.data }; } catch {}
+    await delay(100);
+  }
+  await stop();
+  throw new Error('Server startup failed: ' + logs);
+}
+function socketClient(base) {
+  const ws = new WebSocket(base.replace(/^http/, 'ws'));
+  const inbox = [];
+  let notify = () => {};
+  ws.on('message', raw => { inbox.push(JSON.parse(raw.toString())); notify(); });
+  async function take(type, predicate = () => true) {
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      const i = inbox.findIndex(x => x.type === type && predicate(x));
+      if (i >= 0) return inbox.splice(i, 1)[0];
+      await new Promise(resolve => { const timer = setTimeout(resolve, 100); notify = () => { clearTimeout(timer); resolve(); }; });
+    }
+    throw new Error('Missing WebSocket message: ' + type);
+  }
+  return { ws, take, send: message => ws.send(JSON.stringify(message)) };
+}
+function roster(lv, gold) {
+  const characters = [{ name: '銀月奧丁', classId: 'vanguard', lv, gold, inventory: [] },
+    { name: '星界旅人', classId: 'vanguard', lv: 1, gold: 120, inventory: [] }];
+  return { __isRoster: true, characters, activeCharSlot: 0, save: characters[0] };
+}
+test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL' : 'JSON'), { timeout: 60000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aether-ci-'));
+  let server, socket, pool;
+  const suffix = Date.now().toString(36);
+  const user = 'test_' + suffix;
+  const other = 'alt_' + suffix;
+  const pass = 'test-password-123';
+  try {
+    server = await start(dir, postgres);
+    assert.equal(server.health.storage, postgres ? 'postgres' : 'json');
+    const request = (...args) => server.request(...args);
+    assert.equal((await request('/api/character')).status, 401);
+    const register = await request('/api/auth/register', { body: { username: user, password: pass } });
+    assert.equal(register.status, 201);
+    const token = register.data.token;
+    const login = await request('/api/auth/login', { body: { username: user, password: pass } });
+    assert.equal(login.status, 200);
+    const token2 = login.data.token;
+    const secondUser = await request('/api/auth/register', { body: { username: other, password: pass } });
+    assert.equal(secondUser.status, 201);
+    const initial = await request('/api/character', { token });
+    assert.equal(initial.data.character, null);
+    assert.equal(initial.data.updatedAt, null);
+    const first = await request('/api/character', { token, body: { data: roster(1, 120), expectedUpdatedAt: null } });
+    assert.equal(first.status, 200);
+    const version1 = first.data.updatedAt;
+    const second = await request('/api/character', { token, body: { data: roster(2, 612), expectedUpdatedAt: version1 } });
+    assert.equal(second.status, 200);
+    const version2 = second.data.updatedAt;
+    assert.ok(version2 > version1);
+    const stale = await request('/api/character', { token: token2, body: { data: roster(1, 120), expectedUpdatedAt: version1 } });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.data.code, 'SAVE_CONFLICT');
+    assert.equal((await request('/api/character', { token, body: { data: roster(2, 120) } })).status, 409);
+    assert.equal((await request('/api/character', { token, body: { data: roster(1, 120), expectedUpdatedAt: version2 } })).status, 409);
+    assert.equal((await request('/api/character', { token: secondUser.data.token })).data.character, null);
+    const current = await request('/api/character', { token });
+    assert.deepEqual(current.data.character, roster(2, 612));
+    socket = socketClient(server.base);
+    await once(socket.ws, 'open');
+    socket.send({ type: 'join', token, name: '銀月奧丁', cls: 'vanguard', mapId: 'town', channel: 1 });
+    await socket.take('welcome');
+    socket.send({ type: 'load_char' });
+    const loaded = await socket.take('charLoaded');
+    assert.deepEqual(loaded.character, roster(2, 612));
+    socket.send({ type: 'save_char', data: roster(1, 120), expectedUpdatedAt: version1 });
+    await socket.take('error', e => e.code === 'SAVE_CONFLICT');
+    for (const type of ['trade_request','trade_accept','trade_update','trade_lock','trade_confirm','auction_create','auction_cancel','auction_buy','auction_claim']) {
+      socket.send({ type });
+      await socket.take('error', e => e.code === 'ECONOMY_MAINTENANCE');
+    }
+    socket.send({ type: 'auction_list_get' });
+    await socket.take('auctionData');
+    const race = await Promise.all([700, 800].map(gold => request('/api/character', { token, body: { data: roster(3, gold), expectedUpdatedAt: version2 } })));
+    assert.deepEqual(race.map(r => r.status).sort(), [200,409]);
+    const after = await request('/api/character', { token });
+    assert.equal(after.data.character.characters[0].lv, 3);
+    assert.ok([700,800].includes(after.data.character.characters[0].gold));
+    assert.equal(after.data.character.characters[1].gold, 120);
+    const closed = once(socket.ws, 'close'); socket.ws.close(); await closed; socket = null;
+    await server.stop(); server = await start(dir, postgres);
+    const restored = await request('/api/character', { token });
+    assert.deepEqual(restored.data.character, after.data.character);
+    assert.equal(restored.data.updatedAt, after.data.updatedAt);
+    if (postgres) {
+      pool = new Pool({ connectionString: postgres, ssl: false });
+      const history = await pool.query('SELECT h.data FROM character_save_history h JOIN users u ON u.id=h.user_id WHERE u.username=$1 ORDER BY h.id', [user]);
+      assert.deepEqual(history.rows.map(x => x.data.characters[0].gold), [120,612]);
+    } else {
+      const data = JSON.parse(fs.readFileSync(path.join(dir,'character_save_history.json'),'utf8'));
+      assert.deepEqual(Object.values(data)[0].map(x => x.data.characters[0].gold), [120,612]);
+    }
+  } finally {
+    if (socket) socket.ws.terminate();
+    if (server) await server.stop();
+    if (pool) await pool.end();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

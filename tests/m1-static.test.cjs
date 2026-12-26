@@ -1,0 +1,66 @@
+'use strict';
+// M1 static regression checks: deployment wiring and nameplate/HUD fixes.
+// These read source files only; they do not start the server or a browser.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+const index = read('index.html');
+const server = read('server.js');
+
+test('frontend derives API/WS URLs from page origin, no hardcoded service host', () => {
+  assert.ok(!/wss:\/\/aether|https:\/\/aether/.test(index), 'hardcoded service URL remains');
+  assert.match(index, /CLOUD_BASE_FALLBACK = \(typeof location/);
+  assert.match(index, /location\.origin/);
+  assert.match(index, /DEFAULT_MMO_URL = \(typeof location/);
+  assert.match(index, /ws:\/\/localhost:8080/);
+});
+
+test('NPC and monster nameplates are visually distinct', () => {
+  assert.match(index, /NPC · \$\{n\.icon\} \$\{n\.name\}/);
+  assert.match(index, /⚔ \$\{m\.name\} Lv\.\$\{m\.lv\}/);
+  // Monster plate must not be gated on boss/target anymore.
+  assert.ok(!/if \(m\.isBoss \|\| player\.targetId === m\.uid\) \{\s*\n\s*c\.save\(\); c\.font/.test(index));
+});
+
+test('hud-bottom bottom offset is declared exactly once', () => {
+  const blocks = index.match(/\.hud-bottom \{[^}]*\}/g) || [];
+  const bottomDecls = blocks.filter((b) => /(^|[;{\s])bottom\s*:/.test(b));
+  assert.equal(bottomDecls.length, 1, `expected 1 bottom declaration, got ${bottomDecls.length}`);
+  assert.match(bottomDecls[0], /safe-area-inset-bottom/);
+});
+
+test('server serves an allowlisted static frontend and keeps /health', () => {
+  assert.match(server, /STATIC_FILES/);
+  assert.match(server, /'\/index\.html'/);
+  assert.match(server, /reqUrl === '\/health'/);
+  assert.ok(!/reqUrl === '\/health' \|\| reqUrl === '\/'/.test(server));
+});
+
+test('public deployment fails fast without DATABASE_URL / AUTH_SECRET', () => {
+  assert.match(server, /PUBLIC_DEPLOYMENT/);
+  assert.match(server, /DATABASE_URL is required in public deployment mode/);
+  assert.match(server, /AUTH_SECRET is required in public deployment mode/);
+});
+
+test('room seeding cannot leave a permanently empty room', () => {
+  assert.match(server, /respawnAt > now/);
+  assert.match(server, /map\.has\(uid\)/);
+  assert.match(server, /never seed an already-dead monster/);
+});
+
+test('deployment files exist and contain no secret values', () => {
+  for (const name of ['render.yaml', '.env.example', '.gitignore']) {
+    assert.ok(fs.existsSync(path.join(root, name)), `${name} missing`);
+  }
+  const envExample = read('.env.example');
+  for (const line of envExample.split('\n')) {
+    if (/^[A-Z_]+=/.test(line)) assert.match(line, /^[A-Z_]+=$/, `value present in .env.example: ${line}`);
+  }
+  assert.match(read('render.yaml'), /healthCheckPath: \/health/);
+  assert.match(read('.gitignore'), /^data\/$/m);
+  assert.match(read('.gitignore'), /^\.env$/m);
+});

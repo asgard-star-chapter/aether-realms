@@ -1,0 +1,1256 @@
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { WebSocketServer } = require('ws');
+const { createStore } = require('./db');
+
+const PORT = Number(process.env.PORT || 8080);
+const CHANNELS = Math.max(1, Math.min(9, Number(process.env.CHANNELS || 3)));
+const MAX_PER_CHANNEL = Math.max(10, Number(process.env.MAX_PER_CHANNEL || process.env.MAX_PER_ROOM || 80));
+const CHAT_COOLDOWN_MS = 600;
+const MAX_MOBS_PER_ROOM = 120;
+const RESPAWN_TICK_MS = 250;
+const MAX_BODY_BYTES = 512 * 1024;
+const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const ADMIN_KEY = String(process.env.ADMIN_KEY || '').trim();
+// Legacy asset mutations are not atomic with the versioned roster save.
+// Keep them read-only until the authoritative economy integration is verified.
+const ECONOMY_MUTATIONS = new Set([
+  'trade_request', 'trade_accept', 'trade_update', 'trade_lock', 'trade_confirm',
+  'auction_create', 'auction_cancel', 'auction_buy', 'auction_claim'
+]);
+
+// === World Boss Schedule Config (Default: every 2 hours on the hour, 30 min window) ===
+const WORLD_BOSS_INTERVAL_MS = Math.max(60000, Number(process.env.WORLD_BOSS_INTERVAL_MS || 2 * 60 * 60 * 1000));
+const WORLD_BOSS_DURATION_MS = Math.max(60000, Number(process.env.WORLD_BOSS_DURATION_MS || 30 * 60 * 1000));
+const WORLD_BOSS_WARN_MS = 5 * 60 * 1000;
+const WORLD_BOSS_POOL = [
+  { type: 'genesisdragon', name: '蒼穹星龍・艾瑟瑞斯', lv: 180, maxHp: 6000000, exp: 180000, gold: 120000, faith: 800, mapId: 'genesis' },
+  { type: 'chaoslord',     name: '混沌主宰・阿薩托斯', lv: 195, maxHp: 7500000, exp: 210000, gold: 150000, faith: 950, mapId: 'chaosrift' },
+  { type: 'solartitan',    name: '烈陽泰坦・赫利俄斯', lv: 170, maxHp: 5200000, exp: 160000, gold: 110000, faith: 700, mapId: 'solarforge' },
+  { type: 'eternaldragon', name: '永恆古龍・克洛諾斯', lv: 160, maxHp: 4600000, exp: 145000, gold: 95000,  faith: 620, mapId: 'dawncrest' },
+];
+let worldBossIdx = 0;
+
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
+const SECRET_FILE = path.join(DATA_DIR, '.secret');
+// Public deployment must be explicit and durable: a generated secret or JSON
+// files on an ephemeral host would log everyone out / lose saves on restart.
+// Local development (no NODE_ENV=production / RENDER / REQUIRE_PUBLIC_CONFIG)
+// keeps the zero-config JSON behaviour.
+const PUBLIC_DEPLOYMENT = process.env.NODE_ENV === 'production'
+  || process.env.RENDER === 'true'
+  || process.env.REQUIRE_PUBLIC_CONFIG === '1';
+if (PUBLIC_DEPLOYMENT && !String(process.env.DATABASE_URL || '').trim()) {
+  console.error('[Aether Realms] DATABASE_URL is required in public deployment mode; refusing to start with ephemeral JSON storage.');
+  process.exit(1);
+}
+if (PUBLIC_DEPLOYMENT && !String(process.env.AUTH_SECRET || '').trim()) {
+  console.error('[Aether Realms] AUTH_SECRET is required in public deployment mode; set a stable secret in the hosting platform.');
+  process.exit(1);
+}
+
+if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+let AUTH_SECRET = process.env.AUTH_SECRET || '';
+if (!AUTH_SECRET) {
+  console.warn('[Aether Realms] AUTH_SECRET not set: using a local development secret file. Do not use this for a public server.');
+  if (fs.existsSync(SECRET_FILE)) AUTH_SECRET = fs.readFileSync(SECRET_FILE, 'utf8').trim();
+  else {
+    AUTH_SECRET = crypto.randomBytes(32).toString('hex');
+    try { fs.writeFileSync(SECRET_FILE, AUTH_SECRET, { mode: 0o600 }); } catch {}
+  }
+}
+if (!PUBLIC_DEPLOYMENT && !String(process.env.DATABASE_URL || '').trim()) {
+  console.warn('[Aether Realms] DATABASE_URL not set: using local JSON storage for development only.');
+}
+
+const db = createStore(DATA_DIR);
+
+// === Auth & Crypto Helpers ===
+function hashPassword(password, salt) {
+  return crypto.scryptSync(String(password), salt, 64).toString('hex');
+}
+function verifyPassword(password, salt, expectedHex) {
+  try {
+    const a = Buffer.from(hashPassword(password, salt), 'hex');
+    const b = Buffer.from(expectedHex, 'hex');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch { return false; }
+}
+function makeToken(user) {
+  const payload = Buffer.from(JSON.stringify({ uid: user.id, un: user.username, exp: Date.now() + TOKEN_TTL_MS })).toString('base64url');
+  const sig = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+function verifyToken(token) {
+  try {
+    if (!token || typeof token !== 'string') return null;
+    const parts = token.split('.');
+    if (parts.length !== 2) return null;
+    const [payload, sig] = parts;
+    const expected = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('base64url');
+    const a = Buffer.from(sig), b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data || !data.uid || !data.exp || Date.now() > data.exp) return null;
+    return data;
+  } catch { return null; }
+}
+function normalizeUsername(raw) { return String(raw || '').trim().slice(0, 20); }
+function isValidUsername(u) { return u.length >= 2 && u.length <= 20 && /^[A-Za-z0-9_\u4e00-\u9fff]+$/.test(u); }
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) { reject(new Error('PAYLOAD_TOO_LARGE')); req.destroy(); return; }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try { const raw = Buffer.concat(chunks).toString('utf8'); resolve(raw ? JSON.parse(raw) : {}); }
+      catch { reject(new Error('INVALID_JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Key',
+  });
+  res.end(JSON.stringify(obj));
+}
+
+function getBearerToken(req) {
+  const h = String(req.headers.authorization || '');
+  return h.toLowerCase().startsWith('bearer ') ? h.slice(7).trim() : '';
+}
+
+async function saveCharSafe(userId, data, expectedUpdatedAt) {
+  if (!userId || !data || typeof data !== 'object') return null;
+  if (JSON.stringify(data).length > MAX_BODY_BYTES - 1024) return null;
+  return db.saveCharacter(userId, data, expectedUpdatedAt);
+}
+
+// === Core Multiplayer State ===
+const players = new Map();
+const roomMobs = new Map();
+const parties = new Map();
+// Active secure trades: tradeId -> session
+const trades = new Map();
+// playerId -> tradeId
+const playerTrade = new Map();
+let nextId = 1;
+let nextTradeId = 1;
+
+function cleanText(str, maxLen = 80) { return String(str || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, maxLen); }
+function clampChannel(ch) { return Math.max(1, Math.min(CHANNELS, Math.floor(Number(ch) || 1))); }
+function getRoomKey(ch, mapId) { return `${ch || 1}:${mapId || 'town'}`; }
+
+function send(ws, payload) {
+  if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(payload)); } catch {} }
+}
+function broadcastAll(payload, excludeId = null) {
+  const raw = JSON.stringify(payload);
+  for (const [id, p] of players.entries()) {
+    if (id !== excludeId && p.ws.readyState === 1) { try { p.ws.send(raw); } catch {} }
+  }
+}
+function broadcastRoom(roomKey, payload, excludeId = null) {
+  const raw = JSON.stringify(payload);
+  for (const [id, p] of players.entries()) {
+    if (id !== excludeId && p.roomKey === roomKey && p.ws.readyState === 1) { try { p.ws.send(raw); } catch {} }
+  }
+}
+function channelCounts() {
+  const counts = {};
+  for (let c = 1; c <= CHANNELS; c++) counts[c] = 0;
+  for (const p of players.values()) counts[p.channel] = (counts[p.channel] || 0) + 1;
+  return counts;
+}
+function countChannel(ch) { let n = 0; for (const p of players.values()) if (p.channel === ch) n++; return n; }
+function countRoom(roomKey) { let n = 0; for (const p of players.values()) if (p.roomKey === roomKey) n++; return n; }
+
+function publicState(p) {
+  return {
+    id: p.id, name: p.name, cls: p.cls, lv: p.lv,
+    channel: p.channel, mapId: p.mapId, gx: p.gx, gy: p.gy,
+    dir: p.dir, isMoving: p.isMoving, isRunning: p.isRunning,
+    hairStyle: p.hairStyle, hairColor: p.hairColor,
+    partyId: p.partyId || null,
+  };
+}
+function publicMob(m) {
+  return {
+    uid: m.uid, type: m.type, name: m.name, lv: m.lv,
+    gx: m.gx, gy: m.gy, hp: m.hp, maxHp: m.maxHp,
+    shield: m.shield || 0, enraged: !!m.enraged, isBoss: !!m.isBoss,
+    exp: m.exp, gold: m.gold, faith: m.faith,
+  };
+}
+function getRoomMobsList(roomKey) {
+  const map = roomMobs.get(roomKey);
+  if (!map) return [];
+  const out = [];
+  for (const m of map.values()) if (m.hp > 0) out.push(publicMob(m));
+  return out;
+}
+function seedRoomMobs(roomKey, rawMobs) {
+  if (!Array.isArray(rawMobs) || rawMobs.length === 0) return false;
+  const existing = roomMobs.get(roomKey);
+  if (existing && existing.size > 0) {
+    // Keep the first seed while monsters are alive or waiting to respawn.
+    // If every monster is dead and no respawn is pending, the room would
+    // otherwise stay empty forever, so allow a fresh seed to replace it.
+    const now = Date.now();
+    for (const m of existing.values()) {
+      if (m.hp > 0 || (m.respawnAt > 0 && m.respawnAt > now)) return false;
+    }
+  }
+  const map = new Map();
+  const limit = Math.min(rawMobs.length, MAX_MOBS_PER_ROOM);
+  for (let i = 0; i < limit; i++) {
+    const rm = rawMobs[i];
+    if (!rm || rm.uid === undefined || rm.uid === null) continue;
+    const uid = cleanText(String(rm.uid), 32);
+    if (!uid || map.has(uid)) continue; // first entry wins; ignore duplicate uids
+    if (!(Number(rm.hp) > 0)) continue; // never seed an already-dead monster
+    const maxHp = Math.max(1, Math.min(50000000, Math.round(Number(rm.maxHp || rm.hp) || 1)));
+    const hp = Math.max(0, Math.min(maxHp, Math.round(Number(rm.hp) || maxHp)));
+    const gx = Number.isFinite(Number(rm.gx)) ? Number(rm.gx) : 18;
+    const gy = Number.isFinite(Number(rm.gy)) ? Number(rm.gy) : 18;
+    map.set(uid, {
+      uid, type: cleanText(rm.type || 'slime', 28) || 'slime',
+      name: cleanText(rm.name || '魔物', 24) || '魔物',
+      lv: Math.max(1, Math.min(250, Math.round(Number(rm.lv) || 1))),
+      gx, gy, homeX: gx, homeY: gy, hp, maxHp,
+      shield: 0, bossPhase70: false, bossPhase35: false, enraged: false,
+      isBoss: !!rm.isBoss,
+      exp: Math.max(0, Math.min(5000000, Math.round(Number(rm.exp) || 0))),
+      gold: Math.max(0, Math.min(5000000, Math.round(Number(rm.gold) || 0))),
+      faith: Math.max(0, Math.min(50000, Math.round(Number(rm.faith) || 0))),
+      respawnAt: 0, damageMap: new Map(),
+    });
+  }
+  if (map.size > 0) { roomMobs.set(roomKey, map); return true; }
+  return false;
+}
+function broadcastChannels() {
+  broadcastAll({ type: 'channels', online: players.size, channels: channelCounts(), maxPerChannel: MAX_PER_CHANNEL, channelCount: CHANNELS });
+}
+function sendPartyState(partyId) {
+  const set = parties.get(partyId);
+  if (!set || set.size === 0) { parties.delete(partyId); return; }
+  const members = [];
+  for (const pid of set) {
+    const mp = players.get(pid);
+    if (mp) members.push({ id: mp.id, name: mp.name, cls: mp.cls, lv: mp.lv, channel: mp.channel, mapId: mp.mapId });
+  }
+  const pkt = { type: 'partyState', partyId, members };
+  for (const pid of set) { const mp = players.get(pid); if (mp) send(mp.ws, pkt); }
+}
+function leaveParty(p) {
+  if (!p || !p.partyId) return;
+  const oldPid = p.partyId;
+  p.partyId = null;
+  const set = parties.get(oldPid);
+  if (set) {
+    set.delete(p.id);
+    if (set.size === 0) parties.delete(oldPid);
+    else sendPartyState(oldPid);
+  }
+  send(p.ws, { type: 'partyState', partyId: null, members: [] });
+}
+function pruneEmptyRoom(roomKey) { if (countRoom(roomKey) === 0) roomMobs.delete(roomKey); }
+
+// === Secure 2-Player Atomic Trade Engine (Anti-Duplication) ===
+function sanitizeTradeOffer(raw) {
+  const gold = Math.max(0, Math.min(1000000000, Math.floor(Number(raw?.gold) || 0)));
+  const items = [];
+  if (Array.isArray(raw?.items)) {
+    const seen = new Set();
+    for (const it of raw.items.slice(0, 10)) {
+      if (!it || typeof it !== 'object') continue;
+      const uid = String(it.uid || '').trim();
+      if (!uid || seen.has(uid)) continue;
+      seen.add(uid);
+      items.push(it);
+    }
+  }
+  return { gold, items };
+}
+
+function sendTradeState(session) {
+  const pA = players.get(session.a.id);
+  const pB = players.get(session.b.id);
+  const payload = {
+    type: 'tradeState',
+    tradeId: session.id,
+    sides: {
+      a: { id: session.a.id, name: session.a.name, gold: session.a.offer.gold, items: session.a.offer.items, locked: session.a.locked, confirmed: session.a.confirmed },
+      b: { id: session.b.id, name: session.b.name, gold: session.b.offer.gold, items: session.b.offer.items, locked: session.b.locked, confirmed: session.b.confirmed },
+    },
+  };
+  if (pA) send(pA.ws, payload);
+  if (pB) send(pB.ws, payload);
+}
+
+function closeTrade(tradeId, reason = '交易已取消') {
+  const session = trades.get(tradeId);
+  if (!session) return;
+  trades.delete(tradeId);
+  playerTrade.delete(session.a.id);
+  playerTrade.delete(session.b.id);
+  const pA = players.get(session.a.id);
+  const pB = players.get(session.b.id);
+  const pkt = { type: 'tradeClosed', tradeId, reason };
+  if (pA) send(pA.ws, pkt);
+  if (pB) send(pB.ws, pkt);
+}
+
+async function executeAtomicTrade(session) {
+  if (session.executing) return; // Strict single-flight guard against double-click duplication
+  session.executing = true;
+  const pA = players.get(session.a.id);
+  const pB = players.get(session.b.id);
+  if (!pA || !pB) {
+    closeTrade(session.id, '對方已離線，交易自動取消');
+    return;
+  }
+
+  const offerA = session.a.offer;
+  const offerB = session.b.offer;
+
+  try {
+    // If both are authenticated cloud accounts, execute strictly inside a DB transaction (FOR UPDATE)
+    if (pA.accountId && pB.accountId) {
+      await db.runInTransaction(async (client) => {
+        if (client) {
+          // Deterministic lock order avoids deadlocks
+          const [firstId, secondId] = [pA.accountId, pB.accountId].sort();
+          const { rows } = await client.query(
+            'SELECT user_id, data FROM characters WHERE user_id IN ($1, $2) ORDER BY user_id FOR UPDATE',
+            [firstId, secondId]
+          );
+          const recMap = new Map(rows.map(r => [r.user_id, r.data]));
+          const dA = recMap.get(pA.accountId);
+          const dB = recMap.get(pB.accountId);
+          if (!dA || !dB) throw new Error('請雙方先執行一次雲端存檔再進行交易');
+          if ((Number(dA.gold) || 0) < offerA.gold) throw new Error(`${pA.name} 金幣不足`);
+          if ((Number(dB.gold) || 0) < offerB.gold) throw new Error(`${pB.name} 金幣不足`);
+
+          const invA = Array.isArray(dA.inventory) ? dA.inventory : [];
+          const invB = Array.isArray(dB.inventory) ? dB.inventory : [];
+          const uidsA = new Set(offerA.items.map(it => String(it.uid)));
+          const uidsB = new Set(offerB.items.map(it => String(it.uid)));
+          const movedA = invA.filter(it => it && uidsA.has(String(it.uid)));
+          const movedB = invB.filter(it => it && uidsB.has(String(it.uid)));
+          if (movedA.length !== uidsA.size) throw new Error(`${pA.name} 背包中部分道具已不存在`);
+          if (movedB.length !== uidsB.size) throw new Error(`${pB.name} 背包中部分道具已不存在`);
+
+          dA.gold = (Number(dA.gold) || 0) - offerA.gold + offerB.gold;
+          dB.gold = (Number(dB.gold) || 0) - offerB.gold + offerA.gold;
+          dA.inventory = [...invA.filter(it => !it || !uidsA.has(String(it.uid))), ...movedB];
+          dB.inventory = [...invB.filter(it => !it || !uidsB.has(String(it.uid))), ...movedA];
+
+          const now = Date.now();
+          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1', [pA.accountId, JSON.stringify(dA), now]);
+          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1', [pB.accountId, JSON.stringify(dB), now]);
+          await client.query(
+            'INSERT INTO trade_logs (from_user_id, to_user_id, payload, created_at) VALUES ($1, $2, $3::jsonb, $4)',
+            [pA.accountId, pB.accountId, JSON.stringify({ tradeId: session.id, fromOffer: offerA, toOffer: offerB }), now]
+          );
+        }
+      });
+    } else {
+      await db.logTrade(pA.accountId, pB.accountId, { tradeId: session.id, fromOffer: offerA, toOffer: offerB, mode: 'session' });
+    }
+
+    trades.delete(session.id);
+    playerTrade.delete(pA.id);
+    playerTrade.delete(pB.id);
+    send(pA.ws, { type: 'tradeComplete', tradeId: session.id, gave: offerA, received: offerB, partnerName: pB.name });
+    send(pB.ws, { type: 'tradeComplete', tradeId: session.id, gave: offerB, received: offerA, partnerName: pA.name });
+  } catch (err) {
+    session.executing = false;
+    session.a.locked = false; session.a.confirmed = false;
+    session.b.locked = false; session.b.confirmed = false;
+    const msg = err?.message || '交易驗證失敗，已自動回滾';
+    send(pA.ws, { type: 'error', message: `交易失敗：${msg}` });
+    send(pB.ws, { type: 'error', message: `交易失敗：${msg}` });
+    sendTradeState(session);
+  }
+}
+
+// === Scheduled 2-Hour World Boss & Damage Ranking Engine ===
+function computeNextWorldBossTime(fromMs = Date.now()) {
+  return Math.ceil((fromMs + 1000) / WORLD_BOSS_INTERVAL_MS) * WORLD_BOSS_INTERVAL_MS;
+}
+
+let worldBoss = null;
+let nextWorldBossAt = computeNextWorldBossTime();
+let worldBossWarnedFor = 0;
+let lastWbBroadcastAt = 0;
+let lastWorldBossResult = null;
+
+function getWorldBossLeaderboard(limit = 10) {
+  if (!worldBoss) return [];
+  const entries = [];
+  let total = 0;
+  for (const rec of worldBoss.damageMap.values()) {
+    total += rec.dmg;
+    entries.push(rec);
+  }
+  entries.sort((a, b) => b.dmg - a.dmg);
+  return entries.slice(0, limit).map((e, i) => ({
+    rank: i + 1,
+    id: e.id,
+    name: e.name,
+    cls: e.cls,
+    dmg: e.dmg,
+    pct: total > 0 ? Number(((e.dmg / total) * 100).toFixed(1)) : 0,
+  }));
+}
+
+function publicWorldBossState() {
+  if (!worldBoss) {
+    return { active: false, nextSpawnAt: nextWorldBossAt, lastResult: lastWorldBossResult };
+  }
+  return {
+    active: true,
+    id: worldBoss.id,
+    type: worldBoss.type,
+    name: worldBoss.name,
+    lv: worldBoss.lv,
+    mapId: worldBoss.mapId,
+    hp: worldBoss.hp,
+    maxHp: worldBoss.maxHp,
+    shield: worldBoss.shield,
+    enraged: worldBoss.enraged,
+    startedAt: worldBoss.startedAt,
+    endsAt: worldBoss.endsAt,
+    participants: worldBoss.damageMap.size,
+    leaderboard: getWorldBossLeaderboard(10),
+  };
+}
+
+function spawnWorldBoss() {
+  const tpl = WORLD_BOSS_POOL[worldBossIdx % WORLD_BOSS_POOL.length];
+  worldBossIdx++;
+  const now = Date.now();
+  worldBoss = {
+    id: 'wb_' + now,
+    ...tpl,
+    hp: tpl.maxHp,
+    shield: 0,
+    phase70: false,
+    phase35: false,
+    enraged: false,
+    startedAt: now,
+    endsAt: now + WORLD_BOSS_DURATION_MS,
+    damageMap: new Map(),
+  };
+  nextWorldBossAt = computeNextWorldBossTime(now + 1000);
+  broadcastAll({ type: 'worldBossSpawn', boss: publicWorldBossState() });
+  broadcastAll({
+    type: 'chat', id: '0', name: '世界王公告', cls: 'vanguard', lv: 250, channel: 0, mapId: 'world', scope: 'world',
+    text: `【${tpl.name} Lv.${tpl.lv}】已降臨！限時 30 分鐘，全服玩家可一起討伐爭奪傷害排行獎勵！`,
+    ts: now,
+  });
+}
+
+function finishWorldBoss(defeated) {
+  if (!worldBoss) return;
+  const wb = worldBoss;
+  const ranking = getWorldBossLeaderboard(10);
+  let totalDmg = 0;
+  for (const r of wb.damageMap.values()) totalDmg += r.dmg;
+
+  lastWorldBossResult = {
+    name: wb.name,
+    defeated,
+    endedAt: Date.now(),
+    participants: wb.damageMap.size,
+    ranking,
+  };
+
+  // Send individual rewards to all participants
+  const sorted = [...wb.damageMap.values()].sort((a, b) => b.dmg - a.dmg);
+  sorted.forEach((entry, idx) => {
+    const rank = idx + 1;
+    const p = players.get(entry.id);
+    if (!p) return;
+    const rankMult = rank === 1 ? 2.0 : rank === 2 ? 1.6 : rank === 3 ? 1.35 : rank <= 10 ? 1.15 : 0.85;
+    const mult = defeated ? rankMult : rankMult * 0.45;
+    send(p.ws, {
+      type: 'worldBossReward',
+      bossName: wb.name,
+      defeated,
+      rank,
+      dmg: entry.dmg,
+      pct: totalDmg > 0 ? Number(((entry.dmg / totalDmg) * 100).toFixed(1)) : 0,
+      exp: Math.round(wb.exp * mult),
+      gold: Math.round(wb.gold * mult),
+      faith: Math.round(wb.faith * mult),
+      legendChest: defeated && rank <= 3,
+    });
+  });
+
+  broadcastAll({ type: 'worldBossEnd', result: lastWorldBossResult, nextSpawnAt: nextWorldBossAt });
+  broadcastAll({
+    type: 'chat', id: '0', name: '世界王公告', cls: 'vanguard', lv: 250, channel: 0, mapId: 'world', scope: 'world',
+    text: defeated
+      ? `【${wb.name}】已被全服勇者討伐！第 1 名：${ranking[0]?.name || '—'}（${ranking[0]?.pct || 0}% 傷害）`
+      : `【${wb.name}】討伐時間已結束，已依傷害貢獻發放參與獎勵。`,
+    ts: Date.now(),
+  });
+  worldBoss = null;
+}
+
+const worldBossTimer = setInterval(() => {
+  const now = Date.now();
+  if (!worldBoss) {
+    if (now >= nextWorldBossAt) {
+      spawnWorldBoss();
+    } else if (nextWorldBossAt - now <= WORLD_BOSS_WARN_MS && worldBossWarnedFor !== nextWorldBossAt) {
+      worldBossWarnedFor = nextWorldBossAt;
+      broadcastAll({
+        type: 'worldBossNotice',
+        message: '世界王將於 5 分鐘後降臨，請各位冒險者集結備戰！',
+        spawnAt: nextWorldBossAt,
+      });
+    }
+  } else if (now >= worldBoss.endsAt) {
+    finishWorldBoss(false);
+  }
+}, 5000);
+
+async function buildLeaderboard() {
+  const byKey = new Map();
+  try {
+    const saved = await db.getLeaderboardCharacters(150);
+    for (const row of saved) {
+      const d = row.data || {};
+      const name = cleanText(d.name || '星辰旅人', 18) || '星辰旅人';
+      const totalKills = d.kills && typeof d.kills === 'object'
+        ? Object.values(d.kills).reduce((s, n) => s + (Number(n) || 0), 0)
+        : 0;
+      byKey.set(row.userId, {
+        name,
+        cls: cleanText(d.classId || 'vanguard', 18) || 'vanguard',
+        lv: Math.max(1, Number(d.lv) || 1),
+        power: Math.max(0, Math.round(Number(d.gearScore) || (Number(d.lv) || 1) * 30)),
+        gold: Math.max(0, Math.round(Number(d.gold) || 0)),
+        kills: totalKills,
+        online: false,
+      });
+    }
+  } catch {}
+  for (const p of players.values()) {
+    const key = p.accountId || ('live_' + p.id);
+    const prev = byKey.get(key) || {};
+    byKey.set(key, {
+      name: p.name || prev.name || '星辰旅人',
+      cls: p.cls || prev.cls || 'vanguard',
+      lv: Math.max(p.lv || 1, prev.lv || 1),
+      power: Math.max(p.power || 0, prev.power || 0),
+      gold: p.gold || prev.gold || 0,
+      kills: Math.max(p.kills || 0, prev.kills || 0),
+      online: true,
+    });
+  }
+  const all = [...byKey.values()];
+  const top = (field) => all.slice().sort((a, b) => (b[field] || 0) - (a[field] || 0)).slice(0, 20);
+  return { lv: top('lv'), power: top('power'), gold: top('gold'), kills: top('kills'), updatedAt: Date.now() };
+}
+
+function sendRoomSnapshot(p, isWelcome = false) {
+  const mates = [];
+  for (const other of players.values()) {
+    if (other.id !== p.id && other.roomKey === p.roomKey) mates.push(publicState(other));
+  }
+  send(p.ws, {
+    type: isWelcome ? 'welcome' : 'snapshot',
+    id: p.id, online: players.size, channel: p.channel, mapId: p.mapId,
+    channels: channelCounts(), maxPerChannel: MAX_PER_CHANNEL, channelCount: CHANNELS,
+    players: mates, mobs: getRoomMobsList(p.roomKey),
+    worldBoss: publicWorldBossState(),
+  });
+}
+
+// === Static frontend (single-service deployment) ===
+// Exact allowlist only: no directory traversal surface, no source/data files.
+const STATIC_FILES = new Map([
+  ['/', { file: 'index.html', type: 'text/html; charset=utf-8', cache: 'no-cache' }],
+  ['/index.html', { file: 'index.html', type: 'text/html; charset=utf-8', cache: 'no-cache' }],
+  ['/manifest.webmanifest', { file: 'manifest.webmanifest', type: 'application/manifest+json; charset=utf-8', cache: 'no-cache' }],
+  ['/icon-192.png', { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=86400' }],
+  ['/icon-512.png', { file: 'icon-512.png', type: 'image/png', cache: 'public, max-age=86400' }],
+  ['/apple-touch-icon.png', { file: 'apple-touch-icon.png', type: 'image/png', cache: 'public, max-age=86400' }],
+  ['/favicon.ico', { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=86400' }],
+]);
+function serveStatic(req, res, pathname) {
+  const entry = STATIC_FILES.get(pathname);
+  if (!entry || (req.method !== 'GET' && req.method !== 'HEAD')) return false;
+  const filePath = path.join(__dirname, entry.file);
+  fs.stat(filePath, (err, stat) => {
+    if (err || !stat.isFile()) { res.writeHead(404); res.end('Not Found'); return; }
+    res.writeHead(200, {
+      'Content-Type': entry.type,
+      'Content-Length': stat.size,
+      'Cache-Control': entry.cache,
+      'X-Content-Type-Options': 'nosniff',
+    });
+    if (req.method === 'HEAD') { res.end(); return; }
+    fs.createReadStream(filePath).pipe(res);
+  });
+  return true;
+}
+
+// === HTTP Server (Health + Auth + Cloud Save + World Boss Status/Trigger) ===
+const server = http.createServer(async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Admin-Key');
+  if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+
+  let reqUrl = String(req.url || '/').split('?')[0];
+  try { reqUrl = decodeURIComponent(reqUrl); } catch { res.writeHead(400); res.end('Bad Request'); return; }
+
+  if (serveStatic(req, res, reqUrl)) return;
+
+  if (reqUrl === '/health') {
+    try {
+      const counts = await db.getCounts();
+      sendJson(res, 200, {
+        ok: true,
+        service: 'aether-realms-mmo-server',
+        version: '4.2.1',
+        storage: db.mode,
+        online: players.size,
+        channelCount: CHANNELS,
+        maxPerChannel: MAX_PER_CHANNEL,
+        channels: channelCounts(),
+        activeRooms: roomMobs.size,
+        activeTrades: trades.size,
+        accounts: counts.accounts,
+        savedCharacters: counts.savedCharacters,
+        tradesLogged: counts.trades,
+        worldBoss: publicWorldBossState(),
+        uptimeSec: Math.round(process.uptime()),
+      });
+    } catch {
+      sendJson(res, 500, { ok: false, error: 'DATABASE_ERROR' });
+    }
+    return;
+  }
+
+  if (reqUrl === '/api/leaderboard' && req.method === 'GET') {
+    try {
+      const board = await buildLeaderboard();
+      sendJson(res, 200, { ok: true, board });
+    } catch {
+      sendJson(res, 500, { ok: false, error: '排行榜讀取失敗' });
+    }
+    return;
+  }
+  if (reqUrl === '/api/worldboss' && req.method === 'GET') {
+    sendJson(res, 200, { ok: true, worldBoss: publicWorldBossState() });
+    return;
+  }
+
+  if (reqUrl === '/api/worldboss/spawn' && req.method === 'POST') {
+    if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) {
+      sendJson(res, 403, { ok: false, error: '需要正確的 ADMIN_KEY' });
+      return;
+    }
+    if (!worldBoss) spawnWorldBoss();
+    sendJson(res, 200, { ok: true, worldBoss: publicWorldBossState() });
+    return;
+  }
+
+  if (reqUrl === '/api/auth/register' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      const username = normalizeUsername(body.username);
+      const password = String(body.password || '');
+      if (!isValidUsername(username)) { sendJson(res, 400, { ok: false, error: '帳號需為 2～20 字（中英文、數字或底線）' }); return; }
+      if (password.length < 4 || password.length > 64) { sendJson(res, 400, { ok: false, error: '密碼長度需為 4～64 字' }); return; }
+      if (await db.findUserByUsername(username)) { sendJson(res, 409, { ok: false, error: '此帳號已被註冊，請改用登入' }); return; }
+      const salt = crypto.randomBytes(16).toString('hex');
+      const user = { id: 'u_' + crypto.randomBytes(8).toString('hex'), username, salt, hash: hashPassword(password, salt), createdAt: Date.now() };
+      await db.createUser(user);
+      sendJson(res, 201, { ok: true, token: makeToken(user), user: { id: user.id, username: user.username } });
+    } catch (e) {
+      if (e && e.code === '23505') sendJson(res, 409, { ok: false, error: '此帳號已被註冊，請改用登入' });
+      else sendJson(res, e.message === 'PAYLOAD_TOO_LARGE' ? 413 : 500, { ok: false, error: '註冊失敗，請稍後再試' });
+    }
+    return;
+  }
+
+  if (reqUrl === '/api/auth/login' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      const user = await db.findUserByUsername(normalizeUsername(body.username));
+      if (!user || !verifyPassword(String(body.password || ''), user.salt, user.hash)) {
+        sendJson(res, 401, { ok: false, error: '帳號或密碼錯誤' });
+        return;
+      }
+      sendJson(res, 200, { ok: true, token: makeToken(user), user: { id: user.id, username: user.username } });
+    } catch { sendJson(res, 500, { ok: false, error: '登入失敗，請稍後再試' }); }
+    return;
+  }
+
+  if (reqUrl === '/api/character' && req.method === 'GET') {
+    const auth = verifyToken(getBearerToken(req));
+    if (!auth) { sendJson(res, 401, { ok: false, error: '請先登入帳號' }); return; }
+    try {
+      const rec = await db.getCharacter(auth.uid);
+      sendJson(res, 200, { ok: true, character: rec ? rec.data : null, data: rec ? rec.data : null, updatedAt: rec ? rec.updatedAt : null });
+    } catch { sendJson(res, 500, { ok: false, error: '讀取雲端存檔失敗' }); }
+    return;
+  }
+
+  if (reqUrl === '/api/character' && req.method === 'POST') {
+    const auth = verifyToken(getBearerToken(req));
+    if (!auth) { sendJson(res, 401, { ok: false, error: '請先登入帳號' }); return; }
+    try {
+      const body = await readJsonBody(req);
+      const updatedAt = await saveCharSafe(auth.uid, body.data, body.expectedUpdatedAt);
+      if (!updatedAt) { sendJson(res, 400, { ok: false, error: '存檔資料無效或超過大小上限' }); return; }
+      sendJson(res, 200, { ok: true, updatedAt });
+    } catch (e) {
+      if (e.code === 'SAVE_CONFLICT') sendJson(res, 409, { ok: false, code: e.code, error: '雲端存檔衝突，請重新登入後再試，原有資料未被覆蓋' });
+      else sendJson(res, e.message === 'PAYLOAD_TOO_LARGE' ? 413 : 500, { ok: false, error: '雲端存檔失敗' });
+    }
+    return;
+  }
+
+  res.writeHead(404);
+  res.end('Not Found');
+});
+
+// === WebSocket Server ===
+const wss = new WebSocketServer({ server });
+
+wss.on('connection', (ws) => {
+  const id = String(nextId++);
+  ws._playerId = id;
+  ws._isAlive = true;
+  ws.on('pong', () => { ws._isAlive = true; });
+
+  ws.on('message', async (buf) => {
+    let msg;
+    try { msg = JSON.parse(String(buf)); } catch { return; }
+    if (!msg || typeof msg.type !== 'string') return;
+
+    if (msg.type === 'join') {
+      const channel = clampChannel(msg.channel);
+      if (countChannel(channel) >= MAX_PER_CHANNEL) {
+        send(ws, { type: 'error', message: `第 ${channel} 線目前已滿（${MAX_PER_CHANNEL} 人），請切換其他分流` });
+        return;
+      }
+      const mapId = cleanText(msg.mapId || 'town', 32) || 'town';
+      const roomKey = getRoomKey(channel, mapId);
+      const auth = msg.token ? verifyToken(msg.token) : null;
+      const p = {
+        id, ws,
+        accountId: auth ? auth.uid : null,
+        username: auth ? auth.un : null,
+        name: cleanText(msg.name || '星辰旅人', 18) || '星辰旅人',
+        cls: cleanText(msg.cls || 'vanguard', 18) || 'vanguard',
+        lv: Math.max(1, Math.min(250, Number(msg.lv) || 1)), power: Math.max(0, Number(msg.power) || 0), gold: Math.max(0, Number(msg.gold) || 0), kills: Math.max(0, Number(msg.kills) || 0),
+        channel, mapId, roomKey,
+        gx: Number(msg.gx) || 18, gy: Number(msg.gy) || 18,
+        dir: cleanText(msg.dir || 'down', 8),
+        isMoving: false, isRunning: false,
+        hairStyle: cleanText(msg.hairStyle || 'bow', 16),
+        hairColor: cleanText(msg.hairColor || '#f472b6', 16),
+        partyId: null, lastChatAt: 0,
+      };
+      players.set(id, p);
+      if (Array.isArray(msg.seedMobs)) seedRoomMobs(roomKey, msg.seedMobs);
+      sendRoomSnapshot(p, true);
+      if (auth) send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un } });
+      broadcastRoom(roomKey, { type: 'playerJoin', player: publicState(p) }, id);
+      broadcastChannels();
+      return;
+    }
+
+    const p = players.get(id);
+    if (!p) return;
+
+    if (ECONOMY_MUTATIONS.has(msg.type)) {
+      send(ws, { type: 'error', code: 'ECONOMY_MAINTENANCE', message: '交易及拍賣資產異動暫停維護，原有資料保留。' });
+      return;
+    }
+
+    // --- Cloud Auth & Save ---
+    if (msg.type === 'auth') {
+      const auth = verifyToken(msg.token);
+      if (!auth) { send(ws, { type: 'error', message: '登入狀態已失效，請重新登入' }); return; }
+      p.accountId = auth.uid; p.username = auth.un;
+      send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un } });
+      return;
+    }
+    if (msg.type === 'save_char') {
+      if (!p.accountId) { send(ws, { type: 'error', message: '請先登入帳號再進行雲端存檔' }); return; }
+      try {
+        const updatedAt = await saveCharSafe(p.accountId, msg.data, msg.expectedUpdatedAt);
+        if (updatedAt) send(ws, { type: 'charSaved', updatedAt });
+        else send(ws, { type: 'error', message: '雲端存檔失敗（資料格式無效）' });
+      } catch (e) { send(ws, { type: 'error', code: e.code === 'SAVE_CONFLICT' ? e.code : undefined, message: e.code === 'SAVE_CONFLICT' ? '雲端存檔衝突，請重新登入，原有資料未被覆蓋' : '資料庫寫入失敗，請稍後再試' }); }
+      return;
+    }
+    if (msg.type === 'load_char') {
+      if (!p.accountId) { send(ws, { type: 'error', message: '請先登入帳號再讀取雲端存檔' }); return; }
+      try {
+        const rec = await db.getCharacter(p.accountId);
+        send(ws, { type: 'charLoaded', character: rec ? rec.data : null, updatedAt: rec ? rec.updatedAt : null });
+      } catch { send(ws, { type: 'error', message: '資料庫讀取失敗，請稍後再試' }); }
+      return;
+    }
+
+    // --- Secure 2-Player Trade ---
+    if (msg.type === 'trade_request') {
+      const target = players.get(String(msg.targetId || ''));
+      if (!target || target.id === p.id) { send(ws, { type: 'error', message: '找不到該玩家' }); return; }
+      if (playerTrade.has(p.id) || playerTrade.has(target.id)) { send(ws, { type: 'error', message: '目前已有進行中的交易' }); return; }
+      send(target.ws, { type: 'tradeInvite', fromId: p.id, fromName: p.name, fromLv: p.lv });
+      return;
+    }
+    if (msg.type === 'trade_accept') {
+      const from = players.get(String(msg.fromId || ''));
+      if (!from || from.id === p.id) return;
+      if (playerTrade.has(p.id) || playerTrade.has(from.id)) { send(ws, { type: 'error', message: '無法建立交易（已有交易進行中）' }); return; }
+      const tid = 'tr_' + (nextTradeId++);
+      const session = {
+        id: tid,
+        executing: false,
+        a: { id: from.id, name: from.name, offer: { gold: 0, items: [] }, locked: false, confirmed: false },
+        b: { id: p.id, name: p.name, offer: { gold: 0, items: [] }, locked: false, confirmed: false },
+      };
+      trades.set(tid, session);
+      playerTrade.set(from.id, tid);
+      playerTrade.set(p.id, tid);
+      sendTradeState(session);
+      return;
+    }
+    if (msg.type === 'trade_decline') {
+      const from = players.get(String(msg.fromId || ''));
+      if (from) send(from.ws, { type: 'error', message: `${p.name} 婉拒了你的交易邀請` });
+      return;
+    }
+    if (msg.type === 'trade_update') {
+      const tid = playerTrade.get(p.id);
+      const session = tid && trades.get(tid);
+      if (!session || session.executing) return;
+      const side = session.a.id === p.id ? session.a : session.b;
+      side.offer = sanitizeTradeOffer(msg);
+      // Anti-scam: any offer change resets BOTH sides' lock & confirm
+      session.a.locked = false; session.a.confirmed = false;
+      session.b.locked = false; session.b.confirmed = false;
+      sendTradeState(session);
+      return;
+    }
+    if (msg.type === 'trade_lock') {
+      const tid = playerTrade.get(p.id);
+      const session = tid && trades.get(tid);
+      if (!session || session.executing) return;
+      const side = session.a.id === p.id ? session.a : session.b;
+      side.locked = true;
+      sendTradeState(session);
+      return;
+    }
+    if (msg.type === 'trade_confirm') {
+      const tid = playerTrade.get(p.id);
+      const session = tid && trades.get(tid);
+      if (!session || session.executing) return;
+      if (!session.a.locked || !session.b.locked) {
+        send(ws, { type: 'error', message: '雙方都鎖定交易內容後才能確認交換' });
+        return;
+      }
+      const side = session.a.id === p.id ? session.a : session.b;
+      side.confirmed = true;
+      if (session.a.confirmed && session.b.confirmed) {
+        await executeAtomicTrade(session);
+      } else {
+        sendTradeState(session);
+      }
+      return;
+    }
+    if (msg.type === 'trade_cancel') {
+      const tid = playerTrade.get(p.id);
+      if (tid) closeTrade(tid, `${p.name} 取消了交易`);
+      return;
+    }
+
+    // --- Offline Auction House (Persistent) ---
+    if (msg.type === 'auction_list_get') {
+      try {
+        const listings = await db.listAuctions(60);
+        const sellerKey = p.accountId || p.name;
+        const pendingGold = await db.getPendingPayout(sellerKey);
+        send(ws, { type: 'auctionData', listings, pendingGold });
+      } catch {
+        send(ws, { type: 'error', message: '讀取拍賣行失敗' });
+      }
+      return;
+    }
+    if (msg.type === 'auction_create') {
+      const price = Math.floor(Number(msg.price) || 0);
+      const item = msg.item;
+      if (!item || typeof item !== 'object' || !item.uid || price < 1 || price > 1000000000) {
+        send(ws, { type: 'error', message: '上架價格或道具格式無效' });
+        return;
+      }
+      try {
+        const sellerKey = p.accountId || p.name;
+        const listing = {
+          id: 'auc_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
+          sellerId: sellerKey, sellerName: p.name, item, price, status: 'active', createdAt: Date.now(),
+        };
+        await db.createAuction(listing);
+        send(ws, { type: 'auctionListed', listing });
+        const listings = await db.listAuctions(60);
+        broadcastAll({ type: 'auctionData', listings });
+      } catch {
+        send(ws, { type: 'error', message: '拍賣上架失敗，請稍後再試' });
+      }
+      return;
+    }
+    if (msg.type === 'auction_cancel') {
+      try {
+        const sellerKey = p.accountId || p.name;
+        const res = await db.cancelAuction(String(msg.id || ''), sellerKey);
+        if (!res) { send(ws, { type: 'error', message: '無法下架（可能已售出或非本人商品）' }); return; }
+        send(ws, { type: 'auctionCancelled', id: res.id, item: res.item });
+        const listings = await db.listAuctions(60);
+        broadcastAll({ type: 'auctionData', listings });
+      } catch {
+        send(ws, { type: 'error', message: '下架失敗' });
+      }
+      return;
+    }
+    if (msg.type === 'auction_buy') {
+      try {
+        const buyerKey = p.accountId || p.name;
+        const sold = await db.buyAuction(String(msg.id || ''), buyerKey, p.name);
+        send(ws, { type: 'auctionBought', id: sold.id, item: sold.item, price: sold.price, sellerName: sold.sellerName });
+        const listings = await db.listAuctions(60);
+        broadcastAll({ type: 'auctionData', listings });
+      } catch (e) {
+        send(ws, { type: 'error', message: e?.message || '購買失敗' });
+      }
+      return;
+    }
+    if (msg.type === 'leaderboard_get') {
+      try {
+        const board = await buildLeaderboard();
+        send(ws, { type: 'leaderboardData', board });
+      } catch {
+        send(ws, { type: 'error', message: '讀取伺服器排行榜失敗' });
+      }
+      return;
+    }
+    if (msg.type === 'auction_claim') {
+      try {
+        const sellerKey = p.accountId || p.name;
+        const gold = await db.claimPayout(sellerKey);
+        send(ws, { type: 'auctionClaimed', gold });
+      } catch {
+        send(ws, { type: 'error', message: '領取收益失敗' });
+      }
+      return;
+    }
+
+    // --- Scheduled World Boss Combat ---
+    if (msg.type === 'worldboss_hit') {
+      if (!worldBoss || worldBoss.hp <= 0) return;
+      const rawDmg = Math.max(1, Math.min(2000000, Math.round(Number(msg.dmg) || 0)));
+      let dmg = rawDmg;
+      if (worldBoss.shield > 0) {
+        const absorbed = Math.min(worldBoss.shield, dmg);
+        worldBoss.shield -= absorbed;
+        dmg -= absorbed;
+      }
+      const applied = Math.min(worldBoss.hp, Math.max(0, dmg));
+      worldBoss.hp -= applied;
+
+      const prev = worldBoss.damageMap.get(p.id) || { id: p.id, name: p.name, cls: p.cls, dmg: 0 };
+      prev.name = p.name; prev.cls = p.cls;
+      prev.dmg += Math.max(applied, 1);
+      worldBoss.damageMap.set(p.id, prev);
+
+      if (worldBoss.hp > 0) {
+        const pct = worldBoss.hp / worldBoss.maxHp;
+        if ((pct <= 0.70 && !worldBoss.phase70) || (pct <= 0.35 && !worldBoss.phase35)) {
+          if (pct <= 0.70 && !worldBoss.phase70) worldBoss.phase70 = true;
+          else worldBoss.phase35 = true;
+          worldBoss.shield = Math.max(worldBoss.shield, Math.round(worldBoss.maxHp * 0.10));
+        }
+        if (pct <= 0.50 && !worldBoss.enraged) worldBoss.enraged = true;
+
+        const now = Date.now();
+        if (now - lastWbBroadcastAt >= 450) {
+          lastWbBroadcastAt = now;
+          broadcastAll({ type: 'worldBossState', boss: publicWorldBossState() });
+        }
+      } else {
+        finishWorldBoss(true);
+      }
+      return;
+    }
+
+    // --- Channel Switch / Move / Mobs / Party / Action / Chat ---
+    if (msg.type === 'switch_channel') {
+      const nextCh = clampChannel(msg.channel);
+      if (nextCh === p.channel) { sendRoomSnapshot(p, false); return; }
+      if (countChannel(nextCh) >= MAX_PER_CHANNEL) {
+        send(ws, { type: 'error', message: `第 ${nextCh} 線目前已滿（${MAX_PER_CHANNEL} 人），無法切線` });
+        return;
+      }
+      const oldRoom = p.roomKey, nextRoom = getRoomKey(nextCh, p.mapId);
+      broadcastRoom(oldRoom, { type: 'playerLeave', id }, id);
+      p.channel = nextCh; p.roomKey = nextRoom;
+      pruneEmptyRoom(oldRoom);
+      if (Array.isArray(msg.seedMobs)) seedRoomMobs(nextRoom, msg.seedMobs);
+      sendRoomSnapshot(p, false);
+      broadcastRoom(nextRoom, { type: 'playerJoin', player: publicState(p) }, id);
+      broadcastChannels();
+      if (p.partyId) sendPartyState(p.partyId);
+      return;
+    }
+
+    if (msg.type === 'move') {
+      const nextMap = cleanText(msg.mapId || p.mapId, 32) || p.mapId;
+      const nextCh = msg.channel ? clampChannel(msg.channel) : p.channel;
+      const nextRoom = getRoomKey(nextCh, nextMap);
+      p.gx = Number.isFinite(Number(msg.gx)) ? Number(msg.gx) : p.gx;
+      p.gy = Number.isFinite(Number(msg.gy)) ? Number(msg.gy) : p.gy;
+      p.dir = cleanText(msg.dir || p.dir, 8);
+      p.isMoving = !!msg.isMoving; p.isRunning = !!msg.isRunning;
+      if (msg.lv) p.lv = Math.max(1, Math.min(250, Number(msg.lv) || p.lv));
+      if (Number.isFinite(Number(msg.power))) p.power = Math.max(0, Math.round(Number(msg.power)));
+      if (Number.isFinite(Number(msg.gold))) p.gold = Math.max(0, Math.round(Number(msg.gold)));
+      if (Number.isFinite(Number(msg.kills))) p.kills = Math.max(0, Math.round(Number(msg.kills)));
+      if (msg.cls) p.cls = cleanText(msg.cls, 18) || p.cls;
+      if (msg.name) p.name = cleanText(msg.name, 18) || p.name;
+
+      if (nextRoom !== p.roomKey) {
+        if (nextCh !== p.channel && countChannel(nextCh) >= MAX_PER_CHANNEL) {
+          send(ws, { type: 'error', message: `第 ${nextCh} 線目前已滿` }); return;
+        }
+        const oldRoom = p.roomKey, chChanged = nextCh !== p.channel;
+        p.mapId = nextMap; p.channel = nextCh; p.roomKey = nextRoom;
+        broadcastRoom(oldRoom, { type: 'playerLeave', id }, id);
+        pruneEmptyRoom(oldRoom);
+        if (Array.isArray(msg.seedMobs)) seedRoomMobs(nextRoom, msg.seedMobs);
+        sendRoomSnapshot(p, false);
+        broadcastRoom(nextRoom, { type: 'playerJoin', player: publicState(p) }, id);
+        if (chChanged) broadcastChannels();
+        if (p.partyId) sendPartyState(p.partyId);
+      } else {
+        // A client may join before its local monsters exist; its later move
+        // messages carry seedMobs, so let them fill an empty room.
+        if (Array.isArray(msg.seedMobs) && seedRoomMobs(p.roomKey, msg.seedMobs)) {
+          broadcastRoom(p.roomKey, { type: 'mobSnapshot', mapId: p.mapId, mobs: getRoomMobsList(p.roomKey) });
+        }
+        broadcastRoom(p.roomKey, { type: 'playerUpdate', player: publicState(p) }, id);
+      }
+      return;
+    }
+
+    if (msg.type === 'seed_mobs') {
+      if (Array.isArray(msg.seedMobs) && seedRoomMobs(p.roomKey, msg.seedMobs)) {
+        broadcastRoom(p.roomKey, { type: 'mobSnapshot', mapId: p.mapId, mobs: getRoomMobsList(p.roomKey) });
+      }
+      return;
+    }
+
+    if (msg.type === 'mob_hit') {
+      const uid = cleanText(String(msg.uid || ''), 32);
+      const rawDmg = Math.max(1, Math.min(2000000, Math.round(Number(msg.dmg) || 0)));
+      if (!uid || rawDmg <= 0) return;
+      const mobs = roomMobs.get(p.roomKey);
+      if (!mobs) return;
+      const m = mobs.get(uid);
+      if (!m || m.hp <= 0) return;
+
+      let dmg = rawDmg, shieldBroken = false, phaseShield = false, enragedNow = false;
+      if (m.isBoss && m.shield > 0) {
+        const absorbed = Math.min(m.shield, dmg);
+        m.shield -= absorbed; dmg -= absorbed;
+        if (m.shield <= 0) shieldBroken = true;
+      }
+      const applied = Math.min(m.hp, Math.max(0, dmg));
+      m.hp -= applied;
+      if (rawDmg > 0) m.damageMap.set(p.id, (m.damageMap.get(p.id) || 0) + Math.max(applied, Math.min(rawDmg, 1)));
+
+      if (m.isBoss && m.hp > 0) {
+        const hpPct = m.hp / m.maxHp;
+        if ((hpPct <= 0.70 && !m.bossPhase70) || (hpPct <= 0.35 && !m.bossPhase35)) {
+          if (hpPct <= 0.70 && !m.bossPhase70) m.bossPhase70 = true; else m.bossPhase35 = true;
+          m.shield = Math.max(m.shield || 0, Math.round(m.maxHp * 0.12));
+          phaseShield = true;
+        }
+        if (hpPct <= 0.50 && !m.enraged) { m.enraged = true; enragedNow = true; }
+      }
+
+      if (m.hp > 0) {
+        broadcastRoom(p.roomKey, {
+          type: 'mobUpdate', uid: m.uid, hp: m.hp, maxHp: m.maxHp,
+          shield: m.shield || 0, enraged: !!m.enraged, shieldBroken, phaseShield, enragedNow,
+          byId: p.id, dmg: rawDmg, isCrit: !!msg.isCrit,
+        });
+      } else {
+        m.hp = 0;
+        const respawnInMs = m.isBoss ? 4000 : 650;
+        m.respawnAt = Date.now() + respawnInMs;
+        const recipients = new Set();
+        let totalDmg = 0;
+        for (const [cid, cdmg] of m.damageMap.entries()) {
+          const cp = players.get(cid);
+          if (cp && cp.roomKey === p.roomKey) { recipients.add(cid); totalDmg += cdmg; }
+        }
+        recipients.add(p.id);
+        if (p.partyId && parties.has(p.partyId)) {
+          for (const pid of parties.get(p.partyId)) {
+            const mp = players.get(pid);
+            if (mp && mp.roomKey === p.roomKey) recipients.add(pid);
+          }
+        }
+        const partyCount = recipients.size;
+        const partyBonusMult = partyCount > 1 ? Math.min(1.5, 1 + (partyCount - 1) * 0.10) : 1.0;
+
+        broadcastRoom(p.roomKey, {
+          type: 'mobDead', uid: m.uid, typeKey: m.type, name: m.name, lv: m.lv,
+          isBoss: m.isBoss, gx: m.gx, gy: m.gy, killerId: p.id, killerName: p.name, respawnInMs, partyCount,
+        });
+        for (const rid of recipients) {
+          const rp = players.get(rid);
+          if (!rp) continue;
+          const myDmg = m.damageMap.get(rid) || 0;
+          const dmgShare = totalDmg > 0 ? Math.max(0.2, myDmg / totalDmg) : 1;
+          send(rp.ws, {
+            type: 'lootShare', uid: m.uid, mobType: m.type, mobName: m.name, lv: m.lv,
+            gx: m.gx, gy: m.gy, isBoss: m.isBoss,
+            exp: Math.max(1, Math.round(m.exp * partyBonusMult * (partyCount > 1 ? Math.max(0.55, Math.min(1.0, dmgShare + 0.35)) : 1))),
+            gold: Math.max(1, Math.round(m.gold * (partyCount > 1 ? Math.max(0.5, Math.min(1.0, dmgShare + 0.30)) : 1))),
+            faith: Math.max(0, m.faith),
+            partyCount, partyBonusMult: Number(partyBonusMult.toFixed(2)), isKiller: rid === p.id,
+          });
+        }
+        m.damageMap.clear();
+      }
+      return;
+    }
+
+    if (msg.type === 'party_join') {
+      const pid = cleanText(msg.partyId || '', 16).toUpperCase();
+      if (!pid) return;
+      if (p.partyId && p.partyId !== pid) leaveParty(p);
+      if (!parties.has(pid)) parties.set(pid, new Set());
+      const set = parties.get(pid);
+      if (set.size >= 15 && !set.has(p.id)) { send(ws, { type: 'error', message: `隊伍【${pid}】已達 15 人上限` }); return; }
+      set.add(p.id); p.partyId = pid;
+      sendPartyState(pid);
+      broadcastRoom(p.roomKey, { type: 'playerUpdate', player: publicState(p) }, id);
+      return;
+    }
+    if (msg.type === 'party_leave') {
+      leaveParty(p);
+      broadcastRoom(p.roomKey, { type: 'playerUpdate', player: publicState(p) }, id);
+      return;
+    }
+    if (msg.type === 'action') {
+      broadcastRoom(p.roomKey, { type: 'playerAction', id, kind: cleanText(msg.kind || 'swing', 12), color: cleanText(msg.color || '#f5d68a', 16) }, id);
+      return;
+    }
+    if (msg.type === 'chat') {
+      const now = Date.now();
+      if (now - p.lastChatAt < CHAT_COOLDOWN_MS) return;
+      const text = cleanText(msg.text, 100);
+      if (!text) return;
+      p.lastChatAt = now;
+      const scope = msg.scope === 'world' ? 'world' : 'map';
+      const packet = { type: 'chat', id, name: p.name, cls: p.cls, lv: p.lv, channel: p.channel, mapId: p.mapId, scope, text, ts: now };
+      if (scope === 'world') broadcastAll(packet);
+      else broadcastRoom(p.roomKey, packet);
+    }
+  });
+
+  ws.on('close', () => {
+    const p = players.get(id);
+    if (!p) return;
+    const tid = playerTrade.get(id);
+    if (tid) closeTrade(tid, `${p.name} 已離線，交易自動取消`);
+    leaveParty(p);
+    players.delete(id);
+    broadcastRoom(p.roomKey, { type: 'playerLeave', id });
+    pruneEmptyRoom(p.roomKey);
+    broadcastChannels();
+  });
+});
+
+const respawnTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [roomKey, mobs] of roomMobs.entries()) {
+    for (const m of mobs.values()) {
+      if (m.hp <= 0 && m.respawnAt > 0 && now >= m.respawnAt) {
+        m.hp = m.maxHp; m.shield = 0; m.bossPhase70 = false; m.bossPhase35 = false; m.enraged = false;
+        m.respawnAt = 0; m.damageMap.clear();
+        if (!m.isBoss) {
+          m.gx = Math.max(2.6, Math.min(33.4, m.homeX + (Math.random() - 0.5) * 3.0));
+          m.gy = Math.max(2.6, Math.min(33.4, m.homeY + (Math.random() - 0.5) * 3.0));
+        } else {
+          m.gx = m.homeX; m.gy = m.homeY;
+        }
+        broadcastRoom(roomKey, { type: 'mobSpawn', mob: publicMob(m) });
+      }
+    }
+  }
+}, RESPAWN_TICK_MS);
+
+const pingTimer = setInterval(() => {
+  for (const [id, p] of players.entries()) {
+    if (!p.ws._isAlive) {
+      try { p.ws.terminate(); } catch {}
+      const tid = playerTrade.get(id);
+      if (tid) closeTrade(tid, `${p.name} 連線逾時，交易自動取消`);
+      leaveParty(p);
+      players.delete(id);
+      broadcastRoom(p.roomKey, { type: 'playerLeave', id });
+      pruneEmptyRoom(p.roomKey);
+      broadcastChannels();
+      continue;
+    }
+    p.ws._isAlive = false;
+    try { p.ws.ping(); } catch {}
+  }
+}, 25000);
+
+server.on('close', () => {
+  clearInterval(pingTimer);
+  clearInterval(respawnTimer);
+  clearInterval(worldBossTimer);
+  db.close().catch(() => {});
+});
+
+(async () => {
+  await db.init();
+  server.listen(PORT, () => {
+    console.log(`[Aether Realms MMO v4.2] Listening on :${PORT} | storage=${db.mode} | ${CHANNELS} ch | nextWorldBoss=${new Date(nextWorldBossAt).toISOString()}`);
+  });
+})().catch((err) => {
+  console.error('[Aether Realms MMO v4.2] Startup failed:', err);
+  process.exit(1);
+});
