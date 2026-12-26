@@ -11908,7 +11908,7 @@
     readAll() {
       let disk = {};
       try {
-        const raw = window.localStorage && localStorage.getItem(ACCT_KEY);
+        const raw = window.localStorage && (localStorage.getItem(ACCT_KEY) || localStorage.getItem(ACCT_KEY + '_backup'));
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object') disk = parsed;
@@ -11919,7 +11919,7 @@
     writeAll(db) {
       memAccounts = Object.assign({}, db);
       try {
-        if (window.localStorage) localStorage.setItem(ACCT_KEY, JSON.stringify(memAccounts));
+        if (window.localStorage) { const raw = JSON.stringify(memAccounts); localStorage.setItem(ACCT_KEY, raw); try { localStorage.setItem(ACCT_KEY + '_backup', raw); } catch (e) {} }
         return true;
       } catch (e) {
         return false;
@@ -14163,30 +14163,22 @@
       }
     });
     document.getElementById('gateSubmitBtn')?.addEventListener('click', submitGate);
-    document.getElementById('gateQuickBtn')?.addEventListener('click', () => {
+    document.getElementById('gateQuickBtn')?.addEventListener('click', async () => {
       if (gatePending || currentAccount) return;
-      try {
-        resetCloudSession();
-        cloudAuth = { token: '', username: '', lastSaveAt: 0 };
-        saveCloudAuth();
-        const db = AccountStore.readAll();
-        const guestName = 'Guest' + Math.floor(100 + Math.random() * 899);
-        const guestUser = findAccountKey(db, guestName) ? ('Hero' + Date.now().toString().slice(-4)) : guestName;
-        db[guestUser] = { passHash: simpleHash('guest_pass'), createdAt: Date.now(), save: null };
-        AccountStore.writeAll(db);
-        AccountStore.setLast(guestUser);
-        AccountStore.setRemember({ user: guestUser, passEnc: encPass('guest_pass'), remember: true, autoLogin: true });
-        currentAccount = guestUser;
-        loadedSave = false;
-        updateTitleAccountUI();
-        try { initTitleScreen(); } catch (e) { console.error(e); }
-        try { AudioFX.levelUp(); } catch (e) {}
-        toast(`⚡ 快速帳號：${guestUser}｜預設密碼：guest_pass（可在右上「👤 帳號」修改密碼）`, '#fde047');
-      } catch (e) {
-        const gm = document.getElementById('gateMsg');
-        if (gm) gm.textContent = '快速登入異常：' + (e.message || '請重試');
-        console.error(e);
-      }
+      // Quick accounts must be real cloud accounts; local-only guests vanish
+      // when the domain/browser storage changes and cannot be recovered.
+      const guestUser = 'Guest' + Date.now().toString(36).slice(-7) + Math.floor(Math.random() * 90 + 10);
+      const uEl = document.getElementById('gateUser');
+      const pEl = document.getElementById('gatePass');
+      const p2El = document.getElementById('gatePass2');
+      const rEl = document.getElementById('gateRemember');
+      if (uEl) uEl.value = guestUser;
+      if (pEl) pEl.value = 'guest_pass';
+      if (p2El) p2El.value = 'guest_pass';
+      if (rEl) rEl.checked = true;
+      setGateMode('register');
+      await submitGate();
+      if (currentAccount === guestUser) toast(`⚡ 快速雲端帳號：${guestUser}｜預設密碼：guest_pass（請截圖保存，建議改密碼）`, '#fde047');
     });
     document.getElementById('gatePass')?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && gateMode === 'login') submitGate(); });
     document.getElementById('gatePass2')?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && gateMode === 'register') submitGate(); });
