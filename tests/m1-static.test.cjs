@@ -281,3 +281,10 @@ test('in-session update banner polls version.json (v3077)', () => {
   assert.match(index, /存檔並更新/);
   assert.match(index, /v3077/);
 });
+
+test('bag shows lost-weapon warning, guide covers recruit (v3078)', () => {
+  assert.match(index, /⚠️失落/);
+  assert.match(index, /裝備中死亡會掉落/);
+  assert.match(index, /card\('📣 隊伍招募與 ⚠️ 失落武器'/);
+  assert.match(index, /v3078/);
+});
