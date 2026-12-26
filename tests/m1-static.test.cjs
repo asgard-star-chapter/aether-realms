@@ -72,7 +72,9 @@ test('M2 mobile controls, HUD separation, quest credit, version file', () => {
   assert.match(html, /#touchPad \{ position: fixed !important; display: grid !important;/);
   assert.match(html, /_questByMap\[currentMapId\]/);
   assert.match(server, /'\/version\.json'/);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version, 3070);
+  const _vj = JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8'));
+  const _appV = Number((html.match(/APP_RES_VERSION = (\d+)/) || [])[1]);
+  assert.equal(_vj.version, _appV); // version.json must track APP_RES_VERSION
 });
 
 test('quest auto-path uses A* waypoint routing', () => {
@@ -200,4 +202,11 @@ test('world boss hit capped and rate limited, gear delta shows score', () => {
   assert.match(server, /_wbCap = 500 \+ p\.lv \* p\.lv \* 20/);
   assert.ok(!/Math\.min\(2000000/.test(server));
   assert.match(index, /評分 \$\{ds > 0/);
+});
+
+test('server-authoritative equipment drop roll', () => {
+  assert.match(server, /dropItems\.push\('legend', 'rare'\)/);
+  assert.match(server, /Math\.random\(\) < 0\.30/);
+  assert.match(index, /Array\.isArray\(msg\.dropItems\)/);
+  assert.match(index, /v3071/);
 });

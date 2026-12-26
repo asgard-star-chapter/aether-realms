@@ -212,6 +212,19 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     await socket2.take('auctionCancelled');
     c2 = (await request('/api/character', { token: secondUser.data.token })).data.character.characters[0];
     assert.equal(c2.inventory[0].uid, 'econ-1');
+    // Server-authoritative boss drop roll: legend only for the killer.
+    socket.send({ type: 'seed_mobs', seedMobs: [{ uid: 'boss-test-1', type: 'testboss', name: '測試王', lv: 5, gx: 18, gy: 18, hp: 100, maxHp: 100, isBoss: true, exp: 50, gold: 30, faith: 2 }] });
+    await socket.take('mobSnapshot', m => m.mobs.some(x => x.uid === 'boss-test-1'));
+    socket2.send({ type: 'mob_hit', uid: 'boss-test-1', dmg: 10 });
+    await socket.take('mobUpdate', m => m.uid === 'boss-test-1');
+    await delay(160);
+    socket.send({ type: 'mob_hit', uid: 'boss-test-1', dmg: 99999 });
+    const killerLoot = await socket.take('lootShare', m => m.uid === 'boss-test-1');
+    assert.deepEqual(killerLoot.dropItems, ['legend', 'rare']);
+    assert.equal(killerLoot.isKiller, true);
+    const helperLoot = await socket2.take('lootShare', m => m.uid === 'boss-test-1');
+    assert.ok(Array.isArray(helperLoot.dropItems) && !helperLoot.dropItems.includes('legend'));
+    assert.equal(helperLoot.isKiller, false);
     // Guests cannot move assets.
     const guest = socketClient(server.base);
     await once(guest.ws, 'open');
