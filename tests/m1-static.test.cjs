@@ -96,3 +96,8 @@ test('class-exclusive weapon families and equip guard exist', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   for (const t of ['CLASS_WEAPONS','魔法珠','神聖槌','小刀','長槍','樂器','canEquipItem']) assert.match(html, new RegExp(t));
 });
+
+test('floating joystick and enlarged character zoom exist', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, /id="joyBase"/); assert.match(html, /WORLD_ZOOM/); assert.match(html, /hurtAnim, 1\.28/);
+});
