@@ -453,3 +453,11 @@ test('achievements lifetime stats, tab, claim and persistence (v3097)', () => {
   assert.match(index, /player\.achClaimed = Array\.isArray\(data\.achClaimed\)/);
   assert.match(index, /v3097/);
 });
+
+test('offline earnings capped and granted on enter (v3098)', () => {
+  assert.match(index, /function grantOfflineEarnings\(saved\)/);
+  assert.match(index, /elapsedMs < 30 \* 60 \* 1000/);
+  assert.match(index, /Math\.min\(12, elapsedMs \/ 3600000\)/);
+  assert.match(index, /grantOfflineEarnings\(_offlineSaved\)/);
+  assert.match(index, /v3098/);
+});
