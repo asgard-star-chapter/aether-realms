@@ -1199,7 +1199,7 @@ wss.on('connection', (ws) => {
       }
       if (msg.type === 'guild_list') {
         send(ws, { type: 'guildList', guilds: [...guilds.values()].map(g => ({ name: g.name, leader: g.leader, members: g.members.size })) });
-        send(ws, state(myGuild)); return;
+        if (myGuild) send(ws, state(myGuild)); return;
       }
       if (msg.type === 'guild_chat') {
         if (!myGuild) { send(ws, { type: 'error', message: '尚未加入公會，輸入 /guild create 名稱 建立' }); return; }
