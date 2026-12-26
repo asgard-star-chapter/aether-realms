@@ -233,3 +233,32 @@ test('online player stalls flag listings', () => {
   assert.match(index, /只看攤位/);
   assert.match(index, /v3074/);
 });
+
+test('mob/boss stat caps keep same-level fights feasible (v3075)', () => {
+  assert.match(index, /function mobStatCaps\(lv, isBoss\)/);
+  assert.match(index, /hp: _hp, maxHp: _hp, atk: _atk, def: _def/);
+  // numeric sanity of the cap formula itself (mirrors index.html)
+  const caps = (lv, boss) => boss
+    ? { hp: Math.round((300 * lv + 1200) * (1 + lv / 250)), atk: Math.round(6 * lv + Math.pow(lv, 1.35)), def: Math.round(6 * lv + 20) }
+    : { hp: Math.round((70 * lv + 100) * (1 + lv / 250)), atk: Math.round(5 * lv + Math.pow(lv, 1.3)), def: Math.round(4 * lv + 10) };
+  // rough same-level player atk estimate; boss must die in <80 plain hits, normal mob <20
+  const playerAtk = (lv) => 4 * lv * 2.4 + lv * 3 + (6 + 4 * lv) * 1.75 + 3 * lv;
+  for (const lv of [10, 30, 60, 90, 125, 175, 250]) {
+    const b = caps(lv, true);
+    const dmg = Math.max(1, playerAtk(lv) - b.def * 0.55);
+    assert.ok(b.hp / dmg < 80, `boss lv${lv} hits=${(b.hp / dmg).toFixed(1)}`);
+    const n = caps(lv, false);
+    const nd = Math.max(1, playerAtk(lv) - n.def * 0.55);
+    assert.ok(n.hp / nd < 20, `mob lv${lv} hits=${(n.hp / nd).toFixed(1)}`);
+  }
+  assert.match(index, /v3075/);
+});
+
+test('lost risk weapon: bonus atk, equip warning, death drop, no auto-equip (v3075)', () => {
+  assert.match(index, /item\.risk === 'death-drop' \? 1\.35 : 1/);
+  assert.match(index, /it\.risk === 'death-drop' && !window\.confirm/);
+  assert.match(index, /_riskW\.risk === 'death-drop'/);
+  assert.match(index, /drops\.push\(\{ uid: nextUid\+\+, kind: 'item', item: _riskW/);
+  assert.equal((index.match(/dr\.item\.risk !== 'death-drop'/g) || []).length, 2);
+  assert.match(index, /it\.risk === 'death-drop'\) return; \/\/ 失落武器不自動換裝/);
+});
