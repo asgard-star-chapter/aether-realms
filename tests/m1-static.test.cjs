@@ -262,3 +262,14 @@ test('lost risk weapon: bonus atk, equip warning, death drop, no auto-equip (v30
   assert.equal((index.match(/dr\.item\.risk !== 'death-drop'/g) || []).length, 2);
   assert.match(index, /it\.risk === 'death-drop'\) return; \/\/ 失落武器不自動換裝/);
 });
+
+test('party recruit board server + client (v3076)', () => {
+  assert.match(server, /party_recruit_open/);
+  assert.match(server, /party_recruit_list/);
+  assert.match(server, /招募門檻/);
+  assert.match(index, /data-recruit-join/);
+  assert.match(index, /mmoRecruitOpenBtn/);
+  assert.match(index, /msg\.type === 'partyRecruits'/);
+  assert.match(index, /atk: Math\.round\(Math\.min\(t\.atk, _caps\.atk\)/);
+  assert.match(index, /v3076/);
+});
