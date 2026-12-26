@@ -535,5 +535,39 @@ test('mentor daily lesson and atk bonus (v3108)', () => {
   assert.match(index, /const MENTORS = \[/);
   assert.match(index, /data-lesson/);
   assert.match(index, /mentor: player\.mentor/);
-  assert.match(index, /APP_RES_VERSION = 3108/);
+  assert.match(index, /v3108/);
+});
+
+test('enchanting affects derived stats (v3109)', () => {
+  assert.match(index, /data-mm="enchant"/);
+  assert.match(index, /function openEnchantModal\(\)/);
+  assert.match(index, /_ench\.weapon/);
+  assert.match(index, /enchants: player\.enchants/);
+});
+test('cooking recipes and skill (v3110)', () => {
+  assert.match(index, /data-mm="cooking"/);
+  assert.match(index, /const RECIPES = \[/);
+  assert.match(index, /cooking: player\.cooking/);
+});
+test('pet expedition daily (v3111)', () => {
+  assert.match(index, /data-mm="expedition"/);
+  assert.match(index, /function openExpeditionModal/);
+  assert.match(index, /expedition: player\.expedition/);
+});
+test('storage deposit withdraw persisted (v3112)', () => {
+  assert.match(index, /data-mm="storage"/);
+  assert.match(index, /data-storage-in/);
+  assert.match(index, /storage: Array\.isArray\(player\.storage\)/);
+  assert.match(index, /player\.storage = Array\.isArray\(data\.storage\)/);
+});
+test('guild daily quests (v3113)', () => {
+  assert.match(index, /data-mm="gquest"/);
+  assert.match(index, /const GUILD_QUESTS = \[/);
+  assert.match(index, /guildQuest: player\.guildQuest/);
+});
+test('rotating world events (v3114)', () => {
+  assert.match(index, /data-mm="wevent"/);
+  assert.match(index, /const WORLD_EVENTS = \[/);
+  assert.match(index, /worldEventClaimed: player\.worldEventClaimed/);
+  assert.match(index, /APP_RES_VERSION = 3114/);
 });
