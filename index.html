@@ -11299,6 +11299,7 @@
           festival: typeof openFestivalModal === 'function' ? openFestivalModal : null,
           life: typeof openLifeModal === 'function' ? openLifeModal : null, // v3100
           mail: typeof openMailModal === 'function' ? openMailModal : null, // v3101
+          arena: typeof openArenaModal === 'function' ? openArenaModal : null, // v3102
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -12003,6 +12004,63 @@
       }));
     });
   }
+
+  // v3102 競技場：每日 5 場對戰幻影對手，依雙方攻防模擬回合
+  const ARENA_FOES = [
+    { id: 'bronze', icon: '🥉', name: '青銅幻影', mult: 0.75, gold: 400, faith: 20 },
+    { id: 'silver', icon: '🥈', name: '白銀幻影', mult: 1.0, gold: 900, faith: 45 },
+    { id: 'gold', icon: '🥇', name: '黃金幻影', mult: 1.3, gold: 1800, faith: 90 },
+    { id: 'legend', icon: '👑', name: '傳說幻影', mult: 1.65, gold: 3500, faith: 180 },
+  ];
+  function ensureArena() {
+    const today = dailyToday();
+    if (!player.arena || typeof player.arena !== 'object') player.arena = { date: today, used: 0, wins: 0, totalWins: 0 };
+    if (player.arena.date !== today) { player.arena.date = today; player.arena.used = 0; player.arena.wins = 0; }
+    return player.arena;
+  }
+  function openArenaModal(resultText) {
+    const ar = ensureArena();
+    const left = Math.max(0, 5 - ar.used);
+    const rows = ARENA_FOES.map(f => `<div class="list-row"><div>
+      <div style="font-weight:800;color:#92400e;font-size:12px;">${f.icon} ${f.name}（約 Lv.${Math.max(1, Math.round((player.lv || 1) * f.mult))} 強度）</div>
+      <div style="font-size:10px;color:#5c4228;">勝利獎勵 ${f.gold.toLocaleString()}G / ${f.faith} 信仰</div></div>
+      <button data-arena="${f.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${left <= 0 ? 'disabled' : ''}>挑戰</button></div>`).join('');
+    const html = `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">每日 5 場（台北午夜重置）｜今日剩餘 <b>${left}</b> 場｜今日勝場 ${ar.wins}｜生涯勝場 ${ar.totalWins || 0}</div>`
+      + (resultText ? `<div style="font-size:11px;background:rgba(20,62,40,0.12);border:1px solid #15803d;border-radius:8px;padding:6px 8px;margin-bottom:6px;">${resultText}</div>` : '')
+      + rows;
+    openModal('⚔️ 競技場', html, (body) => {
+      body.querySelectorAll('[data-arena]').forEach(btn => btn.addEventListener('click', () => {
+        const foe = ARENA_FOES.find(x => x.id === btn.dataset.arena);
+        const a = ensureArena();
+        if (!foe || a.used >= 5) return;
+        a.used++;
+        const d = (typeof getDerivedStats === 'function') ? getDerivedStats() : { atk: 50, def: 20 };
+        const myAtk = Math.max(5, Number(d.atk) || 50), myDef = Math.max(0, Number(d.def) || 0);
+        const myHp = Math.max(50, Number(player.maxHp) || 150);
+        const foeAtk = myAtk * foe.mult * (0.9 + Math.random() * 0.2);
+        const foeDef = myDef * foe.mult;
+        const foeHp = myHp * foe.mult * (0.9 + Math.random() * 0.2);
+        const myDps = Math.max(1, myAtk - foeDef * 0.6);
+        const foeDps = Math.max(1, foeAtk - myDef * 0.6);
+        const myTurns = Math.ceil(foeHp / myDps), foeTurns = Math.ceil(myHp / foeDps);
+        const win = myTurns <= foeTurns;
+        let text;
+        if (win) {
+          a.wins++; a.totalWins = (a.totalWins || 0) + 1;
+          player.gold += foe.gold; player.faithPts += foe.faith;
+          text = `🏆 擊敗${foe.name}！${myTurns} 回合結束戰鬥，獎勵 +${foe.gold.toLocaleString()}G、+${foe.faith} 信仰。`;
+          try { AudioFX.levelUp(); } catch (e) {}
+        } else {
+          const consolation = Math.floor(foe.gold * 0.15);
+          player.gold += consolation;
+          text = `💥 不敵${foe.name}（對方 ${foeTurns} 回合擊倒你），安慰獎 +${consolation.toLocaleString()}G。強化裝備後再來挑戰！`;
+        }
+        toast(text, win ? '#fde047' : '#fca5a5');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openArenaModal(text);
+      }));
+    });
+  }
   function dailyToday() {
     try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -12493,6 +12551,7 @@
       achClaimed: Array.isArray(player.achClaimed) ? player.achClaimed.slice() : [], // v3097
       lifeSkills: player.lifeSkills && typeof player.lifeSkills === 'object' ? JSON.parse(JSON.stringify(player.lifeSkills)) : null, // v3100
       mailClaimed: Array.isArray(player.mailClaimed) ? player.mailClaimed.slice() : [], // v3101
+      arena: player.arena && typeof player.arena === 'object' ? JSON.parse(JSON.stringify(player.arena)) : null, // v3102
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -12580,6 +12639,7 @@
     player.achClaimed = Array.isArray(data.achClaimed) ? data.achClaimed.slice() : []; // v3097
     player.lifeSkills = data.lifeSkills && typeof data.lifeSkills === 'object' ? data.lifeSkills : null; // v3100
     player.mailClaimed = Array.isArray(data.mailClaimed) ? data.mailClaimed.slice() : []; // v3101
+    player.arena = data.arena && typeof data.arena === 'object' ? data.arena : null; // v3102
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -17477,6 +17537,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3102（2026-12-27）', '・新增<b>⚔️ 競技場</b>（更多選單）：每日 5 場挑戰青銅至傳說幻影，依你的攻防結算，勝利領金幣與信仰。') +
         card('📰 v3101（2026-12-27）', '・新增<b>📬 信箱</b>（更多選單）：系統信件附件一鍵領取，含啟程禮與安全提醒，每封限領一次。') +
         card('📰 v3100（2026-12-27）', '・新增<b>🎣 生活技能</b>（更多選單）：釣魚與採集各有等級／熟練度，收穫金幣、信仰、藥水，稀有機會獲得鑽石。') +
         card('📰 v3099（2026-12-27）', '・新增<b>🪽 翅膀欄位</b>（第 14 裝備欄）：掉落／寶箱可取得，裝備後背後顯示拍動光翼，稀有度越高光翼越華麗，並提供攻／防／生命／敏捷。') +
@@ -17939,7 +18000,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3101; // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3102; // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -18750,6 +18811,7 @@
     <button type="button" class="mm-item" data-mm="checkin"><span class="mm-ic">📅</span><span>每日簽到</span></button>
     <button type="button" class="mm-item" data-mm="life"><span class="mm-ic">🎣</span><span>生活技能</span></button>
     <button type="button" class="mm-item" data-mm="mail"><span class="mm-ic">📬</span><span>信箱</span></button>
+    <button type="button" class="mm-item" data-mm="arena"><span class="mm-ic">⚔️</span><span>競技場</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
