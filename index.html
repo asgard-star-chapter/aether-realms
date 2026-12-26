@@ -6799,11 +6799,17 @@
       starBoss: { to: 'starfall', label: '星殞聖域' },
       eternalBoss: { to: 'eternal', label: '永恆龍淵' },
       lv120: { to: 'eternal', label: '永恆龍淵（練等）' },
-      lv150: { to: 'genesis', label: '創世神域（練等）' }
+      lv150: { to: 'genesis', label: '創世神域（練等）' },
+      dawnKill: { to: 'dawncrest', label: '曙光之巔' }, auroraBoss: { to: 'dawncrest', label: '曙光之巔' }, lv125: { to: 'dawncrest', label: '曙光之巔（練等）' },
+      abyssKill: { to: 'abysssea', label: '深淵歸墟' }, leviathanBoss: { to: 'abysssea', label: '深淵歸墟' },
+      mirrorKill: { to: 'mirrorvale', label: '鏡影仙谷' }, mirrorBoss: { to: 'mirrorvale', label: '鏡影仙谷' }, lv175: { to: 'mirrorvale', label: '鏡影仙谷（練等）' },
+      solarKill: { to: 'solarforge', label: '耀陽神爐' }, solarBoss: { to: 'solarforge', label: '耀陽神爐' }, lv200: { to: 'solarforge', label: '耀陽神爐（練等）' },
+      chaosKill: { to: 'chaosrift', label: '混沌星淵' }, chaosBoss: { to: 'chaosrift', label: '混沌星淵' }, lv225: { to: 'chaosrift', label: '混沌星淵（練等）' },
+      genesisKill: { to: 'genesis', label: '創世天穹' }, genesisBoss: { to: 'genesis', label: '創世天穹' }, lv250: { to: 'genesis', label: '創世天穹（練等）' }
     }[q.type];
     if (_extraRoute && MAPS[_extraRoute.to]) {
-      if (q.type === 'lv120' || q.type === 'lv150') {
-        if (!map.safe && entities.length > 0) return { kind: 'hunt', label: `自動練等（目標 ${q.type === 'lv150' ? 'Lv.150' : 'Lv.120'}）` };
+      if (/^lv\d+$/.test(q.type)) {
+        if (!map.safe && entities.length > 0) return { kind: 'hunt', label: `自動練等（目標 Lv.${q.type.slice(2)}）` };
       } else if (currentMapId === _extraRoute.to) {
         return { kind: 'hunt', label: `${_extraRoute.label}自動狩獵` };
       }
@@ -7333,6 +7339,7 @@
       const step = getQuestRouteStep();
       if (!step) {
         stopAutoQuest();
+        toast('此任務暫無自動尋路目標，請查看任務說明。', '#fde68a');
       } else if (step.kind === 'hunt') {
         autoQuestTarget = null;
         if (!autoHunt) {
