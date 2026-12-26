@@ -969,7 +969,12 @@ wss.on('connection', (ws) => {
     // --- Scheduled World Boss Combat ---
     if (msg.type === 'worldboss_hit') {
       if (!worldBoss || worldBoss.hp <= 0) return;
-      const rawDmg = Math.max(1, Math.min(2000000, Math.round(Number(msg.dmg) || 0)));
+      if (!p.accountId) return; // authenticated accounts only, same as mob_hit
+      const _wbNow = Date.now();
+      if (p.lastHitAt && _wbNow - p.lastHitAt < 120) return; // hit rate limit
+      p.lastHitAt = _wbNow;
+      const _wbCap = 500 + p.lv * p.lv * 20;
+      const rawDmg = Math.max(1, Math.min(_wbCap, Math.round(Number(msg.dmg) || 0)));
       let dmg = rawDmg;
       if (worldBoss.shield > 0) {
         const absorbed = Math.min(worldBoss.shield, dmg);

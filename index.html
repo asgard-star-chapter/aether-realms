@@ -5632,6 +5632,10 @@
     if (dd) parts.push(`防 ${dd > 0 ? '+' : ''}${dd}`);
     if (dh) parts.push(`血 ${dh > 0 ? '+' : ''}${dh}`);
     if (dm) parts.push(`魔 ${dm > 0 ? '+' : ''}${dm}`);
+    try {
+      const ds = calcGearScore(newIt) - (oldIt ? calcGearScore(oldIt) : 0);
+      if (ds) parts.unshift(`評分 ${ds > 0 ? '+' : ''}${ds}`);
+    } catch (e) {}
     return parts.join('  ') || '整體戰力提升';
   }
   let _eaTimer = null, _eaItemUid = null;
@@ -16846,6 +16850,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3070（2026-12-27）', '・更強裝備提醒新增<b>裝備評分差</b>；世界王傷害改由伺服器依等級封頂並限頻，排行更公平。') +
         card('📰 v3069（2026-12-27）', '・<b>背包裝備免穿戴直接強化</b>：強化工坊新增背包區，單次與連強×5 皆可，成功率與費用同穿戴裝備。') +
         card('📰 v3068（2026-12-27）', '・<b>交易與拍賣行正式開放</b>（雲端帳號限定）：道具與金幣由伺服器依雲端存檔原子扣帳，防複製、防偽造上架；操作前會自動雲端存檔。') +
         card('📰 v3066（2026-12-27）', '・狩獵場傳送陣與步行入口<b>等級門檻一致</b>，未達等級的地圖鎖定顯示所需等級，任務自動傳送同樣檢查。') +
@@ -17276,7 +17281,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3069; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3070; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
