@@ -1,0 +1,130 @@
+'use strict';
+// M1 static regression checks: deployment wiring and nameplate/HUD fixes.
+// These read source files only; they do not start the server or a browser.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+const index = read('index.html');
+const server = read('server.js');
+
+test('frontend derives API/WS URLs from page origin, no hardcoded service host', () => {
+  assert.ok(!/wss:\/\/aether|https:\/\/aether/.test(index), 'hardcoded service URL remains');
+  assert.match(index, /CLOUD_BASE_FALLBACK = \(typeof location/);
+  assert.match(index, /location\.origin/);
+  assert.match(index, /DEFAULT_MMO_URL = \(typeof location/);
+  assert.match(index, /ws:\/\/localhost:8080/);
+});
+
+test('NPC and monster nameplates are visually distinct', () => {
+  assert.match(index, /NPC · \$\{n\.icon\} \$\{n\.name\}/);
+  assert.match(index, /⚔ \$\{m\.name\} Lv\.\$\{m\.lv\}/);
+  // Monster plate must not be gated on boss/target anymore.
+  assert.ok(!/if \(m\.isBoss \|\| player\.targetId === m\.uid\) \{\s*\n\s*c\.save\(\); c\.font/.test(index));
+});
+
+test('hud-bottom bottom offset is declared exactly once', () => {
+  const blocks = index.match(/\.hud-bottom \{[^}]*\}/g) || [];
+  const bottomDecls = blocks.filter((b) => /(^|[;{\s])bottom\s*:/.test(b));
+  assert.equal(bottomDecls.length, 1, `expected 1 bottom declaration, got ${bottomDecls.length}`);
+  assert.match(bottomDecls[0], /safe-area-inset-bottom/);
+});
+
+test('server serves an allowlisted static frontend and keeps /health', () => {
+  assert.match(server, /STATIC_FILES/);
+  assert.match(server, /'\/index\.html'/);
+  assert.match(server, /reqUrl === '\/health'/);
+  assert.ok(!/reqUrl === '\/health' \|\| reqUrl === '\/'/.test(server));
+});
+
+test('public deployment fails fast without DATABASE_URL / AUTH_SECRET', () => {
+  assert.match(server, /PUBLIC_DEPLOYMENT/);
+  assert.match(server, /DATABASE_URL is required in public deployment mode/);
+  assert.match(server, /AUTH_SECRET is required in public deployment mode/);
+});
+
+test('room seeding cannot leave a permanently empty room', () => {
+  assert.match(server, /respawnAt > now/);
+  assert.match(server, /map\.has\(uid\)/);
+  assert.match(server, /never seed an already-dead monster/);
+});
+
+test('deployment files exist and contain no secret values', () => {
+  for (const name of ['render.yaml', '.env.example', '.gitignore']) {
+    assert.ok(fs.existsSync(path.join(root, name)), `${name} missing`);
+  }
+  const envExample = read('.env.example');
+  for (const line of envExample.split('\n')) {
+    if (/^[A-Z_]+=/.test(line)) assert.match(line, /^[A-Z_]+=$/, `value present in .env.example: ${line}`);
+  }
+  assert.match(read('render.yaml'), /healthCheckPath: \/health/);
+  assert.match(read('.gitignore'), /^data\/$/m);
+  assert.match(read('.gitignore'), /^\.env$/m);
+});
+
+test('M2 mobile controls, HUD separation, quest credit, version file', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(html, /@media \(pointer: coarse\), \(max-width: 820px\)/);
+  assert.match(html, /#touchPad \{ position: fixed !important; display: grid !important;/);
+  assert.match(html, /_questByMap\[currentMapId\]/);
+  assert.match(server, /'\/version\.json'/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version, 3063);
+});
+
+test('quest auto-path uses A* waypoint routing', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, /nextGroundWaypoint\(map, autoQuestTarget, 1600/);
+  assert.match(html, /goalRadius = 1\.6/);
+});
+
+test('quick account registers in cloud and local store has backup', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, /Quick accounts must be real cloud accounts/);
+  assert.match(html, /ACCT_KEY \+ '_backup'/);
+});
+
+test('expanded quest types all have auto-path routes', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  for (const t of ['dawnKill','auroraBoss','abyssKill','mirrorKill','solarKill','chaosKill','genesisKill','lv250']) assert.match(html, new RegExp(t + ':'));
+});
+
+test('class-exclusive weapon families and equip guard exist', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  for (const t of ['CLASS_WEAPONS','魔法珠','神聖槌','小刀','長槍','樂器','canEquipItem']) assert.match(html, new RegExp(t));
+});
+
+test('floating joystick and enlarged character zoom exist', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, /id="joyBase"/); assert.match(html, /WORLD_ZOOM/); assert.match(html, /hurtAnim, 1\.28/);
+});
+
+test('toast dedupe cap and compact mobile region banner', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, /_toastSeen/); assert.match(html, /wrap\.children\.length >= 3/); assert.match(html, /#regionBanner \{ top: 34%/);
+});
+
+test('server authority caps seed stats, damage, range, speed', () => {
+  const srv = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(srv, /_hpCap/); assert.match(srv, /_dmgCap/); assert.match(srv, /range check/); assert.match(srv, /blocks teleports/);
+});
+
+test('weapon appearance layer by type and series glow', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, /drawWeaponLayer/); assert.match(html, /player\.equip\?\.weapon/); assert.match(html, /火焰.*#f97316/);
+});
+
+test('guild create join leave list chat exist', () => {
+  const srv = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(srv, /guild_create/); assert.match(srv, /guild_chat/); assert.match(html, /guildState/); assert.match(html, /\/guild/);
+});
+
+test('guild persistence load save delete', () => {
+  const db = fs.readFileSync(path.join(root, 'db.js'), 'utf8');
+  const srv = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(db, /CREATE TABLE IF NOT EXISTS guilds/); assert.match(db, /loadGuilds/); assert.match(srv, /db\.loadGuilds/); assert.match(srv, /db\.saveGuild/);
+});

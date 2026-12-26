@@ -1,0 +1,30 @@
+# Render Blueprint for the M1 single-service deployment.
+# The Node server serves index.html/icons/manifest and the HTTP/WebSocket API
+# from the same origin. Create the PostgreSQL database separately (for example
+# Neon) and paste its connection string into DATABASE_URL in Render.
+# Do not deploy publicly with JSON storage: Render's filesystem is ephemeral.
+services:
+  - type: web
+    name: aether-realms-m1
+    runtime: node
+    plan: free
+    buildCommand: npm install --ignore-scripts --no-audit --no-fund
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: ADMIN_KEY
+        sync: false
+      - key: PG_SSL
+        value: "true"
+      - key: PG_POOL_MAX
+        value: "5"
+      - key: CHANNELS
+        value: "3"
+      - key: MAX_PER_CHANNEL
+        value: "80"

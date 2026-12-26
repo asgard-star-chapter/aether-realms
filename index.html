@@ -502,7 +502,7 @@
     /* Bottom Metallic Skill Dock */
     .hud-bottom {
       position: absolute;
-      bottom: 10px;
+      /* bottom offset is set once by the final dock rule below */
       left: 50%;
       transform: translateX(-50%);
       display: flex;
@@ -631,7 +631,7 @@
       .skill-icon { font-size: 15px; }
       #touchPad { display: grid; }
       #interactPrompt { bottom: 180px; }
-      .hud-bottom { bottom: 8px; gap: 4px; padding: 4px 6px; }
+      .hud-bottom { gap: 4px; padding: 4px 6px; }
       #skillBar { gap: 4px; }
       .toolbar-row .metal-chip { padding: 4px 6px; font-size: 10px; }
     }
@@ -919,7 +919,7 @@
       .faith-strip { font-size: 9.5px; padding: 2px 6px; }
       .quest-card { padding: 4px 6px; font-size: 9.5px; }
       .toolbar-row .metal-chip { padding: 3px 5px; font-size: 9.5px; }
-      .hud-bottom { left: 50%; transform: translateX(-50%); bottom: 6px; padding: 4px 5px; gap: 3px; flex-wrap: nowrap; overflow-x: auto; }
+      .hud-bottom { padding: 4px 5px; gap: 3px; flex-wrap: nowrap; overflow-x: auto; }
       .skill-slot { width: 38px; height: 38px; flex-shrink: 0; }
       .hud-avatar-frame { width: 38px; height: 38px; }
       .minimap-ring { width: 52px; height: 52px; }
@@ -2575,6 +2575,24 @@
       cursor: pointer;
     }
     .notice-btn:active { transform: scale(0.98); }
+    /* M2 mobile acceptance fixes: controls above dock, separated HUD layers */
+    @media (pointer: coarse), (max-width: 820px) {
+      #touchPad { position: fixed !important; display: grid !important; left: 8px !important; bottom: calc(148px + env(safe-area-inset-bottom, 0px)) !important; width: 126px !important; height: 126px !important; z-index: 45 !important; opacity: 0.96 !important; }
+      #touchPad .touch-btn { min-width: 40px; min-height: 40px; font-size: 16px; touch-action: none; }
+      #joyBase { position:absolute; inset:0; border-radius:50%; background:rgba(20,24,38,.42); border:2px solid rgba(245,200,91,.75); touch-action:none; }
+      #joyKnob { position:absolute; width:52px; height:52px; left:37px; top:37px; border-radius:50%; background:radial-gradient(circle at 35% 30%,#fff7d6,#c49746); border:2px solid #fff3c4; box-shadow:0 4px 14px rgba(0,0,0,.45); pointer-events:none; }
+      #touchPad .joy-attack { position:absolute; right:-58px; bottom:76px; width:52px; height:52px; border-radius:50%; }
+      #mmoChatBox { left: 142px !important; right: 8px !important; width: auto !important; bottom: calc(148px + env(safe-area-inset-bottom, 0px)) !important; z-index: 35 !important; }
+      #mmoChatLog { height: 54px !important; }
+      #regionBanner { top: 34% !important; padding: 5px 16px 6px !important; min-width: 150px !important; } #regionBanner .rb-title { font-size: 15px !important; } #toastWrap { bottom: calc(292px + env(safe-area-inset-bottom, 0px)) !important; right: 8px !important; max-width: min(240px, 58vw) !important; z-index: 44 !important; }
+      #equipAlertBox { bottom: calc(292px + env(safe-area-inset-bottom, 0px)) !important; max-width: calc(100vw - 16px) !important; min-width: 0 !important; z-index: 46 !important; }
+      #targetBarWrap { position: fixed !important; top: calc(112px + env(safe-area-inset-top, 0px)) !important; left: 50% !important; transform: translateX(-50%) !important; width: min(230px, 62vw) !important; min-width: 0 !important; z-index: 34 !important; }
+      .hud-tr { max-width: 34vw !important; }
+      .minimap-shell { max-width: 34vw; box-sizing: border-box; }
+      .quest-head { padding-right: 18px; }
+      #questProgress { white-space: nowrap; margin-left: 8px; }
+      .map-info { display: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -2923,17 +2941,10 @@
         </button>
       </div>
 
-      <!-- Mobile Touch Pad -->
-      <div id="touchPad">
-        <div></div>
-        <button data-dir="up" class="touch-btn">▲</button>
-        <div></div>
-        <button data-dir="left" class="touch-btn">◀</button>
-        <button data-dir="center" class="touch-btn" style="color:#9b1c36;font-weight:900;">⚔</button>
-        <button data-dir="right" class="touch-btn">▶</button>
-        <div></div>
-        <button data-dir="down" class="touch-btn">▼</button>
-        <div></div>
+      <!-- Mobile floating joystick + attack -->
+      <div id="touchPad" aria-label="浮動搖桿">
+        <div id="joyBase"><div id="joyKnob"></div></div>
+        <button data-dir="center" class="touch-btn joy-attack" style="color:#9b1c36;font-weight:900;">⚔</button>
       </div>
 
       <div id="toastWrap"></div>
@@ -3726,6 +3737,24 @@
       ]
     }
   };
+
+
+  // Class-exclusive weapon families (original names; type drives equip rules).
+  const CLASS_WEAPONS = {
+    vanguard: [['sword','劍','⚔️',['晨曦長劍','曜陽軍刀','龍焰誓劍','黃昏星劍']],['axe','斧','🪓',['鐵衛戰斧','裂岩斧','熔核巨斧']],['mace','戰槌','🔨',['小型戰槌','希望戰槌','蒼穹重槌']]],
+    mage: [['orb','魔法珠','🔮',['微風法珠','暴風星珠','水晶光球','千年星核']],['eye','魔眼','👁️',['洞察魔眼','真視之眼','星界千瞳']]],
+    ranger: [['bow','弓','🏹',['翠風長弓','蒼鷹獵弓','星羽神弓']]],
+    cleric: [['staff','聖杖','✨',['木靈聖杖','綠藤聖杖','晨光權杖']],['mace','神聖槌','🔨',['神聖之槌','審判之槌','裁光者']]],
+    assassin: [['dagger','小刀','🗡️',['背刺小刀','突刺小刀','沉滅影刃']],['dual','雙刃','⚔️',['夜幕雙刃','影舞雙刃']]],
+    lancer: [['spear','長槍','🔱',['龍魂長槍','破雲龍槍','蒼穹神槍']]],
+    berserker: [['axe','巨斧','🪓',['狂雷巨斧','符文雙刃斧','裂天戰斧']],['mace','戰槌','🔨',['雷鳴戰槌','泰坦重槌']]],
+    bard: [['instrument','樂器','🎵',['星韻豎琴','霹靂弦琴','靈魂豎琴','蒼穹交響琴']]],
+    druid: [['staff','藤杖','🌿',['世界樹藤杖','翡翠賢者杖']],['whip','自然鞭','🌿',['荊棘長鞭','萬木之鞭']]]
+  };
+  function canEquipItem(it) {
+    if (!it || it.slot !== 'weapon' || !it.classId) return true;
+    return it.classId === player.classId;
+  }
 
   const GUARDIANS = {
     none: { id: 'none', name: '尚未選擇', icon: '⚪', aura: null, desc: '獲得信仰點後可選擇守護神獲得永久光環加成。', buff: {} },
@@ -4642,6 +4671,7 @@
   let selectedClassId = 'vanguard';
   let currentMapId = 'town';
   let camera = { x: 0, y: 0, shake: 0 };
+  const WORLD_ZOOM = (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches) ? 1.14 : 1.05;
 
   const EQUIP_SLOTS = ['weapon', 'helmet', 'armor', 'undershirt', 'cloak', 'belt', 'pants', 'greaves', 'boots', 'necklace', 'earring', 'ring'];
   const EQUIP_META = {
@@ -5748,15 +5778,25 @@
     else { player.hp = Math.min(player.hp, d.maxHp); player.mp = Math.min(player.mp, d.maxMp); }
   }
 
+  const _toastSeen = new Map();
   function toast(msg, color = '#fff0b8') {
     const wrap = document.getElementById('toastWrap');
     if (!wrap) return;
+    const now = Date.now();
+    const prev = _toastSeen.get(msg);
+    if (prev && now - prev.at < 4000 && prev.el.isConnected) {
+      prev.count++; prev.at = now;
+      prev.el.textContent = `${msg} ×${prev.count}`;
+      return;
+    }
+    while (wrap.children.length >= 3) wrap.firstElementChild?.remove();
     const el = document.createElement('div');
     el.className = 'toast-item';
     el.style.color = color;
     el.textContent = msg;
     wrap.appendChild(el);
-    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 360); }, 2300);
+    _toastSeen.set(msg, { at: now, count: 1, el });
+    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 360); }, 2000);
     try {
       if (typeof window.__appendSysChat === 'function') window.__appendSysChat(msg, color);
     } catch (e) {}
@@ -5793,7 +5833,7 @@
     let rKey = forceRarity || (Math.random() < 0.06 ? 'legend' : Math.random() < 0.25 ? 'rare' : Math.random() < 0.6 ? 'fine' : 'common');
     const rar = RARITIES[rKey];
     const names = {
-      weapon: ['騎士鐵劍', '星輝法杖', '翠風長弓', '聖銀權杖', '蒼穹聖刃'],
+      weapon: ['騎士鐵劍'],
       helmet: ['青銅頭盔', '晨曦鐵盔', '月光頭冠', '龍角戰盔'],
       armor: ['旅人皮甲', '晨曦鎖甲', '月光法袍', '天羽聖衣', '龍鱗護甲'],
       undershirt: ['棉織內衣', '絲綢內襯', '秘銀內甲', '星織貼身衣'],
@@ -5806,10 +5846,21 @@
       earring: ['銀輝耳環', '紅寶耳墜', '月石耳環', '蒼穹耳飾'],
       ring: ['露珠戒指', '守護聖戒', '星界指環', '蒼穹之眼']
     };
+    let weaponMeta = null;
+    if (slot === 'weapon') {
+      const classIds = Object.keys(CLASS_WEAPONS);
+      const classId = Math.random() < 0.75 ? player.classId : classIds[Math.floor(Math.random() * classIds.length)];
+      const families = CLASS_WEAPONS[classId] || CLASS_WEAPONS.vanguard;
+      const fam = families[Math.floor(Math.random() * families.length)];
+      const series = lv >= 99 && rKey === 'legend' ? '終極・' : lv >= 81 && rKey !== 'common' ? '火焰・' : rKey === 'legend' && Math.random() < 0.18 ? '失落・' : '';
+      weaponMeta = { classId, weaponType: fam[0], weaponTypeName: fam[1], icon: fam[2], baseName: series + fam[3][Math.floor(Math.random() * fam[3].length)], risk: series === '失落・' ? 'death-drop' : null };
+    }
     const item = {
       uid: nextUid++, slot, rarity: rKey,
-      name: `${rar.name}・${names[slot][Math.floor(Math.random() * names[slot].length)]}`,
-      icon: EQUIP_META[slot].icon,
+      name: `${rar.name}・${weaponMeta ? weaponMeta.baseName : names[slot][Math.floor(Math.random() * names[slot].length)]}`,
+      icon: weaponMeta ? weaponMeta.icon : EQUIP_META[slot].icon,
+      classId: weaponMeta?.classId || null, weaponType: weaponMeta?.weaponType || null,
+      weaponTypeName: weaponMeta?.weaponTypeName || null, risk: weaponMeta?.risk || null,
       price: Math.round((28 + lv * 16) * rar.mult), atk: 0, def: 0, hp: 0, mp: 0
     };
     if (slot === 'weapon') item.atk = Math.round((6 + lv * 4) * rar.mult);
@@ -5898,7 +5949,7 @@
       if (tSub) tSub.textContent = map.sub || '';
       el.classList.add('show');
       if (_regionBannerTimer) clearTimeout(_regionBannerTimer);
-      _regionBannerTimer = setTimeout(() => { el.classList.remove('show'); }, 2400);
+      _regionBannerTimer = setTimeout(() => { el.classList.remove('show'); }, 1600);
     } catch (e) {}
   }
 
@@ -5955,7 +6006,7 @@
       });
     }
     player.gx = tx; player.gy = ty;
-    player.moveTarget = null; player.targetId = null;
+    player.moveTarget = null; player.targetId = null; clickRoute = null;
     pet.gx = tx - 0.6; pet.gy = ty + 0.5;
     entities = []; drops = []; projectiles = []; effects = []; particles = []; floatTexts = []; petals = [];
 
@@ -5971,7 +6022,7 @@
       }
     }
     if (typeof mmoStatus !== 'undefined' && mmoStatus === 'online') {
-      setTimeout(() => { try { if (typeof mmoSend === 'function') mmoSend({ type: 'move', channel: mmoCfg.channel, mapId: currentMapId, name: player.name || '星辰旅人', cls: player.cls || 'vanguard', lv: player.lv || 1, gx: Number(player.gx.toFixed(2)), gy: Number(player.gy.toFixed(2)), dir: player.dir || 'down', isMoving: false, isRunning: false, seedMobs: collectSeedMobs() }); } catch (e) {} }, 0);
+      setTimeout(() => { try { if (typeof mmoSend === 'function') mmoSend({ type: 'move', channel: mmoCfg.channel, mapId: currentMapId, name: player.name || '星辰旅人', cls: player.classId || 'vanguard', lv: player.lv || 1, gx: Number(player.gx.toFixed(2)), gy: Number(player.gy.toFixed(2)), dir: player.facing || 'down', isMoving: false, isRunning: false, seedMobs: collectSeedMobs() }); } catch (e) {} }, 0);
     }
     for (let i = 0; i < 24; i++) {
       petals.push({ x: (Math.random() - 0.5) * 1100, y: Math.random() * 640, vx: 12 + Math.random() * 16, vy: 8 + Math.random() * 12, r: 2.2 + Math.random() * 2, ph: Math.random() * 6 });
@@ -6784,11 +6835,17 @@
       starBoss: { to: 'starfall', label: '星殞聖域' },
       eternalBoss: { to: 'eternal', label: '永恆龍淵' },
       lv120: { to: 'eternal', label: '永恆龍淵（練等）' },
-      lv150: { to: 'genesis', label: '創世神域（練等）' }
+      lv150: { to: 'genesis', label: '創世神域（練等）' },
+      dawnKill: { to: 'dawncrest', label: '曙光之巔' }, auroraBoss: { to: 'dawncrest', label: '曙光之巔' }, lv125: { to: 'dawncrest', label: '曙光之巔（練等）' },
+      abyssKill: { to: 'abysssea', label: '深淵歸墟' }, leviathanBoss: { to: 'abysssea', label: '深淵歸墟' },
+      mirrorKill: { to: 'mirrorvale', label: '鏡影仙谷' }, mirrorBoss: { to: 'mirrorvale', label: '鏡影仙谷' }, lv175: { to: 'mirrorvale', label: '鏡影仙谷（練等）' },
+      solarKill: { to: 'solarforge', label: '耀陽神爐' }, solarBoss: { to: 'solarforge', label: '耀陽神爐' }, lv200: { to: 'solarforge', label: '耀陽神爐（練等）' },
+      chaosKill: { to: 'chaosrift', label: '混沌星淵' }, chaosBoss: { to: 'chaosrift', label: '混沌星淵' }, lv225: { to: 'chaosrift', label: '混沌星淵（練等）' },
+      genesisKill: { to: 'genesis', label: '創世天穹' }, genesisBoss: { to: 'genesis', label: '創世天穹' }, lv250: { to: 'genesis', label: '創世天穹（練等）' }
     }[q.type];
     if (_extraRoute && MAPS[_extraRoute.to]) {
-      if (q.type === 'lv120' || q.type === 'lv150') {
-        if (!map.safe && entities.length > 0) return { kind: 'hunt', label: `自動練等（目標 ${q.type === 'lv150' ? 'Lv.150' : 'Lv.120'}）` };
+      if (/^lv\d+$/.test(q.type)) {
+        if (!map.safe && entities.length > 0) return { kind: 'hunt', label: `自動練等（目標 Lv.${q.type.slice(2)}）` };
       } else if (currentMapId === _extraRoute.to) {
         return { kind: 'hunt', label: `${_extraRoute.label}自動狩獵` };
       }
@@ -7151,6 +7208,88 @@
     ent.gy = Math.max(mn, Math.min(mx, ent.gy));
   }
 
+  function walkSegmentClear(map, ax, ay, bx, by, allowMaskEscape = false) {
+    if (![ax,ay,bx,by].every(Number.isFinite)) return false;
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.12));
+    let inside = allowMaskEscape && !isWalkablePreBg(map, ax, ay);
+    const probeStart = { gx: ax, gy: ay };
+    resolveWorldCollisions(probeStart, map, 0.36);
+    let penetration = Math.hypot(probeStart.gx - ax, probeStart.gy - ay);
+    for (let i = 1; i <= n; i++) {
+      const x = ax + (bx - ax) * i / n, y = ay + (by - ay) * i / n;
+      const walkable = isWalkablePreBg(map, x, y);
+      if (!walkable && !inside) return false;
+      if (walkable) inside = false;
+      const probe = { gx: x, gy: y };
+      resolveWorldCollisions(probe, map, 0.36);
+      const depth = Math.hypot(probe.gx - x, probe.gy - y);
+      if (depth > 0.001 && depth >= penetration - 0.00001) return false;
+      penetration = depth;
+    }
+    return true;
+  }
+
+  // Bounded A* navigation: no teleporting across map geometry.
+  function findGroundRoute(map, ax, ay, gx, gy, maxNodes = 320, goalRadius = 1.6) {
+    if (![ax, ay, gx, gy].every(Number.isFinite)) return null;
+    const mn = getMapMin(map), mx = getMapMax(map);
+    if (gx < mn || gx > mx || gy < mn || gy > mx) return null;
+    const startBlocked = !isWalkablePreBg(map, ax, ay);
+    if (walkSegmentClear(map, ax, ay, gx, gy, startBlocked)) return [{ gx, gy }];
+    const step = 0.8;
+    const key = (ix, iy) => ix + ',' + iy;
+    const heuristic = (x, y) => Math.hypot(gx - x, gy - y);
+    const start = { ix: 0, iy: 0, x: ax, y: ay, cost: 0, f: heuristic(ax, ay), prev: null };
+    const open = [start], best = new Map([[key(0,0), 0]]);
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+    let visited = 0;
+    while (open.length && visited < maxNodes) {
+      let bi = 0;
+      for (let i = 1; i < open.length; i++) if (open[i].f < open[bi].f) bi = i;
+      const node = open.splice(bi, 1)[0];
+      if (node.cost > best.get(key(node.ix,node.iy)) + 0.0001) continue;
+      visited++;
+      if (heuristic(node.x,node.y) <= goalRadius && (goalRadius > 1.6 || walkSegmentClear(map,node.x,node.y,gx,gy))) {
+        const route = [{gx,gy}];
+        for (let q = node; q.prev; q = q.prev) route.push({gx:q.x,gy:q.y});
+        return route.reverse();
+      }
+      for (const [dx,dy] of dirs) {
+        const ix = node.ix + dx, iy = node.iy + dy, x = ax + ix*step, y = ay + iy*step;
+        if (x < mn || x > mx || y < mn || y > mx) continue;
+        const k = key(ix,iy), cost = node.cost + step*Math.hypot(dx,dy);
+        if (best.has(k) && best.get(k) <= cost + 0.0001) continue;
+        const escape = node === start && startBlocked;
+        if (!walkSegmentClear(map,node.x,node.y,x,y,escape)) continue;
+        // For diagonal steps require both adjacent cardinal directions.
+        if (dx && dy && (!walkSegmentClear(map,node.x,node.y,x,node.y,escape) ||
+          !walkSegmentClear(map,node.x,node.y,node.x,y,escape))) continue;
+        best.set(k,cost);
+        open.push({ix,iy,x,y,cost,f:cost+heuristic(x,y),prev:node});
+      }
+    }
+    return null;
+  }
+  let clickRoute = null;
+  function nextGroundWaypoint(map, target, maxNodes = 320, goalRadius = 1.6) {
+    const blocked = !isWalkablePreBg(map,player.gx,player.gy);
+    if (!clickRoute || clickRoute.map !== map || clickRoute.target !== target) {
+      clickRoute = {map,target,points:findGroundRoute(map,player.gx,player.gy,target.gx,target.gy,maxNodes,goalRadius),replans:0};
+    }
+    if (!clickRoute.points) return null;
+    while (clickRoute.points.length && Math.hypot(player.gx-clickRoute.points[0].gx,player.gy-clickRoute.points[0].gy) <= 0.14) clickRoute.points.shift();
+    if (!clickRoute.points.length) return null;
+    let next = clickRoute.points[0];
+    if (!walkSegmentClear(map,player.gx,player.gy,next.gx,next.gy,blocked)) {
+      if (clickRoute.replans >= 1) return null;
+      clickRoute.replans++;
+      clickRoute.points = findGroundRoute(map,player.gx,player.gy,target.gx,target.gy,maxNodes,goalRadius);
+      if (!clickRoute.points || !clickRoute.points.length) return null;
+      next = clickRoute.points[0];
+    }
+    return next;
+  }
+
   let hitStopTimer = 0;
 
   function update(dt) {
@@ -7228,6 +7367,7 @@
       vx = (sx + sy) * 0.72 * d.speed;
       vy = (sy - sx) * 0.72 * d.speed;
       player.moveTarget = null;
+      clickRoute = null;
       if (autoQuest) stopAutoQuest();
       player.facing = Math.abs(sx) > Math.abs(sy) ? (sx > 0 ? 'right' : 'left') : (sy > 0 ? 'down' : 'up');
       player.walkAnim += dt * 11;
@@ -7235,6 +7375,7 @@
       const step = getQuestRouteStep();
       if (!step) {
         stopAutoQuest();
+        toast('此任務暫無自動尋路目標，請查看任務說明。', '#fde68a');
       } else if (step.kind === 'hunt') {
         autoQuestTarget = null;
         if (!autoHunt) {
@@ -7244,7 +7385,10 @@
         }
         updateQuestNavUI(step.label);
       } else if (step.kind === 'portal' || step.kind === 'npc') {
-        autoQuestTarget = { gx: step.gx, gy: step.gy };
+        if (!autoQuestTarget || autoQuestTarget.gx !== step.gx || autoQuestTarget.gy !== step.gy) {
+          autoQuestTarget = { gx: step.gx, gy: step.gy };
+          clickRoute = null;
+        }
         updateQuestNavUI(step.label);
         const dx = step.gx - player.gx, dy = step.gy - player.gy;
         const dist = Math.hypot(dx, dy);
@@ -7252,20 +7396,38 @@
           stopAutoQuest();
           openFaithModal();
         } else if (dist > 0.25) {
-          vx = (dx / dist) * d.speed;
-          vy = (dy / dist) * d.speed;
-          player.facing = getFacingFromDelta(dx, dy);
-          player.walkAnim += dt * 11;
+          // Quest navigation must use the same A* route as click-to-move;
+          // straight-line steering pins the player on fountains/NPC colliders.
+          const waypoint = nextGroundWaypoint(map, autoQuestTarget, 1600, step.kind === 'npc' ? 2.2 : 1.6);
+          const tx = waypoint ? waypoint.gx : step.gx;
+          const ty = waypoint ? waypoint.gy : step.gy;
+          const wdx = tx - player.gx, wdy = ty - player.gy;
+          const wdist = Math.hypot(wdx, wdy);
+          if (wdist > 0.01) {
+            vx = (wdx / wdist) * d.speed;
+            vy = (wdy / wdist) * d.speed;
+            player.facing = getFacingFromDelta(wdx, wdy);
+            player.walkAnim += dt * 11;
+          }
         }
       }
     } else if (player.moveTarget && !modalOpen) {
-      const dx = player.moveTarget.gx - player.gx, dy = player.moveTarget.gy - player.gy;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 0.16) {
-        vx = (dx / dist) * d.speed; vy = (dy / dist) * d.speed;
-        player.facing = getFacingFromDelta(dx, dy);
-        player.walkAnim += dt * 11;
-      } else player.moveTarget = null;
+      const target = player.moveTarget;
+      const remaining = Math.hypot(target.gx-player.gx,target.gy-player.gy);
+      const waypoint = remaining > 0.16 ? nextGroundWaypoint(map,target) : null;
+      if (waypoint) {
+        const dx = waypoint.gx-player.gx, dy = waypoint.gy-player.gy, dist = Math.hypot(dx,dy);
+        const speed = Math.min(d.speed,dist/Math.max(dt,0.001));
+        if (dist > 0.001) {
+          vx = dx/dist*speed; vy = dy/dist*speed;
+          player.facing = getFacingFromDelta(dx,dy);
+          player.walkAnim += dt*11;
+        }
+      } else {
+        if (remaining > 0.2) toast('此處沒有可通行路線，請選擇附近道路。','#fde68a');
+        player.moveTarget = null;
+        clickRoute = null;
+      }
     }
 
     // Auto-hunt
@@ -7348,18 +7510,19 @@
       }
     }
 
+    const _motionStartX = player.gx, _motionStartY = player.gy;
     if (vx !== 0 || vy !== 0) {
       const _mn = getMapMin(map), _mx = getMapMax(map);
       const _nx = Math.max(_mn, Math.min(_mx, player.gx + vx * dt));
       const _ny = Math.max(_mn, Math.min(_mx, player.gy + vy * dt));
       const _prevGx = player.gx, _prevGy = player.gy;
       const _curBlocked = !isWalkablePreBg(map, player.gx, player.gy);
-      if (_curBlocked || isWalkablePreBg(map, _nx, _ny)) {
+      if (walkSegmentClear(map, player.gx, player.gy, _nx, _ny, _curBlocked)) {
         player.gx = _nx; player.gy = _ny;
       } else {
         let _moved = false;
-        if (isWalkablePreBg(map, _nx, player.gy)) { player.gx = _nx; _moved = true; }
-        if (isWalkablePreBg(map, player.gx, _ny)) { player.gy = _ny; _moved = true; }
+        if (walkSegmentClear(map, player.gx, player.gy, _nx, player.gy, _curBlocked)) { player.gx = _nx; _moved = true; }
+        if (walkSegmentClear(map, player.gx, player.gy, player.gx, _ny, _curBlocked)) { player.gy = _ny; _moved = true; }
         if (!_moved) {
           // v3082 Wall-sliding: sweep ±28°/±56°/±84° to glide smoothly along obstacle corners
           const _baseAng = Math.atan2(vy, vx);
@@ -7369,7 +7532,7 @@
             const _a = _baseAng + _offs[_i];
             const _tx = Math.max(_mn, Math.min(_mx, player.gx + Math.cos(_a) * _spd));
             const _ty = Math.max(_mn, Math.min(_mx, player.gy + Math.sin(_a) * _spd));
-            if (isWalkablePreBg(map, _tx, _ty)) {
+            if (walkSegmentClear(map, player.gx, player.gy, _tx, _ty, _curBlocked)) {
               player.gx = _tx; player.gy = _ty; _moved = true; break;
             }
           }
@@ -7386,18 +7549,21 @@
               const _ang = _k * Math.PI / 4;
               const _ex = Math.max(_mn, Math.min(_mx, player.gx + Math.cos(_ang) * _r));
               const _ey = Math.max(_mn, Math.min(_mx, player.gy + Math.sin(_ang) * _r));
-              if (isWalkablePreBg(map, _ex, _ey)) {
+              if (_curBlocked && isWalkablePreBg(map, _ex, _ey) && walkSegmentClear(map, player.gx, player.gy, _ex, _ey, true)) {
                 player.gx = _ex; player.gy = _ey; _escaped = true; break;
               }
             }
           }
-          if (!_escaped) { player.gx = _nx; player.gy = _ny; }
+          // Do not force movement through blocked geometry.
           player._stuckT = 0;
         }
       } else {
         player._stuckT = 0;
       }
     }
+
+    player.isMoving = Math.hypot(player.gx - _motionStartX, player.gy - _motionStartY) > 0.001;
+    if (!player.isMoving) player.walkAnim = 0;
 
     // Pet companion (follows player OR zips to auto-loot nearby drops — boosted by pet level & summoned count!)
     if (!Number.isFinite(pet.gx) || !Number.isFinite(pet.gy)) {
@@ -7688,18 +7854,18 @@
     const pIso = gridToIso(player.gx, player.gy);
     camera.x += (pIso.x - camera.x) * Math.min(1, dt * 6);
     camera.y += (pIso.y - camera.y) * Math.min(1, dt * 6);
-    if (isPreBgMap(map)) {
+    if (isPreBgMap(map) && viewW >= viewH) { // portrait: player-centering wins over bg clamp
       const _cc = gridToIso(map.size / 2, map.size / 2);
       const _cw = Math.max(1536, Math.round(viewW * 1.15), Math.round(viewH * 16 / 9 * 1.08));
       const _ch = Math.round(_cw * 9 / 16);
-      const _minX = _cc.x - _cw / 2 + viewW / 2;
-      const _maxX = _cc.x + _cw / 2 - viewW / 2;
-      const _minY = _cc.y - _ch / 2 - 20 + viewH / 2;
-      const _maxY = _cc.y + _ch / 2 - 20 - viewH / 2;
+      const _minX = _cc.x - _cw / 2 + viewW / WORLD_ZOOM / 2;
+      const _maxX = _cc.x + _cw / 2 - viewW / WORLD_ZOOM / 2;
+      const _minY = _cc.y - _ch / 2 - 20 + viewH / WORLD_ZOOM / 2;
+      const _maxY = _cc.y + _ch / 2 - 20 - viewH / WORLD_ZOOM / 2;
       if (_minX <= _maxX) camera.x = Math.max(_minX, Math.min(_maxX, camera.x));
-      else camera.x = _cc.x;
+      else camera.x = pIso.x;
       if (_minY <= _maxY) camera.y = Math.max(_minY, Math.min(_maxY, camera.y));
-      else camera.y = _cc.y - 20;
+      else camera.y = pIso.y;
     }
 
     updateSkillCooldowns();
@@ -7709,6 +7875,39 @@
   // =========================================================================
   // 4-Direction Korean Chibi Sprite Renderer
   // =========================================================================
+  function drawWeaponLayer(c, weapon, swingAnim) {
+    if (!weapon) return;
+    const name = String(weapon.name || '');
+    let type = weapon.weaponType || '';
+    if (!type) {
+      if (/弓/.test(name)) type='bow'; else if (/槍/.test(name)) type='spear';
+      else if (/斧/.test(name)) type='axe'; else if (/槌/.test(name)) type='mace';
+      else if (/珠|光球|星核/.test(name)) type='orb'; else if (/眼|瞳/.test(name)) type='eye';
+      else if (/杖|權杖/.test(name)) type='staff'; else if (/小刀|影刃|雙刃/.test(name)) type='dagger';
+      else if (/豎琴|弦琴|交響琴/.test(name)) type='instrument'; else if (/鞭/.test(name)) type='whip';
+      else type='sword';
+    }
+    const glow = name.includes('火焰') ? '#f97316' : name.includes('失落') ? '#a855f7' : name.includes('終極') ? '#facc15' : '#bae6fd';
+    const sw = swingAnim > 0 ? Math.sin(Math.min(1, swingAnim / 0.24) * Math.PI) : 0;
+    c.save();
+    c.translate(19, -27);
+    c.rotate(-0.5 + sw * 1.5);
+    c.shadowColor = glow; c.shadowBlur = name.match(/火焰|失落|終極/) ? 12 : 4;
+    c.lineCap = 'round';
+    const blade = (len, w) => { c.fillStyle='#e2e8f0'; c.strokeStyle='#64748b'; c.lineWidth=1.2; c.beginPath(); c.moveTo(0,0); c.lineTo(w,-len*0.75); c.lineTo(0,-len); c.lineTo(-w,-len*0.75); c.closePath(); c.fill(); c.stroke(); c.strokeStyle='#92400e'; c.lineWidth=3; c.beginPath(); c.moveTo(0,0); c.lineTo(0,9); c.stroke(); c.strokeStyle='#f59e0b'; c.lineWidth=3; c.beginPath(); c.moveTo(-6,1); c.lineTo(6,1); c.stroke(); };
+    if (type==='sword') blade(34,4);
+    else if (type==='dagger'||type==='dual') { blade(22,3); if(type==='dual'){c.save();c.translate(-7,4);c.rotate(0.7);blade(20,3);c.restore();} }
+    else if (type==='spear') { c.strokeStyle='#92400e';c.lineWidth=3;c.beginPath();c.moveTo(0,14);c.lineTo(0,-34);c.stroke(); blade(18,3.5); }
+    else if (type==='axe') { c.strokeStyle='#92400e';c.lineWidth=3.5;c.beginPath();c.moveTo(0,12);c.lineTo(0,-26);c.stroke(); c.fillStyle='#cbd5e1';c.strokeStyle='#64748b';c.beginPath();c.moveTo(0,-28);c.quadraticCurveTo(18,-24,15,-8);c.quadraticCurveTo(7,-13,0,-12);c.closePath();c.fill();c.stroke(); }
+    else if (type==='mace') { c.strokeStyle='#92400e';c.lineWidth=3.5;c.beginPath();c.moveTo(0,12);c.lineTo(0,-18);c.stroke(); c.fillStyle='#f59e0b';c.beginPath();c.arc(0,-24,8,0,Math.PI*2);c.fill(); c.fillStyle='#fff7ed';c.beginPath();c.arc(-2,-27,2.5,0,Math.PI*2);c.fill(); }
+    else if (type==='staff') { c.strokeStyle='#65a30d';c.lineWidth=3.5;c.beginPath();c.moveTo(0,16);c.lineTo(0,-30);c.stroke(); c.fillStyle=glow;c.beginPath();c.arc(0,-35,6,0,Math.PI*2);c.fill(); }
+    else if (type==='orb'||type==='eye') { c.fillStyle=glow;c.beginPath();c.arc(2,-14,9,0,Math.PI*2);c.fill(); c.fillStyle='#fff';c.beginPath();c.arc(2,-14,type==='eye'?4:3,0,Math.PI*2);c.fill(); if(type==='eye'){c.fillStyle='#1e293b';c.beginPath();c.arc(2,-14,2,0,Math.PI*2);c.fill();} }
+    else if (type==='bow') { c.strokeStyle='#92400e';c.lineWidth=3;c.beginPath();c.arc(0,-8,20,-1.2,1.2);c.stroke(); c.strokeStyle='#e2e8f0';c.lineWidth=1.2;c.beginPath();c.moveTo(7,-27);c.lineTo(7,11);c.stroke(); }
+    else if (type==='instrument') { c.strokeStyle='#f59e0b';c.lineWidth=3;c.beginPath();c.moveTo(-4,8);c.quadraticCurveTo(14,-6,4,-28);c.lineTo(-4,-20);c.closePath();c.stroke(); c.lineWidth=1;c.strokeStyle='#fef3c7';for(let i=0;i<3;i++){c.beginPath();c.moveTo(-2+i*3,4);c.lineTo(0+i*2,-22);c.stroke();} }
+    else if (type==='whip') { c.strokeStyle='#65a30d';c.lineWidth=3;c.beginPath();c.moveTo(0,6);c.quadraticCurveTo(18,-8,10,-30);c.stroke(); c.fillStyle='#84cc16';c.beginPath();c.arc(10,-30,4,0,Math.PI*2);c.fill(); }
+    else blade(30,4);
+    c.restore();
+  }
   function drawChibi4Dir(c, x, y, clsId, facing, walkAnim, swingAnim, hurtAnim, scale = 1, guardianId = 'none', castAnim = 0, castColor = '#fde047') {
     const cls = CLASSES[clsId];
     c.save();
@@ -7774,6 +7973,7 @@
         c.filter = 'brightness(1.85) saturate(0.45)';
       }
       c.drawImage(_him, -_hw / 2, -_hh + 8, _hw, _hh);
+      if (scale >= 1.2) drawWeaponLayer(c, player.equip?.weapon, swingAnim);
       if (hurtAnim > 0) c.filter = 'none';
       c.restore();
       c.restore();
@@ -9016,11 +9216,13 @@
         c.fillRect(pos.x - bw / 2, by - 3, sw, 2.5);
       }
     }
-    if (m.isBoss || player.targetId === m.uid) {
+    // M1: always show a red monster nameplate so monsters are distinguishable
+    // from NPCs (green NPC tag) and players at a glance, not only when targeted.
+    {
       c.save(); c.font = m.isBoss ? 'bold 11px "Microsoft JhengHei",sans-serif' : 'bold 9.5px "Microsoft JhengHei",sans-serif';
       const _mld = getLevelDiffMeta(player.lv, m.lv);
-      c.textAlign = 'center'; c.fillStyle = m.isBoss ? (_mld.tag === '危險' ? '#fb7185' : '#fde047') : _mld.color; c.shadowColor = '#000'; c.shadowBlur = 4;
-      c.fillText(`${m.name} Lv.${m.lv}`, pos.x, by - 4);
+      c.textAlign = 'center'; c.fillStyle = m.isBoss ? (_mld.tag === '危險' ? '#fb7185' : '#fde047') : '#fda4af'; c.shadowColor = '#000'; c.shadowBlur = 4;
+      c.fillText(`⚔ ${m.name} Lv.${m.lv}`, pos.x, by - 4);
       c.restore();
     }
   }
@@ -9128,7 +9330,7 @@
 
     const shX = (Math.random() - 0.5) * camera.shake;
     const shY = (Math.random() - 0.5) * camera.shake;
-    ctx.translate(Math.round(viewW / 2 - camera.x + shX), Math.round(viewH / 2 - camera.y + shY));
+    ctx.translate(viewW / 2, viewH / 2); ctx.scale(WORLD_ZOOM, WORLD_ZOOM); ctx.translate(Math.round(-camera.x + shX), Math.round(-camera.y + shY));
 
     // Drop shadow under entire floating island
     const n = map.size;
@@ -9847,9 +10049,18 @@
         } else {
           drawChibi4Dir(ctx, pos.x, pos.y, n.role === 'shop' ? 'vanguard' : 'cleric', 'down', globalTime * 2, 0, 0, 0.95, 'none');
         }
+        // M1: green NPC tag + pill background, distinct from red monster plates.
         ctx.save(); ctx.font = 'bold 11px "Microsoft JhengHei", sans-serif'; ctx.textAlign = 'center';
-        ctx.fillStyle = '#fde68a'; ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
-        ctx.fillText(`${n.icon} ${n.name}`, pos.x, pos.y - 64); ctx.restore();
+        const _npcLabel = `NPC · ${n.icon} ${n.name}`;
+        const _npcW = ctx.measureText(_npcLabel).width + 14;
+        ctx.fillStyle = 'rgba(6, 40, 24, 0.78)';
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(pos.x - _npcW / 2, pos.y - 76, _npcW, 16, 8);
+        else ctx.rect(pos.x - _npcW / 2, pos.y - 76, _npcW, 16);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(74, 222, 128, 0.85)'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = '#bbf7d0'; ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
+        ctx.fillText(_npcLabel, pos.x, pos.y - 64); ctx.restore();
       }
     }));
     if (typeof drawRemotePlayers === 'function') drawRemotePlayers(ctx, list);
@@ -10137,7 +10348,7 @@
             ctx.restore();
           } else {
             if (player.tintHue) ctx.filter = `hue-rotate(${player.tintHue}deg)`;
-            drawChibi4Dir(ctx, 0, 0, player.classId, player.facing, player.walkAnim, player.swingAnim, player.hurtAnim, 1.05, player.guardian, player.castAnim, player.castColor);
+            drawChibi4Dir(ctx, 0, 0, player.classId, player.facing, player.walkAnim, player.swingAnim, player.hurtAnim, 1.28, player.guardian, player.castAnim, player.castColor);
             if (player.tintHue) ctx.filter = 'none';
           }
           ctx.restore();
@@ -11774,7 +11985,7 @@
     readAll() {
       let disk = {};
       try {
-        const raw = window.localStorage && localStorage.getItem(ACCT_KEY);
+        const raw = window.localStorage && (localStorage.getItem(ACCT_KEY) || localStorage.getItem(ACCT_KEY + '_backup'));
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object') disk = parsed;
@@ -11785,7 +11996,7 @@
     writeAll(db) {
       memAccounts = Object.assign({}, db);
       try {
-        if (window.localStorage) localStorage.setItem(ACCT_KEY, JSON.stringify(memAccounts));
+        if (window.localStorage) { const raw = JSON.stringify(memAccounts); localStorage.setItem(ACCT_KEY, raw); try { localStorage.setItem(ACCT_KEY + '_backup', raw); } catch (e) {} }
         return true;
       } catch (e) {
         return false;
@@ -11972,6 +12183,10 @@
     if (typeof syncPowerSaverBtn === 'function') syncPowerSaverBtn();
     player.equip = createEmptyEquip();
     EQUIP_SLOTS.forEach(s => { player.equip[s] = data.equip?.[s] || null; });
+    if (!player.equip.weapon) {
+      const _fam = (CLASS_WEAPONS[player.classId] || CLASS_WEAPONS.vanguard)[0];
+      player.equip.weapon = { uid: nextUid++, slot: 'weapon', name: _fam[3][0], icon: _fam[2], lv: 1, rarity: 'common', classId: player.classId, weaponType: _fam[0], weaponTypeName: _fam[1], stats: { atk: 5 } };
+    }
     player.inventory = Array.isArray(data.inventory) ? data.inventory.map(it => Object.assign({}, it)) : [];
     let maxUid = nextUid;
     EQUIP_SLOTS.forEach(s => { if (player.equip[s]?.uid >= maxUid) maxUid = player.equip[s].uid + 1; });
@@ -12009,7 +12224,7 @@
   }
 
   function saveCurrentAccount(silent) {
-    if (!currentAccount) return false;
+    if (!currentAccount || !gameStarted || !loadedSave || activeCharSlot < 0) return false;
     const db = AccountStore.readAll();
     if (!db[currentAccount]) return false;
     const acct = db[currentAccount];
@@ -12019,22 +12234,42 @@
     snap.bonusStats = Object.assign({ str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, player.bonusStats || {});
     if (activeCharSlot >= 0 && activeCharSlot < chars.length) {
       chars[activeCharSlot] = snap;
-    } else if (chars.length < MAX_CHAR_SLOTS) {
-      activeCharSlot = chars.length;
-      chars.push(snap);
-    }
+    } else { return false; }
     acct.activeCharSlot = activeCharSlot;
     acct.save = snap;
     const ok = AccountStore.writeAll(db);
-    if (!silent) toast(ok ? `💾 已儲存「${snap.name || currentAccount}」進度` : '已暫存於本次工作階段', '#86efac');
+    if (!silent) toast(ok ? '💾 已暫存本機，等待雲端確認' : '僅暫存於記憶體，磁碟寫入失敗', '#fde68a');
     updateTitleAccountUI();
     if (typeof cloudRosterPush === 'function') cloudRosterPush();
     return ok;
   }
 
   // === v3079: Automatic Cloud Account & 3-Slot Roster Sync (Render + Neon PostgreSQL) ===
-  const CLOUD_BASE_FALLBACK = 'https://aether-mmo-server.onrender.com';
+  // M1: derive the API base from the page origin so the same build works on
+  // any deployment domain. file:// falls back to a local dev server. A custom
+  // MMO WebSocket URL (settings) still overrides this via getMmoHttpBase().
+  const CLOUD_BASE_FALLBACK = (typeof location !== 'undefined' && /^https?:$/.test(location.protocol))
+    ? location.origin
+    : 'http://localhost:8080';
   let _cloudPushTimer = null;
+  let cloudSession = null;
+  let cloudSaveQueue = Promise.resolve(true);
+  let cloudLoggingOut = false;
+  function resetCloudSession() {
+    if (_cloudPushTimer) clearTimeout(_cloudPushTimer);
+    _cloudPushTimer = null;
+    cloudSession = null;
+  }
+  function hasCloudSession() {
+    return !!(cloudSession && currentAccount && cloudAuth.token === cloudSession.token &&
+      String(currentAccount).toLowerCase() === cloudSession.username.toLowerCase());
+  }
+  function setCloudSession(token, username, revision) {
+    resetCloudSession();
+    cloudAuth = { token, username, lastSaveAt: revision || 0 };
+    cloudSession = { token, username, revision, base: getCloudApiBase(), blocked: false };
+    saveCloudAuth();
+  }
 
   function getCloudApiBase() {
     try {
@@ -12045,40 +12280,54 @@
   }
 
   function cloudRosterPush(immediate = false) {
-    try {
-      if (typeof location !== 'undefined' && /[?&]qa=1\b/.test(location.search || '')) return;
-      if (!currentAccount || typeof cloudAuth === 'undefined' || !cloudAuth.token) return;
-      const doPush = async () => {
+    if (typeof location !== 'undefined' && /[?&]qa=1\b/.test(location.search || '')) return Promise.resolve(false);
+    if (!hasCloudSession() || cloudSession.blocked) return Promise.resolve(false);
+    const owner = currentAccount, session = cloudSession;
+    if (_cloudPushTimer) clearTimeout(_cloudPushTimer);
+    _cloudPushTimer = null;
+    const enqueue = () => {
+      if (cloudSession !== session || currentAccount !== owner || session.blocked) return Promise.resolve(false);
+      const acct = AccountStore.readAll()[owner];
+      if (!acct) return Promise.resolve(false);
+      const chars = ensureAccountChars(acct);
+      const slot = Number(acct.activeCharSlot) || 0;
+      const payload = JSON.parse(JSON.stringify({
+        __isRoster: true, characters: chars, activeCharSlot: slot,
+        save: chars[slot] || chars[0] || null, updatedAt: Date.now()
+      }));
+      const run = async () => {
+        if (cloudSession !== session || currentAccount !== owner || session.blocked) return false;
         try {
-          const db = AccountStore.readAll();
-          const acct = db[currentAccount];
-          if (!acct) return;
-          const chars = ensureAccountChars(acct);
-          const payload = {
-            __isRoster: true,
-            characters: chars,
-            activeCharSlot: Number(acct.activeCharSlot) || 0,
-            save: chars[Number(acct.activeCharSlot) || 0] || chars[0] || acct.save || null,
-            updatedAt: Date.now()
-          };
-          const res = await fetch(`${getCloudApiBase()}/api/character`, {
+          const res = await cloudFetchWithTimeout(session.base + '/api/character', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${cloudAuth.token}` },
-            body: JSON.stringify({ data: payload })
-          });
-          if (res.ok) {
-            const j = await res.json();
-            if (j.ok) {
-              cloudAuth.lastSaveAt = j.updatedAt || Date.now();
-              if (typeof saveCloudAuth === 'function') saveCloudAuth();
-            }
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.token },
+            body: JSON.stringify({ data: payload, expectedUpdatedAt: session.revision })
+          }, 90000);
+          const j = await res.json();
+          if (cloudSession !== session || currentAccount !== owner) return false;
+          if (!res.ok || !j.ok || !Number.isSafeInteger(j.updatedAt)) {
+            session.blocked = true;
+            toast(j.error || '雲端存檔未成功，本機資料保留。', '#fca5a5');
+            return false;
           }
-        } catch (e) {}
+          session.revision = j.updatedAt;
+          cloudAuth.lastSaveAt = j.updatedAt;
+          saveCloudAuth();
+          return true;
+        } catch (e) {
+          if (cloudSession === session) {
+            session.blocked = true;
+            toast('雲端存檔結果不明，已停止寫入；請重新整理後登入確認。', '#fca5a5');
+          }
+          return false;
+        }
       };
-      if (_cloudPushTimer) clearTimeout(_cloudPushTimer);
-      if (immediate) doPush();
-      else _cloudPushTimer = setTimeout(doPush, 1200);
-    } catch (e) {}
+      cloudSaveQueue = cloudSaveQueue.then(run, run);
+      return cloudSaveQueue;
+    };
+    if (immediate) return enqueue();
+    _cloudPushTimer = setTimeout(() => { _cloudPushTimer = null; enqueue(); }, 1200);
+    return Promise.resolve(false);
   }
 
   async function cloudFetchWithTimeout(url, opts = {}, ms = 12000) {
@@ -12093,50 +12342,35 @@
 
   async function cloudRegisterAccount(user, pass) {
     try {
-      if (typeof location !== 'undefined' && /[?&]qa=1\b/.test(location.search || '')) return false;
-      const res = await cloudFetchWithTimeout(`${getCloudApiBase()}/api/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await cloudFetchWithTimeout(getCloudApiBase() + '/api/auth/register', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: user, password: pass })
-      }, 15000);
+      }, 90000);
       const j = await res.json();
-      if (res.ok && j.ok && j.token) {
-        cloudAuth.token = j.token;
-        cloudAuth.username = j.user?.username || user;
-        if (typeof saveCloudAuth === 'function') saveCloudAuth();
-        cloudRosterPush(true);
-        return true;
-      }
-      return false;
-    } catch (e) { return false; }
+      if (!res.ok || !j.ok || !j.token) return { ok: false, error: j.error || '註冊失敗' };
+      return { ok: true, token: j.token, username: j.user?.username || user, data: null, revision: null };
+    } catch (e) { return { ok: false, error: '無法確認註冊結果，請改用登入查詢。' }; }
   }
 
   async function cloudLoginAndPullRoster(user, pass) {
     try {
-      if (typeof location !== 'undefined' && /[?&]qa=1\b/.test(location.search || '')) return null;
-      const res = await cloudFetchWithTimeout(`${getCloudApiBase()}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await cloudFetchWithTimeout(getCloudApiBase() + '/api/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: user, password: pass })
-      }, 15000);
+      }, 90000);
       const j = await res.json();
-      if (!res.ok || !j.ok || !j.token) return { ok: false, error: j.error || '' };
-      cloudAuth.token = j.token;
-      cloudAuth.username = j.user?.username || user;
-      if (typeof saveCloudAuth === 'function') saveCloudAuth();
-      let cloudData = null;
-      try {
-        const cr = await cloudFetchWithTimeout(`${getCloudApiBase()}/api/character`, {
-          method: 'GET',
-          headers: { 'Authorization': `Bearer ${cloudAuth.token}` }
-        }, 12000);
-        const cj = await cr.json();
-        if (cr.ok && cj.ok && cj.data) cloudData = cj.data;
-      } catch (e) {}
-      return { ok: true, username: cloudAuth.username, data: cloudData };
-    } catch (e) {
-      return { ok: false, network: true };
-    }
+      if (!res.ok || !j.ok || !j.token) return { ok: false, error: j.error || '登入失敗' };
+      const cr = await cloudFetchWithTimeout(getCloudApiBase() + '/api/character', {
+        method: 'GET', headers: { Authorization: 'Bearer ' + j.token }
+      }, 90000);
+      const cj = await cr.json();
+      const data = cj.character ?? cj.data ?? null;
+      if (!cr.ok || !cj.ok || (data === null ? cj.updatedAt !== null : !Number.isSafeInteger(cj.updatedAt))) throw new Error('ROSTER_READ_FAILED');
+      if (data !== null && !Array.isArray(data.characters) && !data.classId) throw new Error('INVALID_ROSTER');
+      const chars = data === null ? [] : Array.isArray(data.characters) ? data.characters : [data];
+      if (chars.length > MAX_CHAR_SLOTS || chars.some(c => !c || !c.classId || !c.name || !Number.isFinite(Number(c.lv)))) throw new Error('INVALID_ROSTER');
+      return { ok: true, token: j.token, username: j.user?.username || user, data, revision: cj.updatedAt };
+    } catch (e) { return { ok: false, error: '角色存檔讀取失敗，已停止登入以保護原有資料。' }; }
   }
 
   function updateTitleAccountUI() {
@@ -12449,7 +12683,7 @@
     selectedClassId = sv.classId || 'vanguard';
     try {
       if (typeof applySaveData === 'function') {
-        applySaveData(sv);
+        if (!applySaveData(sv)) throw new Error('INVALID_CHARACTER_SAVE');
         player.gender = sv.gender === 'f' ? 'f' : 'm';
         player.bonusStats = Object.assign({ str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, sv.bonusStats || {});
         loadedSave = true;
@@ -12457,6 +12691,7 @@
         loadedSave = false;
       }
     } catch (e) { console.error(e); loadedSave = false; }
+    if (!loadedSave) { toast('角色載入失敗，已阻止進入遊戲。', '#fca5a5'); return; }
     document.getElementById('charSelectScreen')?.classList.add('hidden');
     document.getElementById('charCreateScreen')?.classList.add('hidden');
     document.getElementById('startGameBtn')?.click();
@@ -12498,8 +12733,8 @@
     });
   }
 
-  document.getElementById('csBtnBack')?.addEventListener('click', () => {
-    logoutAccount();
+  document.getElementById('csBtnBack')?.addEventListener('click', async () => {
+    if (!(await logoutAccount())) return;
     gameStarted = false;
     document.getElementById('charSelectScreen')?.classList.add('hidden');
     document.getElementById('charCreateScreen')?.classList.add('hidden');
@@ -12571,8 +12806,25 @@
   });
 
 
-  function logoutAccount() {
-    if (gameStarted && currentAccount) saveCurrentAccount(true);
+  async function logoutAccount() {
+    if (cloudLoggingOut) return false;
+    cloudLoggingOut = true;
+    try {
+      if (gameStarted && currentAccount) saveCurrentAccount(true);
+      const owner = currentAccount;
+      const hadSession = hasCloudSession();
+      if (hadSession && !(await cloudRosterPush(true))) {
+        if (!window.confirm('雲端存檔未確認。本機資料仍保留。是否仍要登出？')) return false;
+      }
+      // Capture gameplay changes that occurred while waiting for the first write.
+      if (hadSession && cloudSession && !cloudSession.blocked && gameStarted && owner === currentAccount) {
+        saveCurrentAccount(true);
+        if (!(await cloudRosterPush(true)) && !window.confirm('最後一次雲端存檔失敗，是否仍要登出？')) return false;
+      }
+    } finally { cloudLoggingOut = false; }
+    if (_cloudPushTimer) clearTimeout(_cloudPushTimer);
+    disconnectMmo();
+    cloudLogout();
     currentAccount = null;
     loadedSave = false;
     AccountStore.setLast(null);
@@ -12607,9 +12859,16 @@
       document.getElementById('titleScreen')?.classList.remove('hidden');
     }
     toast('已登出帳號', '#cbd5e1');
+    return true;
   }
 
   function openAccountModal(defaultTab) {
+    if (!currentAccount || (defaultTab && defaultTab !== 'profile')) {
+      closeModal();
+      document.getElementById('gateTabLogin')?.click();
+      toast('請從主畫面登入或註冊，以便先驗證雲端角色。', '#fde68a');
+      return;
+    }
     let tab = defaultTab || (currentAccount ? 'profile' : 'register');
     const renderModal = () => {
       if (currentAccount && tab === 'profile') {
@@ -12689,7 +12948,12 @@
             saveCurrentAccount(false);
             renderModal();
           });
-          body.querySelector('#btnAcctSwitchChar')?.addEventListener('click', () => {
+          body.querySelector('#btnAcctSwitchChar')?.addEventListener('click', async () => {
+            if (gameStarted && currentAccount) saveCurrentAccount(true);
+            if (hasCloudSession() && !(await cloudRosterPush(true))) {
+              toast('雲端未確認存檔，已阻止切換角色。', '#fca5a5');
+              return;
+            }
             if (gameStarted && currentAccount) saveCurrentAccount(true);
             closeModal();
             gameStarted = false;
@@ -13296,7 +13560,7 @@
           let bestIdx = -1;
           let bestScore = scoreItem(player.equip[slot]);
           player.inventory.forEach((it, idx) => {
-            if (it.slot !== slot) return;
+            if (it.slot !== slot || !canEquipItem(it)) return;
             const sc = scoreItem(it);
             if (sc > bestScore) { bestScore = sc; bestIdx = idx; }
           });
@@ -13357,7 +13621,9 @@
       body.querySelectorAll('[data-eq]').forEach(btn => btn.addEventListener('click', () => {
         const idx = player.inventory.findIndex(i => i.uid === Number(btn.dataset.eq));
         if (idx < 0) return;
-        const it = player.inventory.splice(idx, 1)[0];
+        const it = player.inventory[idx];
+        if (!canEquipItem(it)) { toast(`此武器為${CLASSES[it.classId]?.name || '其他職業'}專用（${it.weaponTypeName || '武器'}），無法裝備。`, '#fca5a5'); return; }
+        player.inventory.splice(idx, 1);
         if (player.equip[it.slot]) player.inventory.push(player.equip[it.slot]);
         player.equip[it.slot] = it; advanceSideQuest('sq_equip'); syncMaxStats(false); spawnEquipRing(false); updateHud(); openInventoryModal();
       }));
@@ -13751,8 +14017,8 @@
         const rect = canvas.getBoundingClientRect();
         const sx = e.clientX - rect.left;
         const sy = e.clientY - rect.top;
-        const wx = sx - viewW / 2 + camera.x;
-        const wy = sy - viewH / 2 + camera.y;
+        const wx = (sx - viewW / 2) / WORLD_ZOOM + camera.x;
+        const wy = (sy - viewH / 2) / WORLD_ZOOM + camera.y;
         const g = isoToGrid(wx, wy);
         if (!wallDraftStart) {
           wallDraftStart = { gx: Number(g.gx.toFixed(2)), gy: Number(g.gy.toFixed(2)) };
@@ -13772,8 +14038,8 @@
       if (!gameStarted || modalOpen) return;
       AudioFX.init();
       const rect = canvas.getBoundingClientRect();
-      const ix = (e.clientX - rect.left) - viewW / 2 + camera.x;
-      const iy = (e.clientY - rect.top) - viewH / 2 + camera.y;
+      const ix = ((e.clientX - rect.left) - viewW / 2) / WORLD_ZOOM + camera.x;
+      const iy = ((e.clientY - rect.top) - viewH / 2) / WORLD_ZOOM + camera.y;
       const { gx, gy } = isoToGrid(ix, iy);
       const map = MAPS[currentMapId];
 
@@ -13844,19 +14110,16 @@
         const nameEl = document.getElementById('playerNameInput');
         const db = currentAccount ? AccountStore.readAll() : null;
         const saved = currentAccount ? db[currentAccount]?.save : null;
-        if (currentAccount && saved && loadedSave) {
-          applySaveData(saved);
-          if (nameEl && nameEl.value.trim()) player.name = nameEl.value.trim();
-          startMapId = (saved.mapId && MAPS[saved.mapId]) ? saved.mapId : 'town';
-        } else {
-          player.name = (nameEl && nameEl.value.trim()) ? nameEl.value.trim() : '星辰旅人';
-          player.classId = selectedClassId || 'vanguard';
-          player.stats = Object.assign({}, CLASSES[player.classId].base);
-          syncMaxStats(true);
-          player.equip.weapon = { uid: nextUid++, slot: 'weapon', rarity: 'fine', name: '新手祝福武器', icon: '⚔️', price: 30, atk: 12, def: 0, hp: 0, mp: 0 };
-          if (currentAccount) saveCurrentAccount(true);
+        if (!saved || !loadedSave || !applySaveData(saved)) {
+          toast('請先選擇並成功載入角色。', '#fca5a5');
+          return;
         }
-      } catch (e) { console.error('init player error', e); }
+        startMapId = (saved.mapId && MAPS[saved.mapId]) ? saved.mapId : 'town';
+      } catch (e) {
+        console.error('init player error', e);
+        toast('角色載入失敗，未開始遊戲。', '#fca5a5');
+        return;
+      }
 
       gameStarted = true;
       const ts = document.getElementById('titleScreen');
@@ -13906,7 +14169,9 @@
       const gm = document.getElementById('gateMsg');
       if (gm) gm.textContent = '';
     };
-    const submitGate = () => {
+    let gatePending = false;
+    const submitGate = async () => {
+      if (gatePending) return;
       try {
         const user = (document.getElementById('gateUser')?.value || '').trim();
         const pass = (document.getElementById('gatePass')?.value || '').trim();
@@ -13917,81 +14182,55 @@
         if (pass.length < 4) { if (gm) gm.textContent = '密碼長度至少需 4 字元'; return; }
         const db = AccountStore.readAll();
         const existingKey = findAccountKey(db, user);
-        if (gateMode === 'register') {
-          if (pass !== pass2) { if (gm) gm.textContent = '兩次輸入的密碼不一致'; return; }
-          if (existingKey) { if (gm) gm.textContent = `帳號「${existingKey}」已被註冊，請切換至「登入帳號」`; return; }
-          const wantAuto = !!document.getElementById('gateAutoLogin')?.checked;
-          const wantRem = !!document.getElementById('gateRemember')?.checked || wantAuto;
-          db[user] = { passHash: simpleHash(pass), createdAt: Date.now(), save: null };
-          AccountStore.writeAll(db);
-          AccountStore.setLast(wantAuto ? user : null);
-          AccountStore.setRemember(wantRem ? { user, passEnc: encPass(pass), remember: true, autoLogin: wantAuto } : null);
-          currentAccount = user;
-          loadedSave = false;
-          updateTitleAccountUI();
-          try { initTitleScreen(); } catch (e) { console.error(e); }
-          try { AudioFX.levelUp(); } catch (e) {}
-          toast(`🎉 帳號「${user}」創立成功！正在同步至雲端資料庫...`, '#86efac');
-          cloudRegisterAccount(user, pass).then(ok => {
-            if (ok) toast(`☁️ 帳號「${user}」已永久儲存至雲端！`, '#7dd3fc');
-          });
-        } else {
-          if (!existingKey) {
-            if (gm) gm.textContent = '☁️ 正在從雲端資料庫搜尋帳號（若伺服器剛喚醒約需 15–30 秒）...';
-            cloudLoginAndPullRoster(user, pass).then(cl => {
-              if (cl && cl.ok) {
-                const _db = AccountStore.readAll();
-                const _uname = cl.username || user;
-                const _acct = { passHash: simpleHash(pass), createdAt: Date.now(), save: null, characters: [] };
-                if (cl.data) {
-                  if (Array.isArray(cl.data.characters)) {
-                    _acct.characters = cl.data.characters.slice(0, MAX_CHAR_SLOTS);
-                    _acct.activeCharSlot = Number(cl.data.activeCharSlot) || 0;
-                    _acct.save = _acct.characters[_acct.activeCharSlot] || _acct.characters[0] || cl.data.save || null;
-                  } else if (cl.data.classId) {
-                    _acct.characters = [cl.data];
-                    _acct.activeCharSlot = 0;
-                    _acct.save = cl.data;
-                  }
-                }
-                _db[_uname] = _acct;
-                AccountStore.writeAll(_db);
-                const wantAuto = !!document.getElementById('gateAutoLogin')?.checked;
-                const wantRem = !!document.getElementById('gateRemember')?.checked || wantAuto;
-                AccountStore.setLast(wantAuto ? _uname : null);
-                AccountStore.setRemember(wantRem ? { user: _uname, passEnc: encPass(pass), remember: true, autoLogin: wantAuto } : null);
-                currentAccount = _uname;
-                activeCharSlot = Number(_acct.activeCharSlot) || 0;
-                loadedSave = _acct.characters.length > 0;
-                if (gm) gm.textContent = '';
-                updateTitleAccountUI();
-                toast(`☁️ 已從雲端還原帳號「${_uname}」（${_acct.characters.length} 隻角色）！`, '#86efac');
-              } else if (cl && cl.network) {
-                if (gm) gm.textContent = '目前無法連上雲端伺服器，請稍後再試或點「創立新帳號」';
-              } else {
-                if (gm) gm.textContent = (cl && cl.error) ? cl.error : ('找不到帳號「' + user + '」或密碼錯誤，請確認帳密或切換至「創立新帳號」');
-              }
-            });
+        if (gateMode === 'register' && pass !== pass2) { if (gm) gm.textContent = '兩次輸入的密碼不一致'; return; }
+        if (gateMode === 'register' && existingKey) { if (gm) gm.textContent = '本機已有此帳號，請使用登入，以免覆蓋。'; return; }
+        gatePending = true;
+        if (gm) gm.textContent = '☁️ 正在驗證雲端帳號及角色...';
+        try {
+          const cl = await (gateMode === 'register' ? cloudRegisterAccount(user, pass) : cloudLoginAndPullRoster(user, pass));
+          if (!cl?.ok) { if (gm) gm.textContent = cl?.error || '登入失敗'; return; }
+          const latest = AccountStore.readAll();
+          const localKey = findAccountKey(latest, user);
+          const local = localKey ? latest[localKey] : null;
+          const localChars = local ? ensureAccountChars(local) : [];
+          const chars = cl.data ? (Array.isArray(cl.data.characters) ? cl.data.characters : [cl.data]) : [];
+          if (!chars.length && localChars.length) {
+            if (gm) gm.textContent = '雲端沒有角色，但本機有存檔。為避免覆蓋，已保留本機資料並停止登入。';
             return;
           }
-          const rec = db[existingKey];
-          if (!rec || rec.passHash !== simpleHash(pass)) { if (gm) gm.textContent = '密碼錯誤，請確認大小寫後再試一次'; return; }
-          const wantAuto = !!document.getElementById('gateAutoLogin')?.checked;
-          const wantRem = !!document.getElementById('gateRemember')?.checked || wantAuto;
-          AccountStore.setLast(wantAuto ? existingKey : null);
-          AccountStore.setRemember(wantRem ? { user: existingKey, passEnc: encPass(pass), remember: true, autoLogin: wantAuto } : null);
-          currentAccount = existingKey;
-          if (rec.save) {
-            applySaveData(rec.save);
-            toast(`👋 歡迎回來「${existingKey}」！點擊繼續冒險`, '#fde047');
-          } else {
-            loadedSave = false;
-            toast(`👋 已登入「${existingKey}」，請選擇職業創建角色！`, '#fde047');
+          const cloudHasRegression = localChars.some(c => c && chars.some(remote => remote && remote.name === c.name && Number(remote.lv) < Number(c.lv)));
+          if (cloudHasRegression) {
+            if (gm) gm.textContent = '雲端角色等級低於本機，已保留原始資料並停止登入，請聯絡管理員確認。';
+            return;
           }
+          const slot = Math.max(0, Math.min(chars.length - 1, Number(cl.data?.activeCharSlot) || 0));
+          const acct = { passHash: simpleHash(pass), createdAt: local?.createdAt || Date.now(),
+            characters: chars, activeCharSlot: slot, save: chars[slot] || null };
+          if (local?.cloudRecoveryBackup) acct.cloudRecoveryBackup = local.cloudRecoveryBackup;
+          if (localChars.length && JSON.stringify(localChars) !== JSON.stringify(chars)) {
+            acct.cloudRecoveryBackup = { characters: localChars, savedAt: Date.now(), previous: local?.cloudRecoveryBackup || null };
+          }
+          latest[cl.username] = acct;
+          if (localKey && localKey !== cl.username) delete latest[localKey];
+          if (!AccountStore.writeAll(latest) && localChars.length) {
+            if (localKey) latest[localKey] = local;
+            if (localKey !== cl.username) delete latest[cl.username];
+            AccountStore.writeAll(latest);
+            if (gm) gm.textContent = '本機備份無法寫入磁碟，已停止登入；請保留瀏覽器資料。';
+            return;
+          }
+          setCloudSession(cl.token, cl.username, cl.revision);
+          const wantRem = !!document.getElementById('gateRemember')?.checked;
+          AccountStore.setLast(null);
+          AccountStore.setRemember(wantRem ? { user: cl.username, passEnc: encPass(pass), remember: true, autoLogin: false } : null);
+          currentAccount = cl.username;
+          activeCharSlot = slot;
+          loadedSave = chars.length > 0;
+          if (gm) gm.textContent = '';
           updateTitleAccountUI();
-          try { initTitleScreen(); } catch (e) { console.error(e); }
-          try { AudioFX.coin(); } catch (e) {}
-        }
+          startCloudAutoSave();
+          toast('☁️ 雲端角色已驗證並載入。', '#86efac');
+        } finally { gatePending = false; }
       } catch (e) {
         const gm = document.getElementById('gateMsg');
         if (gm) gm.textContent = '登入異常：' + (e.message || '請重試');
@@ -14007,26 +14246,22 @@
       }
     });
     document.getElementById('gateSubmitBtn')?.addEventListener('click', submitGate);
-    document.getElementById('gateQuickBtn')?.addEventListener('click', () => {
-      try {
-        const db = AccountStore.readAll();
-        const guestName = 'Guest' + Math.floor(100 + Math.random() * 899);
-        const guestUser = findAccountKey(db, guestName) ? ('Hero' + Date.now().toString().slice(-4)) : guestName;
-        db[guestUser] = { passHash: simpleHash('guest_pass'), createdAt: Date.now(), save: null };
-        AccountStore.writeAll(db);
-        AccountStore.setLast(guestUser);
-        AccountStore.setRemember({ user: guestUser, passEnc: encPass('guest_pass'), remember: true, autoLogin: true });
-        currentAccount = guestUser;
-        loadedSave = false;
-        updateTitleAccountUI();
-        try { initTitleScreen(); } catch (e) { console.error(e); }
-        try { AudioFX.levelUp(); } catch (e) {}
-        toast(`⚡ 快速帳號：${guestUser}｜預設密碼：guest_pass（可在右上「👤 帳號」修改密碼）`, '#fde047');
-      } catch (e) {
-        const gm = document.getElementById('gateMsg');
-        if (gm) gm.textContent = '快速登入異常：' + (e.message || '請重試');
-        console.error(e);
-      }
+    document.getElementById('gateQuickBtn')?.addEventListener('click', async () => {
+      if (gatePending || currentAccount) return;
+      // Quick accounts must be real cloud accounts; local-only guests vanish
+      // when the domain/browser storage changes and cannot be recovered.
+      const guestUser = 'Guest' + Date.now().toString(36).slice(-7) + Math.floor(Math.random() * 90 + 10);
+      const uEl = document.getElementById('gateUser');
+      const pEl = document.getElementById('gatePass');
+      const p2El = document.getElementById('gatePass2');
+      const rEl = document.getElementById('gateRemember');
+      if (uEl) uEl.value = guestUser;
+      if (pEl) pEl.value = 'guest_pass';
+      if (p2El) p2El.value = 'guest_pass';
+      if (rEl) rEl.checked = true;
+      setGateMode('register');
+      await submitGate();
+      if (currentAccount === guestUser) toast(`⚡ 快速雲端帳號：${guestUser}｜預設密碼：guest_pass（請截圖保存，建議改密碼）`, '#fde047');
     });
     document.getElementById('gatePass')?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && gateMode === 'login') submitGate(); });
     document.getElementById('gatePass2')?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && gateMode === 'register') submitGate(); });
@@ -14151,6 +14386,30 @@
       btn.addEventListener('pointerleave', () => setD(false));
       btn.addEventListener('pointercancel', () => setD(false));
     });
+    const joyBase = document.getElementById('joyBase');
+    const joyKnob = document.getElementById('joyKnob');
+    let joyPointer = null;
+    const joyMove = (e) => {
+      if (joyPointer !== e.pointerId || !joyBase) return;
+      const r = joyBase.getBoundingClientRect();
+      let dx = e.clientX - (r.left + r.width / 2);
+      let dy = e.clientY - (r.top + r.height / 2);
+      const len = Math.hypot(dx, dy), max = 42;
+      if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+      if (joyKnob) joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      const dead = 7;
+      touchDir.x = Math.abs(dx) < dead ? 0 : dx / max;
+      touchDir.y = Math.abs(dy) < dead ? 0 : dy / max;
+    };
+    const joyEnd = (e) => {
+      if (joyPointer !== e.pointerId) return;
+      joyPointer = null; touchDir.x = 0; touchDir.y = 0;
+      if (joyKnob) joyKnob.style.transform = '';
+    };
+    joyBase?.addEventListener('pointerdown', (e) => { e.preventDefault(); AudioFX.init(); joyPointer = e.pointerId; joyBase.setPointerCapture?.(e.pointerId); joyMove(e); });
+    joyBase?.addEventListener('pointermove', joyMove);
+    joyBase?.addEventListener('pointerup', joyEnd);
+    joyBase?.addEventListener('pointercancel', joyEnd);
   }
 
   function loop(ts) {
@@ -14199,15 +14458,9 @@
         if (rEl) rEl.checked = true;
         if (aEl) aEl.checked = !!rem.autoLogin;
       }
-      const autoUser = (rem?.autoLogin && rem.user && db[rem.user]) ? rem.user : AccountStore.getLast();
-      if (autoUser && db[autoUser]) {
-        const okHash = !rem?.passEnc || !rem?.autoLogin || db[autoUser].passHash === simpleHash(decPass(rem.passEnc));
-        if (okHash) {
-          currentAccount = autoUser;
-          if (db[autoUser].save) applySaveData(db[autoUser].save);
-          setTimeout(() => toast(`⚡ 已自動登入「${autoUser}」`, '#86efac'), 350);
-        }
-      }
+      // Remembered credentials do not authenticate a cloud session.
+      const aEl = document.getElementById('gateAutoLogin');
+      if (aEl) { aEl.checked = false; aEl.disabled = true; }
       initTitleScreen();
       updateTitleAccountUI();
       if (!currentAccount && rem?.remember) {
@@ -14240,14 +14493,21 @@
 
 
   // === Phase 1 Multiplayer Client (Native WebSocket: Same-Map Presence + Chat) ===
-  const DEFAULT_MMO_URL = 'wss://aether-mmo-server.onrender.com';
+  // M1: default to a WebSocket on the same origin as this page (single-service
+  // deployment); file:// uses a local dev server. Users can still override the
+  // URL in the connection settings for a split frontend/backend setup.
+  const DEFAULT_MMO_URL = (typeof location !== 'undefined' && /^https?:$/.test(location.protocol))
+    ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host
+    : 'ws://localhost:8080';
   const MMO_KEY = 'aether_mmo_cfg_v1';
   let mmoCfg = { url: DEFAULT_MMO_URL, channel: 1 };
   try {
     const _saved = JSON.parse(localStorage.getItem(MMO_KEY) || 'null');
     if (_saved && typeof _saved === 'object') {
       const _su = String(_saved.url || '').trim();
-      mmoCfg = { url: _su || DEFAULT_MMO_URL, channel: Number(_saved.channel) || 1 };
+      const _legacy = /^(?:wss?|https?):\/\/(?:aether-mmo-server|aether-realms-v2)\.onrender\.com\/?$/i.test(_su);
+      mmoCfg = { url: _legacy ? DEFAULT_MMO_URL : (_su || DEFAULT_MMO_URL), channel: Number(_saved.channel) || 1 };
+      if (_legacy) localStorage.setItem(MMO_KEY, JSON.stringify(mmoCfg));
     }
   } catch (e) {}
   let mmoWs = null;
@@ -14720,16 +14980,7 @@
   let cloudAuth = { token: '', username: '', lastSaveAt: 0 };
   let cloudBusy = false;
   let cloudAutoTimer = null;
-  try {
-    const _ca = JSON.parse(localStorage.getItem(CLOUD_AUTH_KEY) || 'null');
-    if (_ca && typeof _ca === 'object') {
-      cloudAuth = {
-        token: String(_ca.token || ''),
-        username: String(_ca.username || ''),
-        lastSaveAt: Number(_ca.lastSaveAt) || 0
-      };
-    }
-  } catch (e) {}
+  // Persisted tokens are not restored; login must pull the current roster first.
 
   function saveCloudAuth() {
     try { localStorage.setItem(CLOUD_AUTH_KEY, JSON.stringify(cloudAuth)); } catch (e) {}
@@ -14750,37 +15001,11 @@
   }
 
   async function cloudAuthRequest(mode, username, password) {
-    const base = getMmoHttpBase();
-    if (!base) { toast('請先輸入伺服器網址（例如 ws://localhost:8080）', '#fca5a5'); return; }
-    if (cloudBusy) return;
-    cloudBusy = true;
-    try {
-      const res = await fetch(`${base}/api/auth/${mode}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: String(username || '').trim(), password: String(password || '') })
-      });
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
-        toast(json.error || (mode === 'register' ? '註冊失敗' : '登入失敗'), '#fca5a5');
-        return;
-      }
-      cloudAuth.token = json.token || '';
-      cloudAuth.username = json.user?.username || username;
-      saveCloudAuth();
-      if (mmoStatus === 'online') mmoSend({ type: 'auth', token: cloudAuth.token });
-      toast(mode === 'register' ? `✅ 帳號【${cloudAuth.username}】註冊並登入成功！` : `✅ 歡迎回來，${cloudAuth.username}！`, '#86efac');
-      appendMmoChat('[雲端]', `已登入帳號：${cloudAuth.username}`, '#86efac');
-      startCloudAutoSave();
-      openMmoModal();
-    } catch (e) {
-      toast('無法連線至帳號伺服器，請確認網址與伺服器狀態', '#fca5a5');
-    } finally {
-      cloudBusy = false;
-    }
+    toast('請從主畫面登入雲端帳號，避免切換帳號時覆蓋角色。', '#fde68a');
   }
 
   function cloudLogout() {
+    resetCloudSession();
     cloudAuth = { token: '', username: '', lastSaveAt: 0 };
     saveCloudAuth();
     if (cloudAutoTimer) { clearInterval(cloudAutoTimer); cloudAutoTimer = null; }
@@ -14788,81 +15013,21 @@
   }
 
   async function cloudSaveNow(silent = false) {
-    if (!cloudAuth.token) {
-      if (!silent) toast('請先登入雲端帳號', '#fca5a5');
+    if (!hasCloudSession() || cloudSession.blocked || !gameStarted || !loadedSave) {
+      if (!silent) toast('尚未取得有效雲端版本，請重新登入。', '#fca5a5');
       return false;
     }
-    const data = captureSaveData();
-    if (mmoStatus === 'online') {
-      mmoSend({ type: 'save_char', data });
-      if (!silent) toast('☁️ 正在上傳雲端存檔...', '#7dd3fc');
-      return true;
-    }
-    const base = getMmoHttpBase();
-    if (!base) {
-      if (!silent) toast('請先輸入伺服器網址', '#fca5a5');
-      return false;
-    }
-    try {
-      const res = await fetch(`${base}/api/character`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${cloudAuth.token}` },
-        body: JSON.stringify({ data })
-      });
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
-        if (!silent) toast(json.error || '雲端存檔失敗', '#fca5a5');
-        return false;
-      }
-      cloudAuth.lastSaveAt = json.updatedAt || Date.now();
-      saveCloudAuth();
-      if (!silent) {
-        toast(`☁️ 雲端存檔成功！（${formatCloudTime(cloudAuth.lastSaveAt)}）`, '#86efac');
-        appendMmoChat('[雲端]', `已儲存角色進度（Lv.${player.lv}）`, '#86efac');
-      }
-      return true;
-    } catch (e) {
-      if (!silent) toast('雲端存檔連線失敗', '#fca5a5');
-      return false;
-    }
+    saveCurrentAccount(true);
+    const ok = await cloudRosterPush(true);
+    if (ok && !silent) toast('☁️ 雲端存檔成功！', '#86efac');
+    return ok;
   }
 
   async function cloudLoadNow() {
-    if (!cloudAuth.token) { toast('請先登入雲端帳號', '#fca5a5'); return; }
-    if (mmoStatus === 'online') {
-      mmoSend({ type: 'load_char' });
-      toast('📥 正在讀取雲端存檔...', '#7dd3fc');
-      return;
-    }
-    const base = getMmoHttpBase();
-    if (!base) { toast('請先輸入伺服器網址', '#fca5a5'); return; }
-    try {
-      const res = await fetch(`${base}/api/character`, {
-        method: 'GET',
-        headers: { 'Authorization': `Bearer ${cloudAuth.token}` }
-      });
-      const json = await res.json();
-      if (!res.ok || !json.ok) { toast(json.error || '讀取雲端存檔失敗', '#fca5a5'); return; }
-      applyLoadedCloudCharacter(json.character, json.updatedAt);
-    } catch (e) {
-      toast('讀取雲端存檔連線失敗', '#fca5a5');
-    }
+    toast('請從主畫面重新登入以安全載入完整角色名單。', '#fde68a');
   }
-
   function applyLoadedCloudCharacter(chData, updatedAt) {
-    if (!chData) { toast('此帳號尚無雲端存檔，可先按「立即雲端存檔」上傳！', '#fde68a'); return; }
-    if (applySaveData(chData)) {
-      cloudAuth.lastSaveAt = updatedAt || Date.now();
-      saveCloudAuth();
-      const targetMap = (chData.mapId && MAPS[chData.mapId]) ? chData.mapId : 'town';
-      const tm = MAPS[targetMap];
-      changeMap(targetMap, Math.round(tm.size / 2), Math.round(tm.size / 2));
-      syncMaxStats(false);
-      updateHud();
-      toast(`📥 已讀取雲端角色：${player.name} Lv.${player.lv}！`, '#86efac');
-      appendMmoChat('[雲端]', `已還原雲端進度：${player.name} Lv.${player.lv}`, '#86efac');
-      closeModal();
-    }
+    // Ignore late responses from legacy WebSocket load path.
   }
 
   function startCloudAutoSave() {
@@ -15005,6 +15170,10 @@
     }
     advanceSideQuest('sq_kills');
     if (msg.isBoss) advanceSideQuest('sq_boss2');
+    // Online kills arrive via lootShare, not the local kill path; credit the
+    // current map's main quest here so progress does not stay at 0/5.
+    const _questByMap = { meadow:'kill', ruins:'ruinsKill', frost:'frostKill', skyforest:'skyKill', stormpeak:'stormKill', voidrift:'voidKill', dawncrest:'dawnKill', abysssea:'abyssKill', mirrorvale:'mirrorKill', solarforge:'solarKill', chaosrift:'chaosKill', genesis:'genesisKill' };
+    if (_questByMap[currentMapId]) advanceQuest(_questByMap[currentMapId]);
 
     const MAX_LEVEL = 250;
     if (player.lv >= MAX_LEVEL) {
@@ -15098,14 +15267,14 @@
           channel: mmoCfg.channel,
           mapId: currentMapId,
           name: player.name || '星辰旅人',
-          cls: player.cls || 'vanguard',
+          cls: player.classId || 'vanguard',
           lv: player.lv || 1,
           power: calcTotalGearScore(),
           gold: Math.round(player.gold || 0),
           kills: getTotalKillsCount(),
           gx: player.gx,
           gy: player.gy,
-          dir: player.dir || 'down',
+          dir: player.facing || 'down',
           hairStyle: player.hairStyle || 'bow',
           hairColor: player.hairColor || '#f472b6',
           seedMobs: collectSeedMobs(),
@@ -15239,6 +15408,12 @@
           openAuctionModal();
         } else if (msg.type === 'tradeComplete') {
           applyTradeComplete(msg);
+        } else if (msg.type === 'guildState') {
+          player.guildName = msg.guild?.name || '';
+          appendMmoChat('[公會]', msg.guild ? `公會【${msg.guild.name}】會長 ${msg.guild.leader}，成員 ${msg.guild.members} 人` : '已離開公會', '#86efac');
+          toast(msg.guild ? `🏰 公會【${msg.guild.name}】` : '已離開公會', '#86efac');
+        } else if (msg.type === 'guildList') {
+          appendMmoChat('[公會]', (msg.guilds?.length ? msg.guilds.map(g => `${g.name}（${g.members}人）`).join('、') : '尚無公會，輸入 /guild create 名稱 建立'), '#86efac');
         } else if (msg.type === 'partyState') {
           mmoPartyId = msg.partyId || '';
           mmoPartyMembers = Array.isArray(msg.members) ? msg.members : [];
@@ -15257,7 +15432,7 @@
             else { rp.swingAnim = 0.24; }
           }
         } else if (msg.type === 'chat') {
-          const scLabel = msg.scope === 'world' ? '[世界]' : '[地圖]';
+          const scLabel = msg.scope === 'world' ? '[世界]' : (msg.scope === 'guild' ? '[公會]' : '[地圖]');
           const scCol = msg.scope === 'world' ? '#f5d68a' : '#a8d1f7';
           appendMmoChat(`${scLabel} ${msg.name}:`, msg.text, scCol);
           if (msg.id === mmoMyId) {
@@ -15328,7 +15503,7 @@
     for (const rp of remotePlayers.values()) {
       rp.gx += (rp.tx - rp.gx) * Math.min(1, dt * 10);
       rp.gy += (rp.ty - rp.gy) * Math.min(1, dt * 10);
-      if (rp.isMoving || Math.hypot(rp.tx - rp.gx, rp.ty - rp.gy) > 0.08) rp.walkAnim += dt * 7.2;
+      if (rp.isMoving || Math.hypot(rp.tx - rp.gx, rp.ty - rp.gy) > 0.08) rp.walkAnim += dt * (rp.isRunning ? 11 : 7.2);
       else rp.walkAnim = 0;
       if (rp.swingAnim > 0) rp.swingAnim = Math.max(0, rp.swingAnim - dt);
       if (rp.castAnim > 0) rp.castAnim = Math.max(0, rp.castAnim - dt);
@@ -15351,15 +15526,15 @@
         channel: mmoCfg.channel,
         mapId: currentMapId,
         name: player.name || '星辰旅人',
-        cls: player.cls || 'vanguard',
+        cls: player.classId || 'vanguard',
         lv: player.lv || 1,
         power: calcTotalGearScore(),
         gold: Math.round(player.gold || 0),
         kills: getTotalKillsCount(),
         gx: Number(player.gx.toFixed(2)),
         gy: Number(player.gy.toFixed(2)),
-        dir: player.dir || 'down',
-        isMoving: Math.hypot(player.vx || 0, player.vy || 0) > 0.08 || !!player.moveTarget,
+        dir: player.facing || 'down',
+        isMoving: !!player.isMoving,
         isRunning: !!player.isRunning
       });
     }
@@ -15371,7 +15546,7 @@
         depth: rp.gx + rp.gy,
         draw: () => {
           const pos = gridToIso(rp.gx, rp.gy);
-          drawChibi4Dir(ctx, pos.x, pos.y, rp.cls || 'vanguard', rp.dir || 'down', rp.walkAnim || 0, rp.swingAnim || 0, rp.castAnim || 0, 0.96, 'none');
+          drawChibi4Dir(ctx, pos.x, pos.y, rp.cls || 'vanguard', rp.dir || 'down', rp.walkAnim || 0, rp.swingAnim || 0, 0, 0.96, 'none', rp.castAnim || 0, rp.castColor || '#f5d68a');
           ctx.save();
           ctx.font = 'bold 10.5px "Microsoft JhengHei", sans-serif';
           ctx.textAlign = 'center';
@@ -15474,7 +15649,7 @@
       <div style="font-size:12px;line-height:1.48;color:#3d2b18;max-height:70vh;overflow-y:auto;">
         <div style="padding:6px 9px;border-radius:7px;background:#efe6d0;border:1px solid #c0a36b;margin-bottom:7px;font-weight:800;display:flex;justify-content:space-between;align-items:center;"><span>${statusText}</span><span style="font-size:11px;color:#92400e;">⚔️ 評分 ${calcTotalGearScore().toLocaleString()}</span></div>
         <label style="display:block;font-weight:800;font-size:11.5px;margin-bottom:3px;">伺服器網址（WebSocket）</label>
-        <input id="mmoUrlInp" type="text" value="${escapeMmoHtml(mmoCfg.url)}" placeholder="例如 wss://aether-mmo.onrender.com 或 ws://localhost:8080" style="width:100%;padding:6px 8px;border-radius:7px;border:1.5px solid #9d7d47;background:#fffaf0;color:#2b1e10;font-size:12px;margin-bottom:7px;" />
+        <input id="mmoUrlInp" type="text" value="${escapeMmoHtml(mmoCfg.url)}" placeholder="例如 wss://your-server.example.com 或 ws://localhost:8080" style="width:100%;padding:6px 8px;border-radius:7px;border:1.5px solid #9d7d47;background:#fffaf0;color:#2b1e10;font-size:12px;margin-bottom:7px;" />
         <label style="display:block;font-weight:800;font-size:11.5px;margin-bottom:3px;">📡 分流頻道（一鍵免重連切線）</label>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:7px;">${chButtons}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px;">
@@ -15546,9 +15721,8 @@
     document.getElementById('cloudRegBtn')?.addEventListener('click', () => {
       cloudAuthRequest('register', document.getElementById('cloudUserInp')?.value, document.getElementById('cloudPassInp')?.value);
     });
-    document.getElementById('cloudLogoutBtn')?.addEventListener('click', () => {
-      cloudLogout();
-      openMmoModal();
+    document.getElementById('cloudLogoutBtn')?.addEventListener('click', async () => {
+      await logoutAccount();
     });
     document.getElementById('cloudSaveBtn')?.addEventListener('click', () => {
       cloudSaveNow(false);
@@ -15597,6 +15771,9 @@
       if (!text) return;
       inp.value = '';
       if (mmoStatus === 'online') {
+        const gm = text.match(/^\/guild\s+(create|join|leave|list)(?:\s+(.+))?$/i);
+        if (gm) { mmoSend({ type: 'guild_' + gm[1].toLowerCase(), name: (gm[2] || '').trim() }); return; }
+        if (window.__activeChatTab === 'guild') { mmoSend({ type: 'guild_chat', text }); return; }
         mmoSend({ type: 'chat', scope: mmoScope, text });
       } else {
         appendMmoChat('[我]', text, '#f5d68a');

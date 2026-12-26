@@ -1,0 +1,19 @@
+{
+  "name": "aether-realms-mmo-server",
+  "version": "4.2.1",
+  "description": "《星界紀元：蒼穹之約》v4.2：多人同屏、組隊分流、PostgreSQL／Supabase 雲端存檔、雙人安全交易、每 2 小時定時世界王＋傷害排行、離線拍賣行",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node check.cjs",
+    "test": "node --test tests/save-protection.test.cjs tests/m1-static.test.cjs",
+    "test:integration": "node --test tests/server-integration.test.cjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "pg": "^8.13.1",
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,68 @@
+'use strict';
+
+// Legacy clients have no stable character ID. Names are used only as a
+// conservative regression check, never as authorization.
+function roster(data) {
+  if (!data || typeof data !== 'object') return [];
+  return Array.isArray(data.characters) ? data.characters : [data];
+}
+function conflict(reason) {
+  const error = new Error(reason);
+  error.code = 'SAVE_CONFLICT';
+  throw error;
+}
+function assertSafeWrite(previous, incoming, expectedUpdatedAt) {
+  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+    conflict('Invalid character save');
+  }
+  if (expectedUpdatedAt === undefined ||
+      expectedUpdatedAt !== (previous ? Number(previous.updatedAt) : null)) {
+    conflict('The cloud save changed; sign in again before saving');
+  }
+  // Field validation (also on first save)
+  for (const c of roster(incoming)) {
+    if (!c || typeof c !== 'object') continue;
+    const lv = Number(c.lv ?? 1);
+    if (!Number.isFinite(lv) || lv < 1 || lv > 250) conflict('Invalid character level');
+    for (const k of ['gold','diamond','diamonds','faith','exp']) {
+      if (c[k] !== undefined && (!Number.isFinite(Number(c[k])) || Number(c[k]) < 0)) conflict('Invalid currency field');
+    }
+    if (Number(c.gold || 0) > 2000000000) conflict('Gold cap exceeded');
+    const inv = Array.isArray(c.inventory) ? c.inventory : [];
+    if (inv.length > 300) conflict('Inventory too large');
+    for (const it of [...inv, ...Object.values(c.equipment || {})]) {
+      if (!it || typeof it !== 'object') continue;
+      const ilv = Math.max(1, Number(it.lv || it.level || 1));
+      for (const k of ['atk','def','hp','mp','crit','power']) {
+        if (it[k] !== undefined && Number(it[k]) > 100 + ilv * ilv * 5) conflict('Item stat cap exceeded');
+      }
+      if (it.stats && typeof it.stats === 'object') {
+        for (const v of Object.values(it.stats)) if (Number(v) > 100 + ilv * ilv * 5) conflict('Item stat cap exceeded');
+      }
+    }
+  }
+  if (!previous) return;
+  if (Array.isArray(previous.data?.characters) && !Array.isArray(incoming.characters)) {
+    conflict('A flat save cannot replace a character roster');
+  }
+  const old = roster(previous.data);
+  const next = roster(incoming);
+  for (const current of next) {
+    if (!current || typeof current.name !== 'string' || !current.name.trim()) continue;
+    const matches = old.filter(item => item && item.name === current.name);
+    const level = Number(current.lv);
+    for (const before of matches) {
+      const oldLevel = Number(before.lv);
+      if (Number.isFinite(oldLevel) && oldLevel > 0 &&
+          (!Number.isFinite(level) || level < oldLevel)) {
+        conflict('Character level regression rejected');
+      }
+      if (Number.isFinite(oldLevel) && level > oldLevel + 3) conflict('Level gain too large');
+      const goldGain = Number(current.gold || 0) - Number(before.gold || 0);
+      if (goldGain > 10000 + level * level * 50) conflict('Gold gain too large');
+      const diaGain = Number(current.diamond ?? current.diamonds ?? 0) - Number(before.diamond ?? before.diamonds ?? 0);
+      if (diaGain > 200) conflict('Diamond gain too large');
+    }
+  }
+}
+module.exports = { assertSafeWrite };
