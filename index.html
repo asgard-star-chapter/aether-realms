@@ -12183,6 +12183,10 @@
     if (typeof syncPowerSaverBtn === 'function') syncPowerSaverBtn();
     player.equip = createEmptyEquip();
     EQUIP_SLOTS.forEach(s => { player.equip[s] = data.equip?.[s] || null; });
+    if (!player.equip.weapon) {
+      const _fam = (CLASS_WEAPONS[player.classId] || CLASS_WEAPONS.vanguard)[0];
+      player.equip.weapon = { uid: nextUid++, slot: 'weapon', name: _fam[3][0], icon: _fam[2], lv: 1, rarity: 'common', classId: player.classId, weaponType: _fam[0], weaponTypeName: _fam[1], stats: { atk: 5 } };
+    }
     player.inventory = Array.isArray(data.inventory) ? data.inventory.map(it => Object.assign({}, it)) : [];
     let maxUid = nextUid;
     EQUIP_SLOTS.forEach(s => { if (player.equip[s]?.uid >= maxUid) maxUid = player.equip[s].uid + 1; });
