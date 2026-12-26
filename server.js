@@ -1275,12 +1275,29 @@ wss.on('connection', (ws) => {
       broadcastRoom(p.roomKey, { type: 'playerAction', id, kind: cleanText(msg.kind || 'swing', 12), color: cleanText(msg.color || '#f5d68a', 16) }, id);
       return;
     }
+    if (msg.type === 'presence') {
+      const nowP = Date.now();
+      if (nowP - (p.lastPresenceAt || 0) < 2000) return;
+      p.lastPresenceAt = nowP;
+      const wanted = (Array.isArray(msg.names) ? msg.names : []).slice(0, 50).map(n => cleanText(n, 16)).filter(Boolean);
+      const onlineNames = new Set([...players.values()].map(q => String(q.name || '').toLowerCase()));
+      send(ws, { type: 'presence', online: wanted.filter(n => onlineNames.has(n.toLowerCase())) });
+      return;
+    }
     if (msg.type === 'chat') {
       const now = Date.now();
       if (now - p.lastChatAt < CHAT_COOLDOWN_MS) return;
       const text = cleanText(msg.text, 100);
       if (!text) return;
       p.lastChatAt = now;
+      if (msg.scope === 'whisper') {
+        const to = cleanText(msg.to || '', 16);
+        const target = [...players.values()].find(q => q.id !== p.id && String(q.name || '').toLowerCase() === to.toLowerCase());
+        if (!target) { send(ws, { type: 'error', message: `找不到在線玩家【${to || '?'}】，對方可能離線或不在本服` }); return; }
+        send(target.ws, { type: 'chat', id, name: p.name, cls: p.cls, lv: p.lv, scope: 'whisper', text, ts: now });
+        send(ws, { type: 'chat', id, name: p.name, scope: 'whisperOut', toName: target.name, text, ts: now });
+        return;
+      }
       const scope = msg.scope === 'world' ? 'world' : (msg.scope === 'party' ? 'party' : 'map');
       const packet = { type: 'chat', id, name: p.name, cls: p.cls, lv: p.lv, channel: p.channel, mapId: p.mapId, scope, text, ts: now };
       if (scope === 'world') broadcastAll(packet);

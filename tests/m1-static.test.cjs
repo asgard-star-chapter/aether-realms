@@ -72,7 +72,7 @@ test('M2 mobile controls, HUD separation, quest credit, version file', () => {
   assert.match(html, /#touchPad \{ position: fixed !important; display: grid !important;/);
   assert.match(html, /_questByMap\[currentMapId\]/);
   assert.match(server, /'\/version\.json'/);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version, 3063);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version, 3064);
 });
 
 test('quest auto-path uses A* waypoint routing', () => {
@@ -147,4 +147,17 @@ test('name uniqueness reads characters roster, points guard, no wall-editor entr
   assert.match(index, /name-available\?name=/);
   // Wall-editor dev tool has no player-facing entry point left.
   assert.ok(!/toggleWallEditor\(true\)|toggleWallEditor\(\)/.test(index));
+});
+
+test('friends whisper blocklist, anti-scam notice, modal scroll keep', () => {
+  assert.match(index, /openFriendsModal/);
+  assert.match(index, /blockedNames/);
+  assert.match(index, /scope: 'whisper'/);
+  assert.match(index, /antiScamOverlay/);
+  assert.match(index, /ar_antiscam_ack_v1/);
+  assert.match(index, /_keepScroll/);
+  assert.match(server, /msg\.scope === 'whisper'/);
+  assert.match(server, /msg\.type === 'presence'/);
+  assert.match(index, /data-mm="friends"/);
+  assert.match(index, /data-chtab="whisper"/);
 });

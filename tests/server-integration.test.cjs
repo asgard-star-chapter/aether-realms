@@ -148,6 +148,20 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     assert.equal(after.data.character.characters[0].lv, 3);
     assert.ok([700,800].includes(after.data.character.characters[0].gold));
     assert.equal(after.data.character.characters[1].gold, 120);
+    // Whisper + presence: second player joins, receives whisper only, presence reports online.
+    const socket2 = socketClient(server.base);
+    await once(socket2.ws, 'open');
+    socket2.send({ type: 'join', token: secondUser.data.token, name: '星界旅人', cls: 'mage', mapId: 'town', channel: 1 });
+    await socket2.take('welcome');
+    socket.send({ type: 'chat', scope: 'whisper', to: '星界旅人', text: '密語測試' });
+    const whisper = await socket2.take('chat', m => m.scope === 'whisper');
+    assert.equal(whisper.text, '密語測試'); assert.equal(whisper.name, '銀月奧丁');
+    const echo = await socket.take('chat', m => m.scope === 'whisperOut');
+    assert.equal(echo.toName, '星界旅人');
+    socket.send({ type: 'presence', names: ['星界旅人', '不存在的人'] });
+    const presence = await socket.take('presence');
+    assert.deepEqual(presence.online, ['星界旅人']);
+    socket2.ws.close();
     const closed = once(socket.ws, 'close'); socket.ws.close(); await closed; socket = null;
     await server.stop(); server = await start(dir, postgres);
     const restored = await request('/api/character', { token });
