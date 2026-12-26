@@ -5771,6 +5771,8 @@
     const _gems = (player.gems && typeof player.gems === 'object') ? player.gems : {}; // v3106
     atk *= (1 + (Number(_gems.atk) || 0) * 0.01 + ((player.mentor && player.mentor.id) ? (Number(player.mentor.lv) || 0) * 0.005 : 0)); // v3106+v3108
     def *= (1 + (Number(_gems.def) || 0) * 0.01); // v3106
+    const _ench = (player.enchants && typeof player.enchants === 'object') ? player.enchants : {}; // v3109
+    atk *= (1 + (Number(_ench.weapon) || 0) * 0.015); def *= (1 + (Number(_ench.armor) || 0) * 0.015); // v3109
     const zMaxHp = Math.round(jMaxHp * (1 + (zs.hpPct || 0) + (mb.hpPct || 0) + pb.hpPct + ((player.gems && Number(player.gems.hp)) || 0) * 0.01)); // v3106
     const zMaxMp = Math.round(jMaxMp * (1 + (mb.mpPct || 0) + pb.mpPct));
     const crit = Math.min(0.95, 0.08 + dex * 0.012 + (g.crit || 0) + petCrit + jb.crit + (zs.crit || 0) + pb.crit + (mb.crit || 0));
@@ -11309,6 +11311,12 @@
           gem: typeof openGemModal === 'function' ? openGemModal : null, // v3106
           weekly: typeof openWeeklyModal === 'function' ? openWeeklyModal : null, // v3107
           mentor: typeof openMentorModal === 'function' ? openMentorModal : null, // v3108
+          enchant: typeof openEnchantModal === 'function' ? openEnchantModal : null, // v3109
+          cooking: typeof openCookingModal === 'function' ? openCookingModal : null, // v3110
+          expedition: typeof openExpeditionModal === 'function' ? openExpeditionModal : null, // v3111
+          storage: typeof openStorageModal === 'function' ? openStorageModal : null, // v3112
+          gquest: typeof openGuildQuestModal === 'function' ? openGuildQuestModal : null, // v3113
+          wevent: typeof openWorldEventModal === 'function' ? openWorldEventModal : null, // v3114
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -12318,6 +12326,212 @@
     });
   }
 
+
+  // v3109 附魔：武器/防具附魔各最高 10 級，實際計入衍生屬性
+  function ensureEnchants() {
+    if (!player.enchants || typeof player.enchants !== 'object') player.enchants = { weapon: 0, armor: 0 };
+    ['weapon','armor'].forEach(k => { player.enchants[k] = Math.min(10, Math.max(0, Math.floor(Number(player.enchants[k]) || 0))); });
+    return player.enchants;
+  }
+  function openEnchantModal() {
+    const en = ensureEnchants(); const shards = Number(player.gemShards) || 0;
+    const rows = [
+      { id:'weapon', icon:'⚔️', name:'武器附魔・鋒銳', desc:'每級攻擊 +1.5%' },
+      { id:'armor', icon:'🛡️', name:'防具附魔・堅壁', desc:'每級防禦 +1.5%' },
+    ].map(x => {
+      const lv = en[x.id], maxed = lv >= 10, cs = 2 + lv * 2, cg = 800 * (lv + 1);
+      return `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">${x.icon} ${x.name} Lv.${lv}${maxed ? '（滿級）' : ''}</div>
+        <div style="font-size:10px;color:#5c4228;">${x.desc}${maxed ? '' : `｜需寶石碎片 ×${cs}＋${cg.toLocaleString()}G`}</div></div>
+        <button data-enchant="${x.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${maxed || shards < cs || player.gold < cg ? 'disabled' : ''}>附魔</button></div>`;
+    }).join('');
+    openModal('✨ 裝備附魔', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">持有寶石碎片 <b>${shards}</b>｜金幣 ${player.gold.toLocaleString()}G｜附魔綁定角色、換裝不消失。</div>` + rows, (body) => {
+      body.querySelectorAll('[data-enchant]').forEach(btn => btn.addEventListener('click', () => {
+        const ee = ensureEnchants(); const lv = ee[btn.dataset.enchant];
+        if (lv === undefined || lv >= 10) return;
+        const cs = 2 + lv * 2, cg = 800 * (lv + 1);
+        if ((Number(player.gemShards) || 0) < cs || player.gold < cg) return;
+        player.gemShards -= cs; player.gold -= cg; ee[btn.dataset.enchant] = lv + 1;
+        try { AudioFX.levelUp(); } catch (e) {}
+        toast(`✨ 附魔成功 Lv.${lv + 1}，屬性已生效`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openEnchantModal();
+      }));
+    });
+  }
+
+  // v3110 烹飪：買食材烹調料理，獲得藥水/信仰並提升廚藝
+  const RECIPES = [
+    { id:'soup', icon:'🍲', name:'晨曦野菇湯', cost:200, potHp:3, faith:10, exp:2 },
+    { id:'steak', icon:'🍖', name:'原野烤肉排', cost:600, potHp:6, potMp:3, faith:25, exp:5 },
+    { id:'feast', icon:'🍱', name:'星界慶典便當', cost:1800, potHp:12, potMp:8, faith:70, exp:12 },
+  ];
+  function ensureCooking() {
+    if (!player.cooking || typeof player.cooking !== 'object') player.cooking = { lv: 1, exp: 0, count: 0 };
+    return player.cooking;
+  }
+  function openCookingModal() {
+    const ck = ensureCooking();
+    const rows = RECIPES.map(r => `<div class="list-row"><div>
+      <div style="font-weight:800;color:#92400e;font-size:12px;">${r.icon} ${r.name}</div>
+      <div style="font-size:10px;color:#5c4228;">食材 ${r.cost.toLocaleString()}G → 生命藥水 ×${r.potHp}${r.potMp ? `、魔力藥水 ×${r.potMp}` : ''}、信仰 ${r.faith}</div></div>
+      <button data-cook="${r.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${player.gold < r.cost ? 'disabled' : ''}>烹調</button></div>`).join('');
+    openModal('🍳 烹飪', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">廚藝 Lv.${ck.lv}（經驗 ${ck.exp}/${ck.lv * 20}）｜累計烹調 ${ck.count} 次｜金幣 ${player.gold.toLocaleString()}G</div>` + rows, (body) => {
+      body.querySelectorAll('[data-cook]').forEach(btn => btn.addEventListener('click', () => {
+        const r = RECIPES.find(x => x.id === btn.dataset.cook);
+        if (!r || player.gold < r.cost) return;
+        player.gold -= r.cost;
+        player.potHp = (Number(player.potHp) || 0) + r.potHp;
+        if (r.potMp) player.potMp = (Number(player.potMp) || 0) + r.potMp;
+        player.faithPts += r.faith;
+        const c = ensureCooking(); c.count++; c.exp += r.exp;
+        while (c.exp >= c.lv * 20) { c.exp -= c.lv * 20; c.lv++; toast(`🍳 廚藝提升至 Lv.${c.lv}！`, '#fde047'); }
+        try { AudioFX.coin(); } catch (e) {}
+        toast(`${r.icon} 烹調完成【${r.name}】`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openCookingModal();
+      }));
+    });
+  }
+
+  // v3111 寵物探險：每日 3 次派出寵物探險帶回獎勵
+  function ensureExpedition() {
+    const today = dailyToday();
+    if (!player.expedition || player.expedition.date !== today) player.expedition = { date: today, used: 0 };
+    return player.expedition;
+  }
+  function openExpeditionModal(resultText) {
+    const ex = ensureExpedition(); const left = Math.max(0, 3 - ex.used);
+    const petLv = (player.petLevels && player.petLevels[player.activePet]) || 1;
+    const html = `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">出戰寵物 Lv.${petLv}｜今日剩餘 <b>${left}</b> 次（台北午夜重置）｜寵物等級越高獎勵越好。</div>`
+      + (resultText ? `<div style="font-size:11px;background:rgba(20,62,40,0.12);border:1px solid #15803d;border-radius:8px;padding:6px 8px;margin-bottom:6px;">${resultText}</div>` : '')
+      + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🧭 派出寵物探險</div>
+         <div style="font-size:10px;color:#5c4228;">可能帶回金幣、信仰、藥水，稀有機會寶石碎片</div></div>
+         <button data-expedition="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${left <= 0 ? 'disabled' : ''}>出發</button></div>`;
+    openModal('🧭 寵物探險', html, (body) => {
+      body.querySelectorAll('[data-expedition]').forEach(btn => btn.addEventListener('click', () => {
+        const ee = ensureExpedition(); if (ee.used >= 3) return; ee.used++;
+        const lv = (player.petLevels && player.petLevels[player.activePet]) || 1;
+        const gold = Math.round((200 + lv * 60) * (0.8 + Math.random() * 0.6));
+        const faith = 15 + lv * 3;
+        player.gold += gold; player.faithPts += faith;
+        let extra = '';
+        if (Math.random() < 0.35) { player.gemShards = (Number(player.gemShards) || 0) + 1; extra = '、寶石碎片 ×1'; }
+        else if (Math.random() < 0.5) { player.potHp = (Number(player.potHp) || 0) + 2; extra = '、生命藥水 ×2'; }
+        const text = `🐾 寵物探險歸來：+${gold.toLocaleString()}G、+${faith} 信仰${extra}。`;
+        try { AudioFX.coin(); } catch (e) {}
+        toast(text, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openExpeditionModal(text);
+      }));
+    });
+  }
+
+  // v3112 倉庫：背包與倉庫之間存取裝備（上限 60 件）
+  function ensureStorage() {
+    if (!Array.isArray(player.storage)) player.storage = [];
+    return player.storage;
+  }
+  function openStorageModal() {
+    const st = ensureStorage(); const inv = Array.isArray(player.inventory) ? player.inventory : [];
+    const row = (it, act, label) => `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">${it.icon || '🎒'} ${it.name}</div></div>
+      <button data-storage-${act}="${it.uid}" class="metal-btn" style="padding:6px 12px;font-size:11px;">${label}</button></div>`;
+    const html = `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">倉庫 ${st.length}/60 件｜背包 ${inv.length} 件｜點「存入／取出」移動裝備。</div>`
+      + '<div style="font-weight:800;color:#92400e;font-size:12px;margin:4px 0;">🎒 背包</div>'
+      + (inv.length ? inv.map(it => row(it, 'in', '存入')).join('') : '<div style="font-size:11px;color:#6b4f2f;">背包是空的。</div>')
+      + '<div style="font-weight:800;color:#92400e;font-size:12px;margin:8px 0 4px;">🏦 倉庫</div>'
+      + (st.length ? st.map(it => row(it, 'out', '取出')).join('') : '<div style="font-size:11px;color:#6b4f2f;">倉庫是空的。</div>');
+    openModal('🏦 倉庫', html, (body) => {
+      body.querySelectorAll('[data-storage-in]').forEach(btn => btn.addEventListener('click', () => {
+        const idx = player.inventory.findIndex(i => String(i.uid) === btn.dataset.storageIn);
+        if (idx < 0 || ensureStorage().length >= 60) { toast('倉庫已滿（60 件）', '#fca5a5'); return; }
+        player.storage.push(player.inventory.splice(idx, 1)[0]);
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openStorageModal();
+      }));
+      body.querySelectorAll('[data-storage-out]').forEach(btn => btn.addEventListener('click', () => {
+        const idx = ensureStorage().findIndex(i => String(i.uid) === btn.dataset.storageOut);
+        if (idx < 0) return;
+        player.inventory.push(player.storage.splice(idx, 1)[0]);
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openStorageModal();
+      }));
+    });
+  }
+
+  // v3113 公會任務：每日公會討伐目標（需已加入公會領獎）
+  function ensureGuildQuest() {
+    const today = dailyToday();
+    if (!player.guildQuest || player.guildQuest.date !== today) player.guildQuest = { date: today, kills: 0, claimed: [] };
+    if (!Array.isArray(player.guildQuest.claimed)) player.guildQuest.claimed = [];
+    return player.guildQuest;
+  }
+  const GUILD_QUESTS = [
+    { id:'g_kill50', name:'公會討伐 50 隻怪物', target:50, gold:2500, faith:120 },
+    { id:'g_kill200', name:'公會討伐 200 隻怪物', target:200, gold:8000, faith:350 },
+  ];
+  function openGuildQuestModal() {
+    const gq = ensureGuildQuest(); const inGuild = !!(player.guildName);
+    const rows = GUILD_QUESTS.map(q => {
+      const prog = Math.min(q.target, gq.kills || 0);
+      const claimed = gq.claimed.includes(q.id), ready = prog >= q.target && !claimed && inGuild;
+      return `<div class="list-row" style="${ready ? 'border-color:#15803d;' : claimed ? 'opacity:0.7;' : ''}"><div>
+        <div style="font-weight:800;color:#92400e;font-size:12px;">🏰 ${q.name}（${prog}/${q.target}）</div>
+        <div style="font-size:10px;color:#5c4228;">獎勵 ${q.gold.toLocaleString()}G / ${q.faith} 信仰｜台北午夜重置</div></div>
+        ${claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : `<button data-gquest="${q.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${ready ? '' : 'disabled'}>領取</button>`}</div>`;
+    }).join('');
+    openModal('🏰 公會任務', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">${inGuild ? `所屬公會：<b>${player.guildName}</b>` : '尚未加入公會：先到更多選單「🏰 公會」建立或加入，進度仍會累計。'}</div>` + rows, (body) => {
+      body.querySelectorAll('[data-gquest]').forEach(btn => btn.addEventListener('click', () => {
+        const q = GUILD_QUESTS.find(x => x.id === btn.dataset.gquest); const gg = ensureGuildQuest();
+        if (!q || !player.guildName || gg.claimed.includes(q.id) || (gg.kills || 0) < q.target) return;
+        gg.claimed.push(q.id); player.gold += q.gold; player.faithPts += q.faith;
+        try { AudioFX.coin(); } catch (e) {}
+        toast(`🏰 公會任務完成：${q.name}`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openGuildQuestModal();
+      }));
+    });
+  }
+
+  // v3114 世界事件：依台北時間每 4 小時輪替事件，參與討伐可領獎
+  const WORLD_EVENTS = [
+    { id:'dawn', icon:'🌅', name:'晨曦祝福', desc:'信仰獎勵加倍時段' },
+    { id:'storm', icon:'🌩️', name:'雷雲來襲', desc:'野外怪物躁動，討伐獎勵提升' },
+    { id:'starfall', icon:'🌠', name:'星塵雨', desc:'星塵灑落大地，寶石碎片機會' },
+    { id:'festival', icon:'🎪', name:'廣場慶典', desc:'晨曦廣場熱鬧慶典' },
+    { id:'moon', icon:'🌙', name:'月華之夜', desc:'月光照耀，信仰靜靜累積' },
+    { id:'ember', icon:'🔥', name:'餘燼試煉', desc:'餘燼未熄，勇者試煉' },
+  ];
+  function worldEventNow() {
+    const h = Number(new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei', hour: 'numeric', hour12: false })) || 0;
+    const slot = Math.floor(h / 4) % WORLD_EVENTS.length;
+    return { ev: WORLD_EVENTS[slot], key: dailyToday() + '-' + slot, slot };
+  }
+  function openWorldEventModal() {
+    const { ev, key } = worldEventNow();
+    const claimed = player.worldEventClaimed === key;
+    const killsToday = (player.daily && player.daily.date === dailyToday()) ? (player.daily.kills || 0) : 0;
+    const ready = !claimed && killsToday >= 10;
+    const html = `<div class="list-row" style="${ready ? 'border-color:#15803d;' : ''}"><div>
+      <div style="font-weight:800;color:#92400e;font-size:13px;">${ev.icon} ${ev.name}</div>
+      <div style="font-size:10.5px;color:#5c4228;">${ev.desc}<br/>本時段今日討伐 ${killsToday}/10 隻即可領取：1,500G / 80 信仰${ev.id === 'starfall' ? ' / 寶石碎片 ×2' : ''}（每 4 小時輪替）</div></div>
+      ${claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : `<button data-wevent="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${ready ? '' : 'disabled'}>領取</button>`}</div>`;
+    openModal('🌍 世界事件', html, (body) => {
+      body.querySelectorAll('[data-wevent]').forEach(btn => btn.addEventListener('click', () => {
+        const cur = worldEventNow();
+        if (player.worldEventClaimed === cur.key) return;
+        const k = (player.daily && player.daily.date === dailyToday()) ? (player.daily.kills || 0) : 0;
+        if (k < 10) return;
+        player.worldEventClaimed = cur.key;
+        player.gold += 1500; player.faithPts += 80;
+        if (cur.ev.id === 'starfall') player.gemShards = (Number(player.gemShards) || 0) + 2;
+        try { AudioFX.coin(); } catch (e) {}
+        toast(`🌍 世界事件【${cur.ev.name}】獎勵已領取`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openWorldEventModal();
+      }));
+    });
+  }
+
   function dailyToday() {
     try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -12335,6 +12549,7 @@
     d[kind] = (Number(d[kind]) || 0) + n;
     const life = ensureLife(); life[kind] = (Number(life[kind]) || 0) + n; // v3097 終身統計
     try { advanceBounty(kind, n); } catch (e) {} // v3103
+    if (kind === 'kills') { try { const _gq = ensureGuildQuest(); _gq.kills = (Number(_gq.kills) || 0) + n; } catch (e) {} } // v3113
     const achReady = ACHIEVEMENTS.filter(a => a.kind === kind && achProgress(a) >= a.target && !player.achClaimed.includes(a.id));
     if (achReady.length) toast(`🏆 成就達成：${achReady.map(a => a.name).join('、')}（任務→成就領獎）`, '#fde047');
     const ready = DAILY_QUESTS.filter(q => q.kind === kind && d[kind] >= q.target && !d.claimed.includes(q.id));
@@ -12816,6 +13031,12 @@
       gems: player.gems && typeof player.gems === 'object' ? JSON.parse(JSON.stringify(player.gems)) : null, // v3106
       weekly: player.weekly && typeof player.weekly === 'object' ? JSON.parse(JSON.stringify(player.weekly)) : null, // v3107
       mentor: player.mentor && typeof player.mentor === 'object' ? JSON.parse(JSON.stringify(player.mentor)) : null, // v3108
+      enchants: player.enchants && typeof player.enchants === 'object' ? JSON.parse(JSON.stringify(player.enchants)) : null, // v3109
+      cooking: player.cooking && typeof player.cooking === 'object' ? JSON.parse(JSON.stringify(player.cooking)) : null, // v3110
+      expedition: player.expedition && typeof player.expedition === 'object' ? JSON.parse(JSON.stringify(player.expedition)) : null, // v3111
+      storage: Array.isArray(player.storage) ? player.storage.slice(0, 60).map(it => Object.assign({}, it)) : [], // v3112
+      guildQuest: player.guildQuest && typeof player.guildQuest === 'object' ? JSON.parse(JSON.stringify(player.guildQuest)) : null, // v3113
+      worldEventClaimed: player.worldEventClaimed || '', // v3114
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -12910,6 +13131,12 @@
     player.gems = data.gems && typeof data.gems === 'object' ? data.gems : null; // v3106
     player.weekly = data.weekly && typeof data.weekly === 'object' ? data.weekly : null; // v3107
     player.mentor = data.mentor && typeof data.mentor === 'object' ? data.mentor : null; // v3108
+    player.enchants = data.enchants && typeof data.enchants === 'object' ? data.enchants : null; // v3109
+    player.cooking = data.cooking && typeof data.cooking === 'object' ? data.cooking : null; // v3110
+    player.expedition = data.expedition && typeof data.expedition === 'object' ? data.expedition : null; // v3111
+    player.storage = Array.isArray(data.storage) ? data.storage.slice(0, 60) : []; // v3112
+    player.guildQuest = data.guildQuest && typeof data.guildQuest === 'object' ? data.guildQuest : null; // v3113
+    player.worldEventClaimed = typeof data.worldEventClaimed === 'string' ? data.worldEventClaimed : ''; // v3114
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -17807,6 +18034,12 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3114（2026-12-27）', '・新增<b>🌍 世界事件</b>（更多選單）：每 4 小時輪替事件，今日討伐 10 隻可領獎勵。') +
+        card('📰 v3113（2026-12-27）', '・新增<b>🏰 公會任務</b>（更多選單）：每日公會討伐目標，加入公會後領獎。') +
+        card('📰 v3112（2026-12-27）', '・新增<b>🏦 倉庫</b>（更多選單）：背包與倉庫存取裝備，上限 60 件隨存檔保存。') +
+        card('📰 v3111（2026-12-27）', '・新增<b>🧭 寵物探險</b>（更多選單）：每日 3 次派出寵物探險帶回獎勵。') +
+        card('📰 v3110（2026-12-27）', '・新增<b>🍳 烹飪</b>（更多選單）：烹調料理獲得藥水與信仰，提升廚藝等級。') +
+        card('📰 v3109（2026-12-27）', '・新增<b>✨ 裝備附魔</b>（更多選單）：武器／防具附魔各最高 10 級，實際提升攻防。') +
         card('📰 v3108（2026-12-27）', '・新增<b>🎓 師徒</b>（更多選單）：拜師後每日授課領金幣／信仰／師徒經驗，師徒等級提升攻擊加成。') +
         card('📰 v3107（2026-12-27）', '・新增<b>🗓️ 週任務</b>（更多選單）：每週討伐／BOSS／強化目標，週一重置。') +
         card('📰 v3106（2026-12-27）', '・新增<b>💎 寶石鑲嵌</b>（更多選單）：攻擊／防禦／生命三系寶石各最高 10 級，實際提升屬性。') +
@@ -18276,7 +18509,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3108; // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3114; // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -19094,6 +19327,12 @@
     <button type="button" class="mm-item" data-mm="gem"><span class="mm-ic">💎</span><span>寶石鑲嵌</span></button>
     <button type="button" class="mm-item" data-mm="weekly"><span class="mm-ic">🗓️</span><span>週任務</span></button>
     <button type="button" class="mm-item" data-mm="mentor"><span class="mm-ic">🎓</span><span>師徒</span></button>
+    <button type="button" class="mm-item" data-mm="enchant"><span class="mm-ic">✨</span><span>裝備附魔</span></button>
+    <button type="button" class="mm-item" data-mm="cooking"><span class="mm-ic">🍳</span><span>烹飪</span></button>
+    <button type="button" class="mm-item" data-mm="expedition"><span class="mm-ic">🧭</span><span>寵物探險</span></button>
+    <button type="button" class="mm-item" data-mm="storage"><span class="mm-ic">🏦</span><span>倉庫</span></button>
+    <button type="button" class="mm-item" data-mm="gquest"><span class="mm-ic">🏰</span><span>公會任務</span></button>
+    <button type="button" class="mm-item" data-mm="wevent"><span class="mm-ic">🌍</span><span>世界事件</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
