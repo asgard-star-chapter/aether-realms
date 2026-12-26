@@ -355,3 +355,13 @@ test('scheduled daily maintenance notice and countdown (v3086)', () => {
   assert.match(index, /arMaintBanner/);
   assert.match(index, /v3086/);
 });
+
+test('world boss pity fragments and exchange (v3087)', () => {
+  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(server, /fragments: defeated \? \(rank === 1 \? 5/);
+  assert.match(index, /RAID_FRAGMENT_COST = 10/);
+  assert.match(index, /function exchangeRaidFragments/);
+  assert.match(index, /raidFragments: Math\.max\(0/);
+  assert.match(index, /player\.raidFragments = Math\.max\(0/);
+  assert.match(index, /v3087/);
+});
