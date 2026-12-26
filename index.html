@@ -7844,7 +7844,7 @@
     const pIso = gridToIso(player.gx, player.gy);
     camera.x += (pIso.x - camera.x) * Math.min(1, dt * 6);
     camera.y += (pIso.y - camera.y) * Math.min(1, dt * 6);
-    if (isPreBgMap(map)) {
+    if (isPreBgMap(map) && viewW >= viewH) { // portrait: player-centering wins over bg clamp
       const _cc = gridToIso(map.size / 2, map.size / 2);
       const _cw = Math.max(1536, Math.round(viewW * 1.15), Math.round(viewH * 16 / 9 * 1.08));
       const _ch = Math.round(_cw * 9 / 16);
