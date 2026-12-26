@@ -333,3 +333,14 @@ test('outlined player nameplates (v3084)', () => {
   assert.match(index, /strokeText\(`Lv\.\$\{rp\.lv\}/);
   assert.match(index, /v3084/);
 });
+
+test('AI party slots free 4 then diamond unlock, grandfathered (v3085)', () => {
+  assert.match(index, /AI_PARTY_FREE_SLOTS = 4/);
+  assert.match(index, /function getAiPartySlots/);
+  assert.match(index, /function aiSlotUnlockCost/);
+  assert.match(index, /cur\.length >= getAiPartySlots\(\)/);
+  assert.match(index, /PARTY_ROSTER\.slice\(0, getAiPartySlots\(\)\)/);
+  assert.match(index, /aiSlotsUnlocked: Math\.max\(0/);
+  assert.match(index, /grandfather companions/);
+  assert.match(index, /v3085/);
+});
