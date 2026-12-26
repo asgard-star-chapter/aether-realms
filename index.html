@@ -7430,8 +7430,11 @@
       }
     }
 
-    // Auto-hunt
-    if (autoHunt && !modalOpen && !map.safe) {
+    // Auto-hunt: quest navigation has priority while travelling to portal/NPC;
+    // hunt only takes over on 'hunt' steps or when auto-quest is off.
+    const _questNavStep = autoQuest ? getQuestRouteStep() : null;
+    const _questTravelling = !!(_questNavStep && (_questNavStep.kind === 'portal' || _questNavStep.kind === 'npc'));
+    if (autoHunt && !modalOpen && !map.safe && !_questTravelling) {
       if (autoHuntCfg.autoBuyPot) {
         if (player.potHp <= 0 && player.gold >= 35) { player.gold -= 35; player.potHp += 3; toast('🤖 自動補購生命藥水 ×3', '#fda4af'); }
         if (player.potMp <= 0 && player.gold >= 35) { player.gold -= 35; player.potMp += 3; toast('🤖 自動補購魔力藥水 ×3', '#7dd3fc'); }
