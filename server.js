@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
 const { createStore } = require('./db');
 
@@ -601,18 +602,26 @@ const STATIC_FILES = new Map([
   ['/apple-touch-icon.png', { file: 'apple-touch-icon.png', type: 'image/png', cache: 'public, max-age=86400' }],
   ['/favicon.ico', { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=86400' }],
 ]);
+const _gzipCache = new Map();
 function serveStatic(req, res, pathname) {
   const entry = STATIC_FILES.get(pathname);
   if (!entry || (req.method !== 'GET' && req.method !== 'HEAD')) return false;
   const filePath = path.join(__dirname, entry.file);
   fs.stat(filePath, (err, stat) => {
     if (err || !stat.isFile()) { res.writeHead(404); res.end('Not Found'); return; }
-    res.writeHead(200, {
-      'Content-Type': entry.type,
-      'Content-Length': stat.size,
-      'Cache-Control': entry.cache,
-      'X-Content-Type-Options': 'nosniff',
-    });
+    const wantsGzip = /gzip/.test(String(req.headers['accept-encoding'] || '')) && entry.type.startsWith('text/');
+    const headers = { 'Content-Type': entry.type, 'Cache-Control': entry.cache, 'X-Content-Type-Options': 'nosniff', 'Vary': 'Accept-Encoding' };
+    if (wantsGzip) {
+      const key = entry.file + ':' + stat.mtimeMs + ':' + stat.size;
+      let gz = _gzipCache.get(key);
+      if (!gz) { gz = zlib.gzipSync(fs.readFileSync(filePath), { level: 9 }); _gzipCache.clear(); _gzipCache.set(key, gz); }
+      headers['Content-Encoding'] = 'gzip'; headers['Content-Length'] = gz.length;
+      res.writeHead(200, headers);
+      res.end(req.method === 'HEAD' ? undefined : gz);
+      return;
+    }
+    headers['Content-Length'] = stat.size;
+    res.writeHead(200, headers);
     if (req.method === 'HEAD') { res.end(); return; }
     fs.createReadStream(filePath).pipe(res);
   });
