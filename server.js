@@ -223,7 +223,9 @@ function seedRoomMobs(roomKey, rawMobs) {
     const uid = cleanText(String(rm.uid), 32);
     if (!uid || map.has(uid)) continue; // first entry wins; ignore duplicate uids
     if (!(Number(rm.hp) > 0)) continue; // never seed an already-dead monster
-    const maxHp = Math.max(1, Math.min(50000000, Math.round(Number(rm.maxHp || rm.hp) || 1)));
+    const _lvCap = Math.max(1, Math.min(250, Math.round(Number(rm.lv) || 1)));
+    const _hpCap = (200 + _lvCap * _lvCap * 8) * (rm.isBoss ? 25 : 1);
+    const maxHp = Math.max(1, Math.min(_hpCap, Math.round(Number(rm.maxHp || rm.hp) || 1)));
     const hp = Math.max(0, Math.min(maxHp, Math.round(Number(rm.hp) || maxHp)));
     const gx = Number.isFinite(Number(rm.gx)) ? Number(rm.gx) : 18;
     const gy = Number.isFinite(Number(rm.gy)) ? Number(rm.gy) : 18;
@@ -234,9 +236,9 @@ function seedRoomMobs(roomKey, rawMobs) {
       gx, gy, homeX: gx, homeY: gy, hp, maxHp,
       shield: 0, bossPhase70: false, bossPhase35: false, enraged: false,
       isBoss: !!rm.isBoss,
-      exp: Math.max(0, Math.min(5000000, Math.round(Number(rm.exp) || 0))),
-      gold: Math.max(0, Math.min(5000000, Math.round(Number(rm.gold) || 0))),
-      faith: Math.max(0, Math.min(50000, Math.round(Number(rm.faith) || 0))),
+      exp: Math.max(0, Math.min(50 + _lvCap * _lvCap * 2, Math.round(Number(rm.exp) || 0))),
+      gold: Math.max(0, Math.min(30 + _lvCap * _lvCap, Math.round(Number(rm.gold) || 0))),
+      faith: Math.max(0, Math.min(5 + _lvCap, Math.round(Number(rm.faith) || 0))),
       respawnAt: 0, damageMap: new Map(),
     });
   }
@@ -1035,8 +1037,19 @@ wss.on('connection', (ws) => {
       const nextMap = cleanText(msg.mapId || p.mapId, 32) || p.mapId;
       const nextCh = msg.channel ? clampChannel(msg.channel) : p.channel;
       const nextRoom = getRoomKey(nextCh, nextMap);
-      p.gx = Number.isFinite(Number(msg.gx)) ? Number(msg.gx) : p.gx;
-      p.gy = Number.isFinite(Number(msg.gy)) ? Number(msg.gy) : p.gy;
+      const _ngx = Number.isFinite(Number(msg.gx)) ? Number(msg.gx) : p.gx;
+      const _ngy = Number.isFinite(Number(msg.gy)) ? Number(msg.gy) : p.gy;
+      const _now = Date.now();
+      if (nextRoom === p.roomKey && p.lastMoveAt) {
+        const _dt = Math.max(0.05, (_now - p.lastMoveAt) / 1000);
+        const _dist = Math.hypot(_ngx - p.gx, _ngy - p.gy);
+        const _maxDist = 9 * _dt + 1.5; // generous speed cap, blocks teleports
+        if (_dist > _maxDist) {
+          p.gx += (_ngx - p.gx) / _dist * _maxDist;
+          p.gy += (_ngy - p.gy) / _dist * _maxDist;
+        } else { p.gx = _ngx; p.gy = _ngy; }
+      } else { p.gx = _ngx; p.gy = _ngy; }
+      p.lastMoveAt = _now;
       p.dir = cleanText(msg.dir || p.dir, 8);
       p.isMoving = !!msg.isMoving; p.isRunning = !!msg.isRunning;
       if (msg.lv) p.lv = Math.max(1, Math.min(250, Number(msg.lv) || p.lv));
@@ -1078,13 +1091,19 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'mob_hit') {
+      if (!p.accountId) return; // authenticated accounts only
+      const _hitNow = Date.now();
+      if (p.lastHitAt && _hitNow - p.lastHitAt < 120) return; // hit rate limit
+      p.lastHitAt = _hitNow;
       const uid = cleanText(String(msg.uid || ''), 32);
-      const rawDmg = Math.max(1, Math.min(2000000, Math.round(Number(msg.dmg) || 0)));
+      const _dmgCap = 500 + p.lv * p.lv * 20;
+      const rawDmg = Math.max(1, Math.min(_dmgCap, Math.round(Number(msg.dmg) || 0)));
       if (!uid || rawDmg <= 0) return;
       const mobs = roomMobs.get(p.roomKey);
       if (!mobs) return;
       const m = mobs.get(uid);
       if (!m || m.hp <= 0) return;
+      if (Math.hypot(m.gx - p.gx, m.gy - p.gy) > 9) return; // range check
 
       let dmg = rawDmg, shieldBroken = false, phaseShield = false, enragedNow = false;
       if (m.isBoss && m.shield > 0) {

@@ -106,3 +106,8 @@ test('toast dedupe cap and compact mobile region banner', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.match(html, /_toastSeen/); assert.match(html, /wrap\.children\.length >= 3/); assert.match(html, /#regionBanner \{ top: 34%/);
 });
+
+test('server authority caps seed stats, damage, range, speed', () => {
+  const srv = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(srv, /_hpCap/); assert.match(srv, /_dmgCap/); assert.match(srv, /range check/); assert.match(srv, /blocks teleports/);
+});
