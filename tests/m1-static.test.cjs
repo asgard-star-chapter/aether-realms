@@ -421,3 +421,23 @@ test('channel congestion labels and guide pet tiers (v3094)', () => {
   assert.doesNotMatch(index, /3 階寵物進化/);
   assert.match(index, /v3094/);
 });
+
+test('daily quests reset, hooks and persistence (v3095)', () => {
+  assert.match(index, /const DAILY_QUESTS = \[/);
+  assert.match(index, /function ensureDaily\(\)/);
+  assert.match(index, /timeZone: 'Asia\/Taipei'/);
+  assert.match(index, /data-qtab="daily"/);
+  assert.match(index, /data-dclaim=/);
+  assert.match(index, /advanceDaily\('kills'\); if \(m\.isBoss\) advanceDaily\('boss'\)/);
+  assert.match(index, /advanceDaily\('kills'\); if \(msg\.isBoss\) advanceDaily\('boss'\)/);
+  assert.match(index, /advanceDaily\('enhance'\)/);
+  assert.match(index, /daily: player\.daily/);
+  assert.match(index, /v3095/);
+});
+
+test('festival title persists and shows on nameplate (v3096)', () => {
+  assert.match(index, /festTitle: player\.festTitle \|\| ''/);
+  assert.match(index, /player\.festTitle = typeof data\.festTitle === 'string'/);
+  assert.match(index, /👑 ' \+ player\.festTitle/);
+  assert.match(index, /v3096/);
+});
