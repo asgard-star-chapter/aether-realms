@@ -441,3 +441,15 @@ test('festival title persists and shows on nameplate (v3096)', () => {
   assert.match(index, /👑 ' \+ player\.festTitle/);
   assert.match(index, /v3096/);
 });
+
+test('achievements lifetime stats, tab, claim and persistence (v3097)', () => {
+  assert.match(index, /const ACHIEVEMENTS = \[/);
+  assert.match(index, /id: 'a_kill10000'/);
+  assert.match(index, /function ensureLife\(\)/);
+  assert.match(index, /life\[kind\] = \(Number\(life\[kind\]\) \|\| 0\) \+ n; \/\/ v3097/);
+  assert.match(index, /data-qtab="ach"/);
+  assert.match(index, /data-aclaim=/);
+  assert.match(index, /lifeStats: player\.lifeStats/);
+  assert.match(index, /player\.achClaimed = Array\.isArray\(data\.achClaimed\)/);
+  assert.match(index, /v3097/);
+});
