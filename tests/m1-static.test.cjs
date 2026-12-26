@@ -273,3 +273,11 @@ test('party recruit board server + client (v3076)', () => {
   assert.match(index, /atk: Math\.round\(Math\.min\(t\.atk, _caps\.atk\)/);
   assert.match(index, /v3076/);
 });
+
+test('in-session update banner polls version.json (v3077)', () => {
+  assert.match(index, /async function pollNewerVersion/);
+  assert.match(index, /setInterval\(pollNewerVersion, 10 \* 60 \* 1000\)/);
+  assert.match(index, /arUpdBanner/);
+  assert.match(index, /存檔並更新/);
+  assert.match(index, /v3077/);
+});
