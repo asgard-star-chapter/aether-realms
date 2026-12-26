@@ -134,3 +134,7 @@ test('party chat channel and character name uniqueness', () => {
   assert.match(server, /NAME_TAKEN/);
   assert.match(index, /scope: 'party'/);
 });
+
+test('quest navigation priority over auto-hunt while travelling', () => {
+  assert.match(index, /_questTravelling/);
+});
