@@ -498,3 +498,42 @@ test('arena daily duels persisted (v3102)', () => {
   assert.match(index, /player\.arena = data\.arena/);
   assert.match(index, /v3102/);
 });
+
+test('daily bounty quests hooked to kills (v3103)', () => {
+  assert.match(index, /data-mm="bounty"/);
+  assert.match(index, /const BOUNTIES = \[/);
+  assert.match(index, /advanceBounty\(kind, n\)/);
+  assert.match(index, /bounty: player\.bounty/);
+  assert.match(index, /player\.bounty = data\.bounty/);
+});
+test('trial tower floors persisted (v3104)', () => {
+  assert.match(index, /data-mm="tower"/);
+  assert.match(index, /function openTowerModal\(resultText\)/);
+  assert.match(index, /tt\.used >= 3/);
+  assert.match(index, /tower: player\.tower/);
+});
+test('equipment salvage yields shards (v3105)', () => {
+  assert.match(index, /data-mm="salvage"/);
+  assert.match(index, /const SALVAGE_YIELD =/);
+  assert.match(index, /data-salvage-bulk/);
+  assert.match(index, /gemShards: Math\.max/);
+});
+test('gem socketing affects derived stats (v3106)', () => {
+  assert.match(index, /data-mm="gem"/);
+  assert.match(index, /const GEM_TYPES = \[/);
+  assert.match(index, /_gems\.atk/);
+  assert.match(index, /gems: player\.gems/);
+});
+test('weekly quests reset Monday (v3107)', () => {
+  assert.match(index, /data-mm="weekly"/);
+  assert.match(index, /const WEEKLY_QUESTS = \[/);
+  assert.match(index, /function weeklyKey\(\)/);
+  assert.match(index, /weekly: player\.weekly/);
+});
+test('mentor daily lesson and atk bonus (v3108)', () => {
+  assert.match(index, /data-mm="mentor"/);
+  assert.match(index, /const MENTORS = \[/);
+  assert.match(index, /data-lesson/);
+  assert.match(index, /mentor: player\.mentor/);
+  assert.match(index, /APP_RES_VERSION = 3108/);
+});
