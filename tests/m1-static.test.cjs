@@ -488,3 +488,13 @@ test('system mailbox claim once and persisted (v3101)', () => {
   assert.match(index, /player\.mailClaimed = Array\.isArray\(data\.mailClaimed\)/);
   assert.match(index, /v3101/);
 });
+
+test('arena daily duels persisted (v3102)', () => {
+  assert.match(index, /data-mm="arena"/);
+  assert.match(index, /const ARENA_FOES = \[/);
+  assert.match(index, /function openArenaModal\(resultText\)/);
+  assert.match(index, /a\.used >= 5/);
+  assert.match(index, /arena: player\.arena/);
+  assert.match(index, /player\.arena = data\.arena/);
+  assert.match(index, /v3102/);
+});
