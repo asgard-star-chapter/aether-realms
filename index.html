@@ -6903,6 +6903,8 @@
     if (autoQuest) {
       const step = getQuestRouteStep();
       if (step && step.kind === 'teleport') {
+        const _req = getMapReqLv(step.to);
+        if (player.lv < _req) { autoQuest = false; toast(`🔒 任務目標地圖【${MAPS[step.to]?.name || step.to}】需要 Lv.${_req}（目前 Lv.${player.lv}），先升級再繼續！`, '#fca5a5'); updateQuestNavUI(); return; }
         changeMap(step.to, step.tx, step.ty);
       } else if (step) {
         toast(`🧭 自動尋路：${step.label}`, '#fde047');
@@ -11841,14 +11843,17 @@
       return `
       <div class="list-row">
         <div><div style="font-weight:800;color:#5c3208;">${m.name}${badge}</div><div style="font-size:11px;color:#5c4228;">${m.sub}</div></div>
-        <button data-goto="${m.id}" class="metal-btn" style="padding:5px 12px;font-size:11px;" ${m.id === currentMapId ? 'disabled' : ''}>傳送</button>
+        <button data-goto="${m.id}" class="metal-btn" style="padding:5px 12px;font-size:11px;" ${m.id === currentMapId || player.lv < getMapReqLv(m.id) ? 'disabled' : ''}>${player.lv < getMapReqLv(m.id) ? `🔒 Lv.${getMapReqLv(m.id)}` : '傳送'}</button>
       </div>`;
     }).join('');
     openModal('🗺️ 星界傳送陣', html, (body) => {
       body.querySelectorAll('[data-goto]').forEach(btn => btn.addEventListener('click', () => {
         const coords = { town: [8, 10.2], meadow: [3.1, 8], ruins: [3.1, 8], sanctum: [7, 10.4], frost: [3.1, 8], volcano: [3.1, 8], skyforest: [3.1, 8], stormpeak: [3.1, 8], sandtomb: [3.1, 8], voidrift: [3.1, 8], starfall: [3.1, 8], eternal: [3.1, 8], dawncrest: [3.1, 8], abysssea: [3.1, 8], mirrorvale: [3.1, 8], solarforge: [3.1, 8], chaosrift: [3.1, 8], genesis: [3.1, 8], yggdrasil: [8, 10.2], r_midgard: [3.1, 8], r_vanaheim: [3.1, 8], r_alfheim: [3.1, 8], r_svartalfheim: [3.1, 8], r_jotunheim: [3.1, 8], r_muspelheim: [3.1, 8], r_niflheim: [3.1, 8], r_helheim: [3.1, 8], r_asgard: [7.5, 10.4] };
         const id = btn.dataset.goto;
-        changeMap(id, coords[id][0], coords[id][1]); closeModal();
+        const reqLv = getMapReqLv(id);
+        if (player.lv < reqLv) { toast(`🔒 需要達到 Lv.${reqLv} 才能進入【${MAPS[id]?.name || id}】！（目前 Lv.${player.lv}）`, '#fca5a5'); return; }
+        const c = coords[id] || [18, 25];
+        changeMap(id, c[0], c[1]); closeModal();
       }));
     });
   }
@@ -17196,7 +17201,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3065; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3066; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
