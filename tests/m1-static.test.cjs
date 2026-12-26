@@ -479,3 +479,12 @@ test('life skills fishing and gathering persisted (v3100)', () => {
   assert.match(index, /player\.lifeSkills = data\.lifeSkills/);
   assert.match(index, /v3100/);
 });
+
+test('system mailbox claim once and persisted (v3101)', () => {
+  assert.match(index, /data-mm="mail"/);
+  assert.match(index, /const SYSTEM_MAILS = \[/);
+  assert.match(index, /function openMailModal\(\)/);
+  assert.match(index, /mailClaimed: Array\.isArray\(player\.mailClaimed\)/);
+  assert.match(index, /player\.mailClaimed = Array\.isArray\(data\.mailClaimed\)/);
+  assert.match(index, /v3101/);
+});
