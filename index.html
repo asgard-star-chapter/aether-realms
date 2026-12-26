@@ -2581,7 +2581,7 @@
       #touchPad .touch-btn { min-width: 40px; min-height: 40px; font-size: 16px; touch-action: none; }
       #joyBase { position:absolute; inset:0; border-radius:50%; background:rgba(20,24,38,.42); border:2px solid rgba(245,200,91,.75); touch-action:none; }
       #joyKnob { position:absolute; width:52px; height:52px; left:37px; top:37px; border-radius:50%; background:radial-gradient(circle at 35% 30%,#fff7d6,#c49746); border:2px solid #fff3c4; box-shadow:0 4px 14px rgba(0,0,0,.45); pointer-events:none; }
-      #touchPad .joy-attack { position:absolute; right:-58px; bottom:8px; width:52px; height:52px; border-radius:50%; }
+      #touchPad .joy-attack { position:absolute; right:-58px; bottom:76px; width:52px; height:52px; border-radius:50%; }
       #mmoChatBox { left: 142px !important; right: 8px !important; width: auto !important; bottom: calc(148px + env(safe-area-inset-bottom, 0px)) !important; z-index: 35 !important; }
       #mmoChatLog { height: 54px !important; }
       #toastWrap { bottom: calc(292px + env(safe-area-inset-bottom, 0px)) !important; right: 8px !important; max-width: min(240px, 58vw) !important; z-index: 44 !important; }
@@ -7848,14 +7848,14 @@
       const _cc = gridToIso(map.size / 2, map.size / 2);
       const _cw = Math.max(1536, Math.round(viewW * 1.15), Math.round(viewH * 16 / 9 * 1.08));
       const _ch = Math.round(_cw * 9 / 16);
-      const _minX = _cc.x - _cw / 2 + viewW / 2;
-      const _maxX = _cc.x + _cw / 2 - viewW / 2;
-      const _minY = _cc.y - _ch / 2 - 20 + viewH / 2;
-      const _maxY = _cc.y + _ch / 2 - 20 - viewH / 2;
+      const _minX = _cc.x - _cw / 2 + viewW / WORLD_ZOOM / 2;
+      const _maxX = _cc.x + _cw / 2 - viewW / WORLD_ZOOM / 2;
+      const _minY = _cc.y - _ch / 2 - 20 + viewH / WORLD_ZOOM / 2;
+      const _maxY = _cc.y + _ch / 2 - 20 - viewH / WORLD_ZOOM / 2;
       if (_minX <= _maxX) camera.x = Math.max(_minX, Math.min(_maxX, camera.x));
-      else camera.x = _cc.x;
+      else camera.x = pIso.x;
       if (_minY <= _maxY) camera.y = Math.max(_minY, Math.min(_maxY, camera.y));
-      else camera.y = _cc.y - 20;
+      else camera.y = pIso.y;
     }
 
     updateSkillCooldowns();
