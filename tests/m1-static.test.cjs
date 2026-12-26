@@ -288,3 +288,12 @@ test('bag shows lost-weapon warning, guide covers recruit (v3078)', () => {
   assert.match(index, /card\('📣 隊伍招募與 ⚠️ 失落武器'/);
   assert.match(index, /v3078/);
 });
+
+test('free hotbar slots persist and bind keys 5-8 (v3079)', () => {
+  assert.match(index, /id="hotBar"/);
+  assert.match(index, /function runHotbar/);
+  assert.match(index, /Digit8.*runHotbar\(3\)/);
+  assert.match(index, /hotbar: hotbarSlots\(\)\.slice\(\)/);
+  assert.match(index, /player\.hotbar = Array\.isArray\(data\.hotbar\)/);
+  assert.match(index, /v3079/);
+});
