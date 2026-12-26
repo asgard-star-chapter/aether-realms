@@ -470,3 +470,12 @@ test('wing equipment slot with visual layer (v3099)', () => {
   assert.match(index, /drawWingLayer\(c, player\.equip\?\.wing\)/);
   assert.match(index, /v3099/);
 });
+
+test('life skills fishing and gathering persisted (v3100)', () => {
+  assert.match(index, /data-mm="life"/);
+  assert.match(index, /function openLifeModal\(\)/);
+  assert.match(index, /function ensureLifeSkills\(\)/);
+  assert.match(index, /lifeSkills: player\.lifeSkills/);
+  assert.match(index, /player\.lifeSkills = data\.lifeSkills/);
+  assert.match(index, /v3100/);
+});
