@@ -72,7 +72,7 @@ test('M2 mobile controls, HUD separation, quest credit, version file', () => {
   assert.match(html, /#touchPad \{ position: fixed !important; display: grid !important;/);
   assert.match(html, /_questByMap\[currentMapId\]/);
   assert.match(server, /'\/version\.json'/);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version, 3064);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version, 3065);
 });
 
 test('quest auto-path uses A* waypoint routing', () => {
@@ -160,4 +160,13 @@ test('friends whisper blocklist, anti-scam notice, modal scroll keep', () => {
   assert.match(server, /msg\.type === 'presence'/);
   assert.match(index, /data-mm="friends"/);
   assert.match(index, /data-chtab="whisper"/);
+});
+
+test('pwa service worker served, rank NPC, guide changelog', () => {
+  assert.match(server, /'\/sw\.js'/);
+  assert.ok(fs.existsSync(path.join(root, 'sw.js')));
+  assert.match(index, /rankkeeper/);
+  assert.match(index, /role === 'rank'/);
+  assert.match(index, /更新日誌/);
+  assert.match(read('manifest.webmanifest'), /"display": "standalone"/);
 });
