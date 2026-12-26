@@ -1185,16 +1185,16 @@ wss.on('connection', (ws) => {
         if (myGuild) { send(ws, { type: 'error', message: '你已在公會中' }); return; }
         if (guilds.has(gname)) { send(ws, { type: 'error', message: '公會名稱已存在' }); return; }
         const g = { name: gname, leader: p.name, members: new Set([p.accountId]), notice: '' };
-        guilds.set(gname, g); p.guildName = gname; send(ws, state(g)); return;
+        guilds.set(gname, g); db.saveGuild(g).catch(()=>{}); p.guildName = gname; send(ws, state(g)); return;
       }
       if (msg.type === 'guild_join') {
         const g = guilds.get(gname);
         if (!g) { send(ws, { type: 'error', message: '找不到該公會' }); return; }
         if (myGuild && myGuild !== g) { send(ws, { type: 'error', message: '請先離開目前公會' }); return; }
-        g.members.add(p.accountId); p.guildName = g.name; send(ws, state(g)); return;
+        g.members.add(p.accountId); db.saveGuild(g).catch(()=>{}); p.guildName = g.name; send(ws, state(g)); return;
       }
       if (msg.type === 'guild_leave') {
-        if (myGuild) { myGuild.members.delete(p.accountId); if (!myGuild.members.size) guilds.delete(myGuild.name); }
+        if (myGuild) { myGuild.members.delete(p.accountId); if (!myGuild.members.size) { guilds.delete(myGuild.name); db.deleteGuild(myGuild.name).catch(()=>{}); } else db.saveGuild(myGuild).catch(()=>{}); }
         p.guildName = null; send(ws, state(null)); return;
       }
       if (msg.type === 'guild_list') {
@@ -1302,6 +1302,7 @@ server.on('close', () => {
 
 (async () => {
   await db.init();
+  try { for (const g of await db.loadGuilds()) guilds.set(g.name, { name: g.name, leader: g.leader, members: new Set(g.members), notice: g.notice || '' }); } catch (e) { console.error('guild load failed', e); }
   server.listen(PORT, () => {
     console.log(`[Aether Realms MMO v4.2] Listening on :${PORT} | storage=${db.mode} | ${CHANNELS} ch | nextWorldBoss=${new Date(nextWorldBossAt).toISOString()}`);
   });

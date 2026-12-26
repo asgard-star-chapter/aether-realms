@@ -122,3 +122,9 @@ test('guild create join leave list chat exist', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.match(srv, /guild_create/); assert.match(srv, /guild_chat/); assert.match(html, /guildState/); assert.match(html, /\/guild/);
 });
+
+test('guild persistence load save delete', () => {
+  const db = fs.readFileSync(path.join(root, 'db.js'), 'utf8');
+  const srv = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(db, /CREATE TABLE IF NOT EXISTS guilds/); assert.match(db, /loadGuilds/); assert.match(srv, /db\.loadGuilds/); assert.match(srv, /db\.saveGuild/);
+});

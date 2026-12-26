@@ -70,6 +70,13 @@ function createStore(dataDir) {
             created_at BIGINT NOT NULL,
             sold_at BIGINT
           );
+          CREATE TABLE IF NOT EXISTS guilds (
+            name TEXT PRIMARY KEY,
+            leader TEXT NOT NULL,
+            members JSONB NOT NULL DEFAULT '[]',
+            notice TEXT NOT NULL DEFAULT '',
+            updated_at BIGINT NOT NULL
+          );
           CREATE TABLE IF NOT EXISTS seller_payouts (
             seller_id TEXT PRIMARY KEY,
             gold BIGINT NOT NULL DEFAULT 0,
@@ -215,6 +222,16 @@ function createStore(dataDir) {
           return amt;
         });
       },
+      async loadGuilds() {
+        const { rows } = await pool.query('SELECT name, leader, members, notice FROM guilds');
+        return rows.map(r => ({ name: r.name, leader: r.leader, members: Array.isArray(r.members) ? r.members : [], notice: r.notice || '' }));
+      },
+      async saveGuild(g) {
+        await pool.query(`INSERT INTO guilds (name, leader, members, notice, updated_at) VALUES ($1,$2,$3::jsonb,$4,$5)
+          ON CONFLICT (name) DO UPDATE SET leader=EXCLUDED.leader, members=EXCLUDED.members, notice=EXCLUDED.notice, updated_at=EXCLUDED.updated_at`,
+          [g.name, g.leader, JSON.stringify([...g.members]), g.notice || '', Date.now()]);
+      },
+      async deleteGuild(name) { await pool.query('DELETE FROM guilds WHERE name=$1', [name]); },
       async getLeaderboardCharacters(limit = 100) {
         const { rows } = await pool.query('SELECT user_id, data, updated_at FROM characters ORDER BY updated_at DESC LIMIT $1', [limit]);
         return rows.map(r => ({ userId: r.user_id, data: r.data, updatedAt: Number(r.updated_at) }));
@@ -244,6 +261,7 @@ function createStore(dataDir) {
   const TRADES_FILE = path.join(dataDir, 'trade_logs.json');
   const AUCTIONS_FILE = path.join(dataDir, 'auctions.json');
   const PAYOUTS_FILE = path.join(dataDir, 'payouts.json');
+  const GUILDS_FILE = path.join(dataDir, 'guilds.json');
 
   function ensureDir() {
     if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
@@ -351,6 +369,9 @@ function createStore(dataDir) {
       writeJsonAtomic(PAYOUTS_FILE, payouts);
       return amt;
     },
+    async loadGuilds() { return readJson(GUILDS_FILE, []); },
+    async saveGuild(g) { const all = readJson(GUILDS_FILE, []).filter(x => x.name !== g.name); all.push({ name: g.name, leader: g.leader, members: [...g.members], notice: g.notice || '' }); writeJsonAtomic(GUILDS_FILE, all); },
+    async deleteGuild(name) { writeJsonAtomic(GUILDS_FILE, readJson(GUILDS_FILE, []).filter(x => x.name !== name)); },
     async getLeaderboardCharacters(limit = 100) {
       return Object.entries(characters)
         .map(([userId, rec]) => ({ userId, data: rec.data, updatedAt: rec.updatedAt || 0 }))
