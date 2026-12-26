@@ -14929,6 +14929,7 @@
   let mmoAucQuery = '';
   let mmoAucRar = 'all'; // all | common | fine | rare | legend
   let mmoAucSort = 'new'; // new | low | high
+  let mmoAucStallOnly = false;
 
   function openAuctionModal() {
     if (mmoStatus !== 'online') {
@@ -14943,6 +14944,12 @@
          </div>`
       : '';
 
+    const stallBar = `<div style="display:flex;gap:6px;align-items:center;margin-bottom:7px;padding:6px 8px;border-radius:7px;background:#f7f1e1;border:1px solid #c8ab72;font-size:11px;">
+      <span style="font-weight:900;">🏪 擺攤</span>
+      ${window.__myStall
+        ? `<span style="flex:1;">營業中：<b>${escapeMmoHtml(window.__myStall)}</b></span><button id="stallCloseBtn" type="button" class="mini-btn" style="padding:4px 12px;font-size:10.5px;">收攤</button>`
+        : `<input id="stallNameInp" maxlength="16" placeholder="攤位名稱（可留空）" style="flex:1;padding:5px 7px;border-radius:6px;border:1px solid #9d7d47;background:#fffaf0;font-size:11px;" /><button id="stallOpenBtn" type="button" class="mini-btn amber" style="padding:4px 12px;font-size:10.5px;">開攤</button>`}
+    </div>`;
     const tabBar = `<div style="display:flex;gap:6px;margin-bottom:7px;">
       <button id="aucTabBrowse" type="button" class="mini-btn ${mmoAucTab === 'browse' ? 'amber' : 'blue'}" style="flex:1;padding:6px;font-size:11.5px;">🏛️ 瀏覽購買（${mmoAuctions.length}）</button>
       <button id="aucTabSell" type="button" class="mini-btn ${mmoAucTab === 'sell' ? 'amber' : 'blue'}" style="flex:1;padding:6px;font-size:11.5px;">📤 上架出售</button>
@@ -14953,6 +14960,7 @@
     if (mmoAucTab === 'browse') {
       const q = String(mmoAucQuery || '').trim().toLowerCase();
       let filtered = mmoAuctions.filter(a => {
+        if (mmoAucStallOnly && !a.stall) return false;
         const it = a.item || {};
         if (mmoAucRar !== 'all') {
           const r = String(it.rarity || 'common').toLowerCase();
@@ -14983,6 +14991,7 @@
           <option value="low" ${mmoAucSort === 'low' ? 'selected' : ''}>低→高</option>
           <option value="high" ${mmoAucSort === 'high' ? 'selected' : ''}>高→低</option>
         </select>
+        <button id="aucStallOnlyBtn" type="button" class="mini-btn ${mmoAucStallOnly ? 'amber' : ''}" style="padding:5px 8px;font-size:11px;">🏪 只看攤位</button>
       </div>`;
 
       if (!filtered.length) {
@@ -14995,7 +15004,7 @@
             <span class="${rarFrameClass(it)}" style="display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:6px;background:#2f2014;flex-shrink:0;">${getEquipIconSvg(it.slot || 'weapon', it, 28)}</span>
             <div style="flex:1;min-width:0;font-size:11px;line-height:1.35;">
               <div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeMmoHtml(it.name || '裝備')} ${(() => { const d = calcGearScoreDetail(it); const diffTag = d.diff > 0 ? `<span style="color:#15803d;font-weight:800;">(+${d.diff})</span>` : (d.diff < 0 ? `<span style="color:#b91c1c;font-weight:800;">(${d.diff})</span>` : ''); return `<span style="font-size:9.5px;color:#b45309;font-weight:700;">⚔️${d.total}</span> ${diffTag}<div style="font-size:9px;color:#7c6343;font-weight:600;">基礎${d.baseLv}＋屬性${d.stats} × ${d.rarLabel}${d.rarityMult}${d.enh ? ` ＋強化+${d.enhBonus}` : ''}</div>`; })()}</div>
-              <div style="color:#6b4f2f;font-size:10px;">賣家：${escapeMmoHtml(a.sellerName || '旅人')} ｜ <b style="color:#92400e;">${Number(a.price).toLocaleString()} G</b></div>
+              <div style="color:#6b4f2f;font-size:10px;">${a.stall ? `<span style="color:#15803d;font-weight:900;">🏪 ${escapeMmoHtml(a.stallName || '攤位')}</span> ｜ ` : ''}賣家：${escapeMmoHtml(a.sellerName || '旅人')} ｜ <b style="color:#92400e;">${Number(a.price).toLocaleString()} G</b></div>
             </div>
             ${isMine
               ? `<button type="button" class="mini-btn auc-cancel-btn" data-id="${escapeMmoHtml(a.id)}" style="padding:4px 9px;font-size:10.5px;background:#7f1d1d;color:#fff;">下架</button>`
@@ -15027,6 +15036,7 @@
     openModal('🏛️ 離線拍賣行（全服跨線寄賣）', `
       <div style="font-size:12px;color:#3d2b18;">
         ${payoutBar}
+        ${stallBar}
         ${tabBar}
         ${bodyHtml}
       </div>
@@ -15043,6 +15053,9 @@
       if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch {} }
     });
     document.getElementById('aucRarSel')?.addEventListener('change', (e) => { mmoAucRar = e.target.value; openAuctionModal(); });
+    document.getElementById('aucStallOnlyBtn')?.addEventListener('click', () => { mmoAucStallOnly = !mmoAucStallOnly; openAuctionModal(); });
+    document.getElementById('stallOpenBtn')?.addEventListener('click', () => mmoSend({ type: 'stall_open', name: document.getElementById('stallNameInp')?.value || '' }));
+    document.getElementById('stallCloseBtn')?.addEventListener('click', () => mmoSend({ type: 'stall_close' }));
     document.getElementById('aucSortSel')?.addEventListener('change', (e) => { mmoAucSort = e.target.value; openAuctionModal(); });
     document.getElementById('aucClaimBtn')?.addEventListener('click', async () => { if (await economyPreSave()) mmoSend({ type: 'auction_claim' }); });
     document.querySelectorAll('.auc-buy-btn').forEach(b => {
@@ -15504,6 +15517,10 @@
         } else if (msg.type === 'auctionData') {
           if (Array.isArray(msg.listings)) mmoAuctions = msg.listings;
           if (typeof msg.pendingGold === 'number') mmoPendingGold = msg.pendingGold;
+          if (document.getElementById('aucTabBrowse')) openAuctionModal();
+        } else if (msg.type === 'stallState') {
+          window.__myStall = msg.open ? (msg.stallName || '我的攤位') : '';
+          toast(msg.open ? `🏪 已開攤【${window.__myStall}】，你的上架商品會標示攤位` : '🏪 已收攤', '#86efac');
           if (document.getElementById('aucTabBrowse')) openAuctionModal();
         } else if (msg.type === 'auctionListed') {
           applyEconomyRevision(msg);
@@ -16903,6 +16920,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3074（2026-12-27）', '・新增<b>擺攤</b>：交易所上方開攤命名，你的上架商品標示🏪攤位、買家可「只看攤位」篩選；收攤或離線自動結束，交易仍由伺服器原子扣帳。') +
         card('📰 v3073（2026-12-27）', '・手機版<b>世界王橫幅</b>下移至目標血條下方並縮窄，不再蓋住任務面板；頂部加上瀏海安全區間距。') +
         card('📰 v3072（2026-12-27）', '・新增<b>公會面板</b>：更多選單「🏰 公會」直接建立／加入／離開／看列表，不必再打聊天指令；指南補公會、星宮、坐騎與節日活動說明。') +
         card('📰 v3071（2026-12-27）', '・線上裝備掉落改由<b>伺服器擲骰</b>：Boss 傳說裝歸擊殺者、協力者 30% 稀有裝，一般怪 25% 掉裝由伺服器判定，不再每人複製一份。') +
@@ -17337,7 +17355,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3073; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3074; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {

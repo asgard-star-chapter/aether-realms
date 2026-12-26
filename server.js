@@ -166,6 +166,13 @@ const players = new Map();
 const roomMobs = new Map();
 const parties = new Map();
 const guilds = new Map(); // name -> {name, leader, members:Set<accountId>, notice}
+const stalls = new Map(); // accountId -> {stallName, sellerName} online player stalls (v3074)
+function enrichListings(listings) {
+  return (listings || []).map(l => {
+    const st = stalls.get(l.sellerId);
+    return st ? { ...l, stall: true, stallName: st.stallName } : l;
+  });
+}
 // Active secure trades: tradeId -> session
 const trades = new Map();
 // playerId -> tradeId
@@ -897,7 +904,7 @@ wss.on('connection', (ws) => {
       try {
         const listings = await db.listAuctions(60);
         const pendingGold = p.accountId ? await db.getPendingPayout(p.accountId) : 0;
-        send(ws, { type: 'auctionData', listings, pendingGold });
+        send(ws, { type: 'auctionData', listings: enrichListings(listings), pendingGold });
       } catch {
         send(ws, { type: 'error', message: '讀取拍賣行失敗' });
       }
@@ -916,7 +923,7 @@ wss.on('connection', (ws) => {
         const r = await db.auctionCreateAtomic({ sellerId: p.accountId, sellerName: p.name, uid, price, listingId });
         send(ws, { type: 'auctionListed', listing: r.listing, revision: r.revision });
         const listings = await db.listAuctions(60);
-        broadcastAll({ type: 'auctionData', listings });
+        broadcastAll({ type: 'auctionData', listings: enrichListings(listings) });
       } catch (e) {
         send(ws, { type: 'error', message: e?.message || '拍賣上架失敗，請稍後再試' });
       }
@@ -928,7 +935,7 @@ wss.on('connection', (ws) => {
         const r = await db.auctionCancelAtomic({ id: String(msg.id || ''), sellerId: p.accountId, sellerName: p.name });
         send(ws, { type: 'auctionCancelled', id: r.id, item: r.item, revision: r.revision });
         const listings = await db.listAuctions(60);
-        broadcastAll({ type: 'auctionData', listings });
+        broadcastAll({ type: 'auctionData', listings: enrichListings(listings) });
       } catch (e) {
         send(ws, { type: 'error', message: e?.message || '下架失敗' });
       }
@@ -940,7 +947,7 @@ wss.on('connection', (ws) => {
         const r = await db.auctionBuyAtomic({ id: String(msg.id || ''), buyerId: p.accountId, buyerName: p.name });
         send(ws, { type: 'auctionBought', id: r.id, item: r.item, price: r.price, sellerName: r.sellerName, revision: r.revision });
         const listings = await db.listAuctions(60);
-        broadcastAll({ type: 'auctionData', listings });
+        broadcastAll({ type: 'auctionData', listings: enrichListings(listings) });
       } catch (e) {
         send(ws, { type: 'error', message: e?.message || '購買失敗' });
       }
@@ -953,6 +960,19 @@ wss.on('connection', (ws) => {
       } catch {
         send(ws, { type: 'error', message: '讀取伺服器排行榜失敗' });
       }
+      return;
+    }
+    if (msg.type === 'stall_open' || msg.type === 'stall_close') {
+      if (!p.accountId) { send(ws, { type: 'error', message: '請先登入雲端帳號再擺攤' }); return; }
+      if (msg.type === 'stall_open') {
+        const stallName = cleanText(msg.name || '', 16) || `${p.name}的攤位`;
+        stalls.set(p.accountId, { stallName, sellerName: p.name });
+        send(ws, { type: 'stallState', open: true, stallName });
+      } else {
+        stalls.delete(p.accountId);
+        send(ws, { type: 'stallState', open: false, stallName: '' });
+      }
+      try { broadcastAll({ type: 'auctionData', listings: enrichListings(await db.listAuctions(60)) }); } catch {}
       return;
     }
     if (msg.type === 'auction_claim') {
@@ -1277,6 +1297,7 @@ wss.on('connection', (ws) => {
     if (tid) closeTrade(tid, `${p.name} 已離線，交易自動取消`);
     leaveParty(p);
     players.delete(id);
+    if (p.accountId && stalls.has(p.accountId) && ![...players.values()].some(q => q.accountId === p.accountId)) stalls.delete(p.accountId);
     broadcastRoom(p.roomKey, { type: 'playerLeave', id });
     pruneEmptyRoom(p.roomKey);
     broadcastChannels();
