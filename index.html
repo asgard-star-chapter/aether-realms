@@ -2575,6 +2575,18 @@
       cursor: pointer;
     }
     .notice-btn:active { transform: scale(0.98); }
+    /* M2 mobile acceptance fixes: controls above dock, separated HUD layers */
+    @media (pointer: coarse), (max-width: 820px) {
+      #touchPad { position: fixed !important; display: grid !important; left: 8px !important; bottom: calc(148px + env(safe-area-inset-bottom, 0px)) !important; width: 126px !important; height: 126px !important; z-index: 45 !important; opacity: 0.96 !important; }
+      #touchPad .touch-btn { min-width: 40px; min-height: 40px; font-size: 16px; touch-action: none; }
+      #mmoChatBox { left: 142px !important; right: 8px !important; width: auto !important; bottom: calc(148px + env(safe-area-inset-bottom, 0px)) !important; z-index: 35 !important; }
+      #mmoChatLog { height: 54px !important; }
+      #toastWrap { bottom: calc(292px + env(safe-area-inset-bottom, 0px)) !important; right: 8px !important; max-width: min(240px, 58vw) !important; z-index: 44 !important; }
+      #equipAlertBox { bottom: calc(292px + env(safe-area-inset-bottom, 0px)) !important; max-width: calc(100vw - 16px) !important; min-width: 0 !important; z-index: 46 !important; }
+      #targetBarWrap { position: fixed !important; top: calc(112px + env(safe-area-inset-top, 0px)) !important; left: 50% !important; transform: translateX(-50%) !important; width: min(230px, 62vw) !important; min-width: 0 !important; z-index: 34 !important; }
+      .hud-tr { max-width: 34vw !important; }
+      .minimap-shell { max-width: 34vw; box-sizing: border-box; }
+    }
   </style>
 </head>
 <body>
@@ -15044,6 +15056,10 @@
     }
     advanceSideQuest('sq_kills');
     if (msg.isBoss) advanceSideQuest('sq_boss2');
+    // Online kills arrive via lootShare, not the local kill path; credit the
+    // current map's main quest here so progress does not stay at 0/5.
+    const _questByMap = { meadow:'kill', ruins:'ruinsKill', frost:'frostKill', skyforest:'skyKill', stormpeak:'stormKill', voidrift:'voidKill', dawncrest:'dawnKill', abysssea:'abyssKill', mirrorvale:'mirrorKill', solarforge:'solarKill', chaosrift:'chaosKill', genesis:'genesisKill' };
+    if (_questByMap[currentMapId]) advanceQuest(_questByMap[currentMapId]);
 
     const MAX_LEVEL = 250;
     if (player.lv >= MAX_LEVEL) {
