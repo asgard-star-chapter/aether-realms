@@ -64,3 +64,13 @@ test('deployment files exist and contain no secret values', () => {
   assert.match(read('.gitignore'), /^data\/$/m);
   assert.match(read('.gitignore'), /^\.env$/m);
 });
+
+test('M2 mobile controls, HUD separation, quest credit, version file', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(html, /@media \(pointer: coarse\), \(max-width: 820px\)/);
+  assert.match(html, /#touchPad \{ position: fixed !important; display: grid !important;/);
+  assert.match(html, /_questByMap\[currentMapId\]/);
+  assert.match(server, /'\/version\.json'/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version, 3063);
+});
