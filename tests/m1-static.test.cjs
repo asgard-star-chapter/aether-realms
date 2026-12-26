@@ -219,3 +219,9 @@ test('guild panel UI and guide coverage', () => {
   assert.match(index, /card\('🏰 公會'/);
   assert.match(index, /v3072/);
 });
+
+test('world boss banner clears quest card on mobile', () => {
+  assert.match(index, /#wbBanner \{ top: calc\(152px \+ env\(safe-area-inset-top/);
+  assert.match(index, /top: calc\(58px \+ env\(safe-area-inset-top/);
+  assert.match(index, /v3073/);
+});
