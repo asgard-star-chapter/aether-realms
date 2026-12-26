@@ -5344,7 +5344,7 @@
     gx: 18, gy: 21.2, facing: 'down',
     lv: 1, exp: 0, nextExp: 180,
     hp: 150, maxHp: 150, mp: 60, maxMp: 60,
-    gold: 120, diamonds: 0, faithPts: 0, guardian: 'none', guardianLevels: {}, kills: {}, bestiaryClaimed: [], bestiaryBingoClaimed: [], // v3092
+    gold: 120, diamonds: 0, faithPts: 0, guardian: 'none', guardianLevels: {}, kills: {}, bestiaryClaimed: [], bestiaryBingoClaimed: [], daily: null, // v3092/v3095
     statPts: 0, stats: { str: 10, int: 4, dex: 6, vit: 10 },
     potHp: 6, potMp: 6,
     activePet: 'lumi', ownedPets: ['lumi'], petLevels: { lumi: 1, fox: 1, penguin: 1 }, petEvolve: {}, petAutoLoot: true, showHpBars: true, hideSkillFx: false, hideMobHpBars: false, hideGroundDrops: false, powerSaver: false,
@@ -6358,6 +6358,7 @@
     }
     if (!player.kills) player.kills = {};
     player.kills[m.type] = (player.kills[m.type] || 0) + 1;
+    advanceDaily('kills'); if (m.isBoss) advanceDaily('boss'); // v3095
     triggerSideQuests('kill');
     triggerSideQuests(`mapKill:${currentMapId}`);
     if (currentMapId === 'meadow') advanceQuest('kill');
@@ -10425,10 +10426,12 @@
             ctx.fillStyle = '#38bdf8';
             ctx.fillRect(p.x - bw / 2, by + 5.5, bw * Math.max(0, player.mp / player.maxMp), 2.5);
             ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,16,8,0.85)';
+            if (player.festTitle) { const _tf = ctx.font, _tc = ctx.fillStyle; ctx.font = '800 10px sans-serif'; ctx.fillStyle = '#fde047'; ctx.strokeText('👑 ' + player.festTitle, p.x, p.y - 84); ctx.fillText('👑 ' + player.festTitle, p.x, p.y - 84); ctx.font = _tf; ctx.fillStyle = _tc; } // v3096
             ctx.strokeText(player.name, p.x, p.y - 71);
             ctx.fillText(player.name, p.x, p.y - 71);
           } else {
             ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,16,8,0.85)';
+            if (player.festTitle) { const _tf = ctx.font, _tc = ctx.fillStyle; ctx.font = '800 10px sans-serif'; ctx.fillStyle = '#fde047'; ctx.strokeText('👑 ' + player.festTitle, p.x, p.y - 81); ctx.fillText('👑 ' + player.festTitle, p.x, p.y - 81); ctx.font = _tf; ctx.fillStyle = _tc; } // v3096
             ctx.strokeText(player.name, p.x, p.y - 68);
             ctx.fillText(player.name, p.x, p.y - 68);
           }
@@ -11816,6 +11819,32 @@
   }
   function closeModal() { modalOpen = false; document.getElementById('modalOverlay').classList.add('hidden'); }
 
+  // v3095: daily quests — reset at Asia/Taipei midnight, progress in save.
+  const DAILY_QUESTS = [
+    { id: 'd_kill30', kind: 'kills', target: 30, text: '討伐任意魔物 30 隻', gold: 600, faith: 40 },
+    { id: 'd_kill100', kind: 'kills', target: 100, text: '討伐任意魔物 100 隻', gold: 2000, faith: 120 },
+    { id: 'd_boss1', kind: 'boss', target: 1, text: '擊敗任意 BOSS 1 隻', gold: 1200, faith: 80 },
+    { id: 'd_boss3', kind: 'boss', target: 3, text: '擊敗任意 BOSS 3 隻', gold: 3500, faith: 220 },
+    { id: 'd_enh3', kind: 'enhance', target: 3, text: '進行裝備強化 3 次', gold: 900, faith: 60 },
+  ];
+  function dailyToday() {
+    try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
+    catch (e) { return new Date().toISOString().slice(0, 10); }
+  }
+  function ensureDaily() {
+    const today = dailyToday();
+    if (!player.daily || player.daily.date !== today) {
+      player.daily = { date: today, kills: 0, boss: 0, enhance: 0, claimed: [] };
+    }
+    if (!Array.isArray(player.daily.claimed)) player.daily.claimed = [];
+    return player.daily;
+  }
+  function advanceDaily(kind, n = 1) {
+    const d = ensureDaily();
+    d[kind] = (Number(d[kind]) || 0) + n;
+    const ready = DAILY_QUESTS.filter(q => q.kind === kind && d[kind] >= q.target && !d.claimed.includes(q.id));
+    if (ready.length) toast(`🌅 每日任務可領獎：${ready.map(q => q.text).join('、')}（任務→每日）`, '#fde047');
+  }
   function openQuestModal(tab = 'main', page = 0, sFilter = 'ready') {
     const claimable = SIDE_QUESTS.filter(sq => sq.done && !sq.claimed && player.lv >= (sq.reqLv || 1)).length;
     const claimedCnt = SIDE_QUESTS.filter(sq => sq.claimed).length;
@@ -11823,6 +11852,7 @@
     const tabsHtml = `<div style="display:flex;gap:5px;margin-bottom:8px;flex-wrap:wrap;">
       <button data-qtab="main" class="auth-tab ${tab === 'main' ? 'active' : ''}" style="padding:5px 8px;font-size:11px;">主線 (${Math.min(questIdx, QUESTS.length)}/${QUESTS.length})</button>
       <button data-qtab="side" class="auth-tab ${tab === 'side' ? 'active' : ''}" style="padding:5px 8px;font-size:11px;">支線 (${claimedCnt}/${SIDE_QUESTS.length})${claimable ? ` · ${claimable}可領` : ''}</button>
+      <button data-qtab="daily" class="auth-tab ${tab === 'daily' ? 'active' : ''}" style="padding:5px 8px;font-size:11px;">🌅 每日 (${ensureDaily().claimed.length}/${DAILY_QUESTS.length})</button>
       ${claimable > 0 ? `<button data-claim-all="1" class="metal-btn" style="padding:5px 10px;font-size:11px;margin-left:auto;">🎁 一鍵領獎 (${claimable})</button>` : ''}
     </div>`;
 
@@ -11848,6 +11878,17 @@
         <button data-qpage="${Math.min(totalPages - 1, curPage + 1)}" class="mini-btn" ${curPage >= totalPages - 1 ? 'disabled' : ''}>下一頁 ▶</button>
       </div>`;
       bodyHtml = rows + pager;
+    } else if (tab === 'daily') {
+      const d = ensureDaily();
+      bodyHtml = `<div style="font-size:10.5px;color:#6b4f2f;margin-bottom:6px;">每日午夜（台北時間）重置；進度隨角色存檔，單機與連線擊殺皆計入。</div>` + DAILY_QUESTS.map(q => {
+        const prog = Math.min(q.target, Number(d[q.kind]) || 0);
+        const claimed = d.claimed.includes(q.id);
+        const ready = prog >= q.target && !claimed;
+        return `<div class="list-row" style="${ready ? 'border-color:#15803d;background:rgba(20,62,40,0.16);' : ''}">
+          <div><div style="font-weight:800;color:#92400e;font-size:11.5px;">🌅 ${q.text}</div><div style="font-size:10px;color:#5c4228;">進度 ${prog}/${q.target} ｜ 獎勵 ${q.gold.toLocaleString()}G / ${q.faith} 信仰</div></div>
+          ${claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : ready ? `<button data-dclaim="${q.id}" class="metal-btn" style="padding:5px 10px;font-size:11px;">領獎</button>` : '<span style="font-size:10px;color:#7c5e3f;">進行中</span>'}
+        </div>`;
+      }).join('');
     } else {
       const filtersHtml = `<div style="display:flex;gap:5px;margin-bottom:6px;">
         <button data-sf="ready" class="mini-btn ${sFilter === 'ready' ? 'amber' : ''}" style="font-size:10px;padding:3px 7px;">可領/進行</button>
@@ -11904,6 +11945,17 @@
           updateHud(); openQuestModal(tab, page, sFilter);
         }
       });
+      body.querySelectorAll('[data-dclaim]').forEach(btn => btn.addEventListener('click', () => { // v3095
+        const q = DAILY_QUESTS.find(x => x.id === btn.dataset.dclaim);
+        const d = ensureDaily();
+        if (!q || d.claimed.includes(q.id) || (Number(d[q.kind]) || 0) < q.target) return;
+        d.claimed.push(q.id);
+        player.gold += q.gold; player.faithPts += q.faith;
+        try { AudioFX.levelUp(); } catch (e) {}
+        toast(`🌅 每日任務【${q.text}】獎勵：+${q.gold.toLocaleString()}G、+${q.faith} 信仰！`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openQuestModal('daily', 0, sFilter);
+      }));
       body.querySelectorAll('[data-claim]').forEach(btn => btn.addEventListener('click', () => {
         const sq = SIDE_QUESTS.find(x => x.id === btn.dataset.claim);
         if (!sq || !sq.done || sq.claimed) return;
@@ -12231,6 +12283,8 @@
       kills: Object.assign({}, player.kills || {}),
       bestiaryClaimed: Array.isArray(player.bestiaryClaimed) ? player.bestiaryClaimed.slice() : [],
       bestiaryBingoClaimed: Array.isArray(player.bestiaryBingoClaimed) ? player.bestiaryBingoClaimed.slice() : [], // v3092
+      daily: player.daily && typeof player.daily === 'object' ? JSON.parse(JSON.stringify(player.daily)) : null, // v3095
+      festTitle: player.festTitle || '', // v3096
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -12312,6 +12366,8 @@
     player.kills = Object.assign({}, data.kills || {});
     player.bestiaryClaimed = Array.isArray(data.bestiaryClaimed) ? data.bestiaryClaimed.slice() : [];
     player.bestiaryBingoClaimed = Array.isArray(data.bestiaryBingoClaimed) ? data.bestiaryBingoClaimed.slice() : []; // v3092
+    player.daily = data.daily && typeof data.daily === 'object' ? data.daily : null; // v3095
+    player.festTitle = typeof data.festTitle === 'string' ? data.festTitle.slice(0, 24) : ''; // v3096
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -13553,6 +13609,7 @@
     const cost = getEnhanceCost(it);
     if (player.gold < cost) return { ok: false, msg: `金幣不足！需要 ${cost}G` };
     player.gold -= cost;
+    advanceDaily('enhance'); // v3095
     const rate = getEnhanceRate(lv);
     if (Math.random() * 100 <= rate) {
       it.enh = lv + 1;
@@ -15558,6 +15615,7 @@
       player.kills[msg.mobType] = (player.kills[msg.mobType] || 0) + 1;
     }
     advanceSideQuest('sq_kills');
+    advanceDaily('kills'); if (msg.isBoss) advanceDaily('boss'); // v3095
     if (msg.isBoss) advanceSideQuest('sq_boss2');
     // Online kills arrive via lootShare, not the local kill path; credit the
     // current map's main quest here so progress does not stay at 0/5.
@@ -17204,6 +17262,8 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3096（2026-12-27）', '・修正<b>節日限定稱號</b>重登消失：稱號現在隨角色存檔保存，並顯示在角色名牌上方（👑 稱號）。') +
+        card('📰 v3095（2026-12-27）', '・新增<b>🌅 每日任務</b>（任務面板「每日」分頁）：討伐 30／100 隻、BOSS 1／3 隻、強化 3 次，每日重置領金幣與信仰，單機與連線進度皆計入並隨存檔保存。') +
         card('📰 v3094（2026-12-27）', '・分流頻道按鈕新增<b>擁擠狀態</b>（🟢順暢／🟡普通／🟠擁擠／🔴已滿），已滿的線不可點選切換；指南寵物進化說明校正為實際 5 階門檻與成功率。') +
         card('📰 v3093（2026-12-27）', '・伺服器權威強化：怪物生成由伺服器封頂（每房間最多 2 隻 BOSS、座標限制在地圖範圍內），玩家移動座標同樣由伺服器夾限，偽造 BOSS 農裝與出界瞬移無效。') +
         card('📰 v3092（2026-12-27）', '・怪物圖鑑新增<b>🎴 5×5 連線卡</b>：討伐過的魔物自動點亮，橫／直／對角連成一線即可領金幣與信仰獎勵，全卡制霸另有大獎，進度隨角色存檔。') +
@@ -17659,7 +17719,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3094; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3096; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
