@@ -86,3 +86,8 @@ test('quick account registers in cloud and local store has backup', () => {
   assert.match(html, /Quick accounts must be real cloud accounts/);
   assert.match(html, /ACCT_KEY \+ '_backup'/);
 });
+
+test('expanded quest types all have auto-path routes', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  for (const t of ['dawnKill','auroraBoss','abyssKill','mirrorKill','solarKill','chaosKill','genesisKill','lv250']) assert.match(html, new RegExp(t + ':'));
+});
