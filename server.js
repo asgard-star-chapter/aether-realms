@@ -167,6 +167,7 @@ const roomMobs = new Map();
 const parties = new Map();
 const guilds = new Map(); // name -> {name, leader, members:Set<accountId>, notice}
 const stalls = new Map(); // accountId -> {stallName, sellerName} online player stalls (v3074)
+const partyRecruits = new Map(); // partyId -> {partyId, leaderId, leaderName, title, minLv, mapId, channel, expiresAt} (v3076)
 function enrichListings(listings) {
   return (listings || []).map(l => {
     const st = stalls.get(l.sellerId);
@@ -288,6 +289,16 @@ function sendPartyState(partyId) {
   const pkt = { type: 'partyState', partyId, members };
   for (const pid of set) { const mp = players.get(pid); if (mp) send(mp.ws, pkt); }
 }
+function recruitList() {
+  const now = Date.now();
+  const out = [];
+  for (const [pid, r] of partyRecruits.entries()) {
+    const set = parties.get(pid);
+    if (!set || set.size === 0 || set.size >= 15 || r.expiresAt < now || !players.has(r.leaderId)) { partyRecruits.delete(pid); continue; }
+    out.push({ partyId: pid, title: r.title, leaderName: r.leaderName, minLv: r.minLv, members: set.size, mapId: r.mapId, channel: r.channel });
+  }
+  return out;
+}
 function leaveParty(p) {
   if (!p || !p.partyId) return;
   const oldPid = p.partyId;
@@ -295,7 +306,7 @@ function leaveParty(p) {
   const set = parties.get(oldPid);
   if (set) {
     set.delete(p.id);
-    if (set.size === 0) parties.delete(oldPid);
+    if (set.size === 0) { parties.delete(oldPid); partyRecruits.delete(oldPid); }
     else sendPartyState(oldPid);
   }
   send(p.ws, { type: 'partyState', partyId: null, members: [] });
@@ -1238,6 +1249,8 @@ wss.on('connection', (ws) => {
     if (msg.type === 'party_join') {
       const pid = cleanText(msg.partyId || '', 16).toUpperCase();
       if (!pid) return;
+      const _rec = partyRecruits.get(pid);
+      if (_rec && p.partyId !== pid && (Number(p.lv) || 1) < _rec.minLv) { send(ws, { type: 'error', message: `隊伍【${pid}】招募門檻 Lv.${_rec.minLv}，你的等級不足` }); return; }
       if (p.partyId && p.partyId !== pid) leaveParty(p);
       if (!parties.has(pid)) parties.set(pid, new Set());
       const set = parties.get(pid);
@@ -1250,6 +1263,29 @@ wss.on('connection', (ws) => {
     if (msg.type === 'party_leave') {
       leaveParty(p);
       broadcastRoom(p.roomKey, { type: 'playerUpdate', player: publicState(p) }, id);
+      return;
+    }
+    if (msg.type === 'party_recruit_open') {
+      if (!p.partyId || !parties.has(p.partyId)) { send(ws, { type: 'error', message: '先建立/加入同步隊伍，才能發布招募' }); return; }
+      const nowR = Date.now();
+      if (nowR - (p.lastRecruitAt || 0) < 5000) { send(ws, { type: 'error', message: '招募發布太頻繁，請稍候再試' }); return; }
+      p.lastRecruitAt = nowR;
+      partyRecruits.set(p.partyId, {
+        partyId: p.partyId, leaderId: p.id, leaderName: p.name,
+        title: cleanText(msg.title || '一起冒險打寶！', 40) || '一起冒險打寶！',
+        minLv: Math.max(1, Math.min(250, Math.floor(Number(msg.minLv) || 1))),
+        mapId: p.mapId, channel: p.channel, expiresAt: nowR + 30 * 60 * 1000
+      });
+      send(ws, { type: 'partyRecruits', recruits: recruitList(), mine: p.partyId });
+      return;
+    }
+    if (msg.type === 'party_recruit_close') {
+      if (p.partyId && partyRecruits.get(p.partyId)?.leaderId === p.id) partyRecruits.delete(p.partyId);
+      send(ws, { type: 'partyRecruits', recruits: recruitList(), mine: null });
+      return;
+    }
+    if (msg.type === 'party_recruit_list') {
+      send(ws, { type: 'partyRecruits', recruits: recruitList(), mine: (p.partyId && partyRecruits.has(p.partyId)) ? p.partyId : null });
       return;
     }
     if (msg.type === 'action') {

@@ -15223,6 +15223,7 @@
 
   function makeMobFromServer(sm) {
     const t = MONSTER_TYPES[sm.type] || MONSTER_TYPES.slime;
+    const _caps = mobStatCaps(Number(sm.lv) || t.lv, !!(sm.isBoss || t.isBoss));
     return {
       uid: String(sm.uid),
       type: sm.type || 'slime',
@@ -15232,12 +15233,12 @@
       gy: Number(sm.gy) || 18,
       homeX: Number(sm.gx) || 18,
       homeY: Number(sm.gy) || 18,
-      hp: Math.max(1, Number(sm.hp) || t.hp),
-      maxHp: Math.max(1, Number(sm.maxHp) || t.hp),
+      hp: Math.max(1, Math.min(_caps.hp, Number(sm.hp) || t.hp)),
+      maxHp: Math.max(1, Math.min(_caps.hp, Number(sm.maxHp) || t.hp)),
       shield: Number(sm.shield) || 0,
       enraged: !!sm.enraged,
-      atk: sm.enraged ? Math.round(t.atk * 1.35) : t.atk,
-      def: t.def,
+      atk: Math.round(Math.min(t.atk, _caps.atk) * (sm.enraged ? 1.35 : 1)),
+      def: Math.min(t.def, _caps.def),
       exp: Number(sm.exp) || t.exp,
       gold: Number(sm.gold) || t.gold,
       faith: Number(sm.faith) || t.faith,
@@ -15589,6 +15590,10 @@
           window.__guildListCache = Array.isArray(msg.guilds) ? msg.guilds : [];
           if (document.getElementById('modalTitle')?.textContent.includes('公會') && typeof window.openGuildModal === 'function') window.openGuildModal(true);
           appendMmoChat('[公會]', (msg.guilds?.length ? msg.guilds.map(g => `${g.name}（${g.members}人）`).join('、') : '尚無公會，輸入 /guild create 名稱 建立'), '#86efac');
+        } else if (msg.type === 'partyRecruits') {
+          window.__partyRecruits = Array.isArray(msg.recruits) ? msg.recruits : [];
+          window.__myRecruitParty = msg.mine || null;
+          if (document.getElementById('modalTitle')?.textContent.includes('多人連線')) openMmoModal();
         } else if (msg.type === 'partyState') {
           mmoPartyId = msg.partyId || '';
           mmoPartyMembers = Array.isArray(msg.members) ? msg.members : [];
@@ -15803,6 +15808,23 @@
            <button id="mmoPartyJoinBtn" type="button" class="mini-btn blue" style="padding:6px 12px;font-size:11px;">加入同步</button>
          </div>`;
 
+    const _recruits = Array.isArray(window.__partyRecruits) ? window.__partyRecruits : [];
+    const _myRecruit = window.__myRecruitParty || null;
+    const recruitHtml = mmoStatus !== 'online' ? '' : `
+        <label style="display:block;font-weight:800;font-size:11.5px;margin:8px 0 2px;">📣 隊伍招募列表</label>
+        <div style="padding:6px 8px;border-radius:6px;background:#f7f1e1;border:1px solid #c8ab72;font-size:11px;">
+          ${_recruits.length ? _recruits.map(r => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dashed #d5c199;">
+            <span style="flex:1;min-width:0;"><b>【${escapeMmoHtml(r.partyId)}】${escapeMmoHtml(r.title)}</b><br/><span style="color:#6b4f2f;">隊長 ${escapeMmoHtml(r.leaderName)}・${r.members}/15 人・門檻 Lv.${r.minLv}・${r.channel}線</span></span>
+            ${mmoPartyId === r.partyId ? '<span style="color:#15803d;font-weight:800;">我的隊伍</span>' : `<button type="button" class="mini-btn blue" data-recruit-join="${escapeMmoHtml(r.partyId)}" style="padding:3px 9px;font-size:10.5px;">加入</button>`}
+          </div>`).join('') : '<div style="color:#6b4f2f;">目前沒有招募中的隊伍，組隊後可發布招募讓其他玩家加入。</div>'}
+          <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
+            <button id="mmoRecruitRefreshBtn" type="button" class="mini-btn" style="padding:4px 10px;font-size:10.5px;">🔄 刷新列表</button>
+            ${mmoPartyId && !_myRecruit ? `<input id="mmoRecruitTitle" type="text" maxlength="40" placeholder="招募標題（如：一起打王）" style="flex:1;min-width:120px;padding:4px 7px;border-radius:6px;border:1.5px solid #9d7d47;background:#fffaf0;font-size:11px;"/>
+            <input id="mmoRecruitMinLv" type="number" min="1" max="250" value="1" title="最低等級" style="width:58px;padding:4px;border-radius:6px;border:1.5px solid #9d7d47;background:#fffaf0;font-size:11px;"/>
+            <button id="mmoRecruitOpenBtn" type="button" class="mini-btn amber" style="padding:4px 10px;font-size:10.5px;">📣 發布招募</button>` : ''}
+            ${_myRecruit ? '<button id="mmoRecruitCloseBtn" type="button" class="mini-btn amber" style="padding:4px 10px;font-size:10.5px;">結束招募</button>' : ''}
+          </div>
+        </div>`;
     const cloudHtml = cloudAuth.token
       ? `<div style="padding:7px 9px;border-radius:7px;background:#ecfdf5;border:1px solid #6ee7b7;margin-top:4px;">
            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;margin-bottom:5px;">
@@ -15861,6 +15883,7 @@
         </div>
         <label style="display:block;font-weight:800;font-size:11.5px;margin:8px 0 2px;">👥 怪物與組隊經驗同步（最多 15 人）</label>
         ${partyHtml}
+        ${recruitHtml}
         <div style="margin-top:8px;font-size:10.5px;color:#6b4f2f;line-height:1.45;">
           ・登入後每 60 秒自動備份角色至雲端，換手機／電腦登入即可一鍵還原。<br/>
           ・離線時自動維持完整單機體驗，本機存檔不受影響。
@@ -15895,6 +15918,16 @@
       toast('已離開同步隊伍', '#fde68a');
       openMmoModal();
     });
+    document.getElementById('mmoRecruitRefreshBtn')?.addEventListener('click', () => mmoSend({ type: 'party_recruit_list' }));
+    document.getElementById('mmoRecruitOpenBtn')?.addEventListener('click', () => {
+      mmoSend({ type: 'party_recruit_open', title: document.getElementById('mmoRecruitTitle')?.value || '一起冒險打寶！', minLv: Number(document.getElementById('mmoRecruitMinLv')?.value) || 1 });
+      toast('📣 招募已發布（30 分鐘）', '#86efac');
+    });
+    document.getElementById('mmoRecruitCloseBtn')?.addEventListener('click', () => mmoSend({ type: 'party_recruit_close' }));
+    document.querySelectorAll('[data-recruit-join]').forEach(b => b.addEventListener('click', () => {
+      joinMmoParty(b.getAttribute('data-recruit-join'));
+      closeModal();
+    }));
     document.getElementById('cloudLoginBtn')?.addEventListener('click', () => {
       cloudAuthRequest('login', document.getElementById('cloudUserInp')?.value, document.getElementById('cloudPassInp')?.value);
     });
@@ -16940,6 +16973,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3076（2026-12-27）', '・新增<b>隊伍招募列表</b>：連線面板可發布招募（標題＋最低等級，30 分鐘）、瀏覽其他隊伍並一鍵加入；等級不足會被門檻擋下。') +
         card('📰 v3075（2026-12-27）', '・<b>BOSS／怪物數值平衡</b>：高等怪物與 BOSS 血量、攻擊、防禦改依等級上限正規化，同等級合理裝備可擊殺，不再被一擊秒殺。<br/>・<b>失落武器</b>正式生效：攻擊 +35%，但裝備中死亡會掉落在死亡地點；裝備前會跳警告確認，自動換裝不會擅自換上。') +
         card('📰 v3074（2026-12-27）', '・新增<b>擺攤</b>：交易所上方開攤命名，你的上架商品標示🏪攤位、買家可「只看攤位」篩選；收攤或離線自動結束，交易仍由伺服器原子扣帳。') +
         card('📰 v3073（2026-12-27）', '・手機版<b>世界王橫幅</b>下移至目標血條下方並縮窄，不再蓋住任務面板；頂部加上瀏海安全區間距。') +
@@ -17376,7 +17410,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3075; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3076; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
