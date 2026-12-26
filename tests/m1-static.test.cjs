@@ -101,3 +101,8 @@ test('floating joystick and enlarged character zoom exist', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.match(html, /id="joyBase"/); assert.match(html, /WORLD_ZOOM/); assert.match(html, /hurtAnim, 1\.28/);
 });
+
+test('toast dedupe cap and compact mobile region banner', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, /_toastSeen/); assert.match(html, /wrap\.children\.length >= 3/); assert.match(html, /#regionBanner \{ top: 34%/);
+});
