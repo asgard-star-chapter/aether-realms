@@ -3864,7 +3864,8 @@
       npcs: [
         { id: 'merchant', name: '裝備商・艾倫', role: 'shop', icon: '🏪', gx: 15.2, gy: 15.2, color: '#f59e0b', hair: '#7c2d12', dir: 'down' },
         { id: 'priestess', name: '神諭師・希亞', role: 'faith', icon: '🙏', gx: 20.8, gy: 15.2, color: '#a78bfa', hair: '#fde68a', dir: 'down' },
-        { id: 'jobmaster', name: '轉職導師・凱撒', role: 'job', icon: '👑', gx: 18, gy: 14.3, color: '#38bdf8', hair: '#fef08a', dir: 'down' }
+        { id: 'jobmaster', name: '轉職導師・凱撒', role: 'job', icon: '👑', gx: 18, gy: 14.3, color: '#38bdf8', hair: '#fef08a', dir: 'down' },
+        { id: 'rankkeeper', name: '榮耀錄事・薇拉', role: 'rank', icon: '🏆', gx: 18, gy: 20.8, color: '#facc15', hair: '#92400e', dir: 'up' }
       ],
       props: [
         // Hand-painted Asgard-style independent buildings (Y-sorted, 1:1 original scale)
@@ -14134,7 +14135,7 @@
       else if (e.code === 'KeyF') {
         const nid = document.getElementById('interactPrompt').dataset.npcId;
         const npc = MAPS[currentMapId].npcs.find(n => n.id === nid);
-        if (npc) { if (npc.role === 'shop') openShopModal(); else if (npc.role === 'job') openJobNpcModal(); else if (npc.role === 'realm') openRealmNpcModal(npc.realmId || 'yggdrasil'); else openFaithModal(); }
+        if (npc) { if (npc.role === 'shop') openShopModal(); else if (npc.role === 'job') openJobNpcModal(); else if (npc.role === 'realm') openRealmNpcModal(npc.realmId || 'yggdrasil'); else if (npc.role === 'rank') { if (mmoStatus === 'online') mmoSend({ type: 'leaderboard_get' }); openLeaderboardModal(); } else openFaithModal(); }
       } else if (e.code === 'Space') {
         e.preventDefault();
         const t = entities.find(en => en.uid === player.targetId) || findNearest(CLASSES[player.classId].range + 1);
@@ -14409,7 +14410,7 @@
     document.getElementById('interactPromptBtn').addEventListener('click', () => {
       const nid = document.getElementById('interactPrompt').dataset.npcId;
       const npc = MAPS[currentMapId].npcs.find(n => n.id === nid);
-      if (npc) { if (npc.role === 'shop') openShopModal(); else if (npc.role === 'job') openJobNpcModal(); else if (npc.role === 'realm') openRealmNpcModal(npc.realmId || 'yggdrasil'); else openFaithModal(); }
+      if (npc) { if (npc.role === 'shop') openShopModal(); else if (npc.role === 'job') openJobNpcModal(); else if (npc.role === 'realm') openRealmNpcModal(npc.realmId || 'yggdrasil'); else if (npc.role === 'rank') { if (mmoStatus === 'online') mmoSend({ type: 'leaderboard_get' }); openLeaderboardModal(); } else openFaithModal(); }
     });
 
     document.querySelectorAll('#touchPad button[data-dir]').forEach(btn => {
@@ -16728,7 +16729,8 @@
       { id: 'gear', label: '⚔️ 戰力裝備' },
       { id: 'hunt', label: '🐾 狩獵夥伴' },
       { id: 'mmo', label: '🌐 多人活動' },
-      { id: 'faq', label: '❓ 常見問題' }
+      { id: 'faq', label: '❓ 常見問題' },
+      { id: 'log', label: '📰 更新日誌' }
     ];
     const tabBar = `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">` + tabs.map(t => {
       const on = t.id === tab;
@@ -16765,6 +16767,11 @@
         card('🤝 雙人安全交易（防複製）', '・於「<b>🌐 連線</b>」面板點擊同地圖玩家即可發出交易邀請，交易視窗為<b>可拖曳小浮窗</b>，變更道具或金幣會自動解除雙方鎖定，確保交易安全。') +
         card('🐉 24 小時定時世界王', '・每 <b>2 小時</b> 輪流降臨 4 大世界王（開啟前 5 分鐘預告、持續 30 分鐘），上方血條橫幅可隨時<b>收合／展開</b>並查看 <b>Top 10 傷害排行榜</b>。') +
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
+    } else if (tab === 'log') {
+      body =
+        card('📰 v3065（2026-12-27）', '・新增 <b>好友・密語・黑名單</b>：更多選單「🤝 好友密語」加好友看在線狀態，聊天指令 <b>/w 角色名 訊息</b>、<b>/r 訊息</b> 回覆，封鎖後不再收到對方訊息。<br/>・首次進入遊戲顯示<b>防詐騙提醒</b>，勾選確認後才進入。<br/>・淬鍊／強化等列表連續操作<b>保持捲動位置</b>，不再跳回最上層。<br/>・晨曦廣場新增<b>榮耀錄事・薇拉</b>，靠近即可開啟全服排行榜。<br/>・補齊 PWA 離線殼（sw.js），加入主畫面可全螢幕啟動。') +
+        card('📰 v3063（2026-12-27）', '・角色名跨帳號唯一檢查修復、創角剩餘點數未配完不可確認。') +
+        card('📰 更早版本', '・公會建立／加入／聊天、職業專用武器與外觀層、浮動搖桿、任務 A* 尋路、伺服器權威第一階段、快速登入雲端帳號。');
     } else {
       body =
         card('Q1：不連線可以玩嗎？', '可以！本遊戲預設支援完整單機離線遊玩，所有地圖、裝備、寵物、強化與自動狩獵都能正常使用。') +
@@ -17189,7 +17196,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3064; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3065; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
