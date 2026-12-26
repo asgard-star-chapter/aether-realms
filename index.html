@@ -12232,6 +12232,7 @@
       realmClaimed: Array.isArray(player.realmClaimed) ? player.realmClaimed.slice() : [],
       party: getPartyMembers().slice(),
       aiSlotsUnlocked: Math.max(0, Math.floor(Number(player.aiSlotsUnlocked) || 0)),
+      raidFragments: Math.max(0, Math.floor(Number(player.raidFragments) || 0)),
       statPts: player.statPts,
       stats: Object.assign({}, player.stats),
       potHp: player.potHp,
@@ -12311,6 +12312,7 @@
     player.party = Array.isArray(data.party) ? data.party.filter(id => PARTY_ROSTER.some(r => r.id === id)).slice(0, PARTY_MAX - 1) : [];
     // v3085: grandfather companions recruited before slot unlock existed
     player.aiSlotsUnlocked = Math.max(Math.max(0, Math.floor(Number(data.aiSlotsUnlocked) || 0)), Math.max(0, player.party.length - AI_PARTY_FREE_SLOTS));
+    player.raidFragments = Math.max(0, Math.floor(Number(data.raidFragments) || 0));
     player.statPts = Math.max(0, Number(data.statPts) || 0);
     player.stats = Object.assign({}, CLASSES[player.classId].base, data.stats || {});
     player.potHp = Math.max(0, Number(data.potHp) || 0);
@@ -14175,6 +14177,27 @@
     updateHud(); saveCurrentAccount(true); openShopModal();
   }
 
+  const RAID_FRAGMENT_COST = 10; // v3087: pity exchange, no pure RNG
+  function exchangeRaidFragments() {
+    const have = Math.floor(Number(player.raidFragments) || 0);
+    if (have < RAID_FRAGMENT_COST) { toast(`🧩 團本碎片不足（需 ${RAID_FRAGMENT_COST}，目前 ${have}；討伐世界王依名次取得）`, '#fca5a5'); return; }
+    if (player.inventory.length >= getBagMax()) { toast('背包已滿！', '#fca5a5'); return; }
+    if (!confirm(`確定以 🧩 團本碎片 ×${RAID_FRAGMENT_COST} 兌換本職業傳說武器？（目前 ${have} 枚）`)) return;
+    player.raidFragments = have - RAID_FRAGMENT_COST;
+    const families = CLASS_WEAPONS[player.classId] || CLASS_WEAPONS.vanguard;
+    const fam = families[Math.floor(Math.random() * families.length)];
+    const rar = RARITIES.legend;
+    const lv = Math.max(50, player.lv);
+    const item = { uid: nextUid++, slot: 'weapon', rarity: 'legend',
+      name: `${rar.name}・團本・${fam[3][Math.floor(Math.random() * fam[3].length)]}`,
+      icon: fam[2], classId: player.classId, weaponType: fam[0], weaponTypeName: fam[1], risk: null,
+      price: Math.round((28 + lv * 16) * rar.mult), atk: Math.round((6 + lv * 4) * rar.mult), def: 0, hp: 0, mp: 0 };
+    player.inventory.push(item);
+    toast(`🧩 保底兌換成功：${item.name}（攻擊 ${item.atk}）！`, '#fde047');
+    try { AudioFX.levelUp(); } catch (e) {}
+    updateHud(); saveCurrentAccount(true); openShopModal();
+  }
+
   function openShopModal() {
     const boxCost = 60 + player.lv * 18;
     openModal('🏪 裝備商・艾倫', `
@@ -14183,6 +14206,7 @@
       <div class="list-row"><div><strong style="color:#0369a1;">💧 魔力藥水 × 3</strong></div><button data-buy="mp" class="metal-btn" style="padding:5px 12px;font-size:11px;">35G</button></div>
       <div class="list-row"><div><strong style="color:#8a4b06;">🎁 神秘裝備寶箱</strong></div><button data-buy="box" class="metal-btn" style="padding:5px 12px;font-size:11px;">${boxCost}G</button></div>
       <div class="list-row"><div><strong style="color:#c2410c;">🔥 火焰武器合成（本職業專屬）</strong><div style="font-size:11px;color:#7c2d12;">需求：Lv.81＋信仰 300＋星神結晶 ×5＋稀有以上武器 ×3（背包，作熔鑄材料）＋ 50,000G；保證成功，成品攻擊 +15% 並附火焰標記。你的進度：Lv.${player.lv}／信仰 ${player.faithPts}／結晶 ${Number(player.starCrystals) || 0}／材料武器 ${flameForgeMaterials().length}</div></div><button data-buy="flame" class="metal-btn" style="padding:5px 12px;font-size:11px;">合成</button></div>
+      <div class="list-row"><div><strong style="color:#6d28d9;">🧩 團本碎片保底兌換（本職業傳說武器）</strong><div style="font-size:11px;color:#5b21b6;">討伐世界王依名次得碎片（第1名×5、前3×4、前10×3、參與×2、未討伐×1）；集滿 ${RAID_FRAGMENT_COST} 枚保證兌換，不靠隨機。你的碎片：${Math.floor(Number(player.raidFragments) || 0)} 枚</div></div><button data-buy="raidfrag" class="metal-btn" style="padding:5px 12px;font-size:11px;">兌換</button></div>
       <div class="list-row"><div><strong style="color:#92400e;">👑 終極武器合成（本職業專屬）</strong><div style="font-size:11px;color:#7c2d12;">需求：Lv.99＋信仰 800＋星神結晶 ×15＋稀有以上武器 ×5＋200,000G；保證成功，成品攻擊 +25%。</div></div><button data-buy="ultimate" class="metal-btn" style="padding:5px 12px;font-size:11px;">合成</button></div>
     `, (body) => {
       body.querySelectorAll('[data-buy]').forEach(btn => btn.addEventListener('click', () => {
@@ -14195,6 +14219,7 @@
           const it = generateItem(player.lv + 1, Math.random() < 0.14 ? 'legend' : Math.random() < 0.45 ? 'rare' : 'fine');
           player.inventory.push(it); toast(`開出 ${it.name}！`, RARITIES[it.rarity].color); AudioFX.levelUp();
         } else if (k === 'flame' || k === 'ultimate') { forgeFlameWeapon(k); return; }
+        else if (k === 'raidfrag') { exchangeRaidFragments(); return; }
         else toast('金幣不足！', '#fca5a5');
         updateHud(); openShopModal();
       }));
@@ -14876,12 +14901,14 @@
     player.exp += exp;
     player.gold += gold;
     player.faithPts += faith;
+    const frags = Math.max(0, Math.floor(Number(msg.fragments) || 0)); // v3087
+    if (frags) player.raidFragments = (Math.floor(Number(player.raidFragments) || 0)) + frags;
     if (msg.legendChest) {
       const it = generateItem(Math.max(player.lv, 50), 'legend');
       player.inventory.push(it);
       toast(`🏆 世界王第 ${msg.rank} 名！獲得傳說神裝【${it.name}】！`, '#fde047');
     } else {
-      toast(`🎁 世界王獎勵（第 ${msg.rank} 名）：+${exp.toLocaleString()} EXP、+${gold.toLocaleString()} G`, '#fde68a');
+      toast(`🎁 世界王獎勵（第 ${msg.rank} 名）：+${exp.toLocaleString()} EXP、+${gold.toLocaleString()} G${frags ? `、🧩 團本碎片 ×${frags}` : ''}`, '#fde68a');
     }
     appendMmoChat('[世界王]', `${msg.bossName} 結算第 ${msg.rank} 名（${msg.pct}% 傷害）：+${exp} EXP / +${gold} G / +${faith} 信仰`, '#fde047');
     updateHud();
@@ -17129,6 +17156,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3087（2026-12-27）', '・世界王討伐新增<b>🧩 團本碎片保底</b>：依名次發放碎片，集滿 10 枚可至裝備商・艾倫保證兌換本職業傳說武器，不再純靠隨機。') +
         card('📰 v3086（2026-12-27）', '・新增<b>每日維護公告</b>：每天 04:00（台北時間）維護約 10 分鐘，提前 30／10／5／1 分鐘全服公告＋畫面倒數橫幅提醒存檔。') +
         card('📰 v3085（2026-12-27）', '・AI 隊友名額改為<b>免費 4 名＋鑽石逐格解鎖</b>（💎30 起、每格 +20，上限 14 名）；已招募的舊隊友全數保留不收回。真人組隊上限仍為 15 人。') +
         card('📰 v3084（2026-12-27）', '・角色與其他玩家<b>名牌加上深色描邊</b>，在亮色地形與寵物聚集時更易讀。') +
@@ -17576,7 +17604,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3086; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3087; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {

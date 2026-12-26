@@ -511,6 +511,7 @@ function finishWorldBoss(defeated) {
       gold: Math.round(wb.gold * mult),
       faith: Math.round(wb.faith * mult),
       legendChest: defeated && rank <= 3,
+      fragments: defeated ? (rank === 1 ? 5 : rank <= 3 ? 4 : rank <= 10 ? 3 : 2) : 1, // v3087 pity fragments
     });
   });
 
