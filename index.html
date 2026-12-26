@@ -13438,8 +13438,31 @@
           ${lv < 15 ? `<button data-enh5="${s}" class="mini-btn amber" style="padding:5px 6px;font-size:10px;" ${canEnh ? '' : 'disabled'}>連強×5</button>` : ''}
         </div>
       </div>`;
-    }).filter(Boolean).join('') || `<div style="text-align:center;color:#7c5e3f;padding:18px;">請先穿戴裝備後再進行強化！</div>`;
-    openModal('🔨 裝備強化工坊（上限 +15）', `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span style="color:#8a4b06;font-weight:800;">持有金幣：💰 ${player.gold}</span><button id="btnBackInv" class="mini-btn" style="padding:4px 9px;">返回背包</button></div>${altarHtml}${rows}`, (body) => {
+    }).filter(Boolean).join('') || `<div style="text-align:center;color:#7c5e3f;padding:18px;">尚未穿戴裝備（下方背包裝備也可直接強化）</div>`;
+    const invRows = (player.inventory || []).filter(it => it && it.slot).slice(0, 30).map(it => {
+      const lv = it.enh || 0;
+      const isMax = lv >= 15;
+      const cost = getEnhanceCost(it);
+      const canEnh = !isMax && player.gold >= cost;
+      const rc = (RARITIES[it.rarity] || RARITIES.common).color;
+      const st = []; if (it.atk) st.push(`攻+${it.atk}`); if (it.def) st.push(`防+${it.def}`); if (it.hp) st.push(`HP+${it.hp}`); if (it.mp) st.push(`MP+${it.mp}`);
+      return `<div class="list-row" style="gap:8px;border-color:${rc}88;">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <div class="enh-ic ${rarFrameClass(it)}" style="border-color:${rc};">${getEquipIconSvg(it.slot, it, 24)}${enhBadgeHtml(it)}</div>
+          <div style="min-width:0;">
+            <div style="font-weight:800;color:${rc};font-size:11.5px;">[背包] ${escapeMmoHtml(it.name || '裝備')}</div>
+            <div style="font-size:10px;color:#5c4228;">${st.join(' / ')}</div>
+            <div style="font-size:9.5px;color:#8a4b06;">${isMax ? '已滿級 (+15)' : `成功率 ${getEnhanceRate(lv)}%・失敗不爆裝`}</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:3px;flex-shrink:0;">
+          <button data-enh-inv="${escapeMmoHtml(String(it.uid))}" class="metal-btn" style="padding:5px 8px;font-size:10.5px;" ${canEnh ? '' : 'disabled'}>${isMax ? '已滿' : `強化 ${cost}G`}</button>
+          ${!isMax ? `<button data-enh5-inv="${escapeMmoHtml(String(it.uid))}" class="mini-btn amber" style="padding:5px 6px;font-size:10px;" ${canEnh ? '' : 'disabled'}>連強×5</button>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+    const invHtml = invRows ? `<div style="font-weight:900;font-size:11.5px;color:#4a2e14;margin:8px 0 4px;">🎒 背包裝備（免穿戴直接強化）</div>${invRows}` : '';
+    openModal('🔨 裝備強化工坊（上限 +15）', `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span style="color:#8a4b06;font-weight:800;">持有金幣：💰 ${player.gold}</span><button id="btnBackInv" class="mini-btn" style="padding:4px 9px;">返回背包</button></div>${altarHtml}${rows}${invHtml}`, (body) => {
       body.querySelector('#btnBackInv')?.addEventListener('click', openInventoryModal);
       body.querySelectorAll('[data-enhfocus]').forEach(row => row.addEventListener('click', (ev) => {
         if (ev.target.closest('button')) return;
@@ -13485,6 +13508,33 @@
         }
         if (currentAccount) saveCurrentAccount(true);
         updateHud(); openEnhanceModal(res.success ? 'ok' : 'fail');
+      }));
+      const findInv = (uid) => (player.inventory || []).find(x => x && String(x.uid) === String(uid));
+      body.querySelectorAll('[data-enh-inv]').forEach(btn => btn.addEventListener('click', () => {
+        const it = findInv(btn.dataset.enhInv);
+        if (!it) return;
+        const res = enhanceItem(it);
+        if (!res.ok) { toast(res.msg, '#fca5a5'); return; }
+        if (res.success) { try { AudioFX.levelUp(); } catch (e) {} advanceSideQuest('sq_enhance'); toast(res.msg, '#fde047'); }
+        else { try { AudioFX.coin(); } catch (e) {} toast(res.msg, '#cbd5e1'); }
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openEnhanceModal(res.success ? 'ok' : 'fail');
+      }));
+      body.querySelectorAll('[data-enh5-inv]').forEach(btn => btn.addEventListener('click', () => {
+        const it = findInv(btn.dataset.enh5Inv);
+        if (!it) return;
+        let tries = 0, okCnt = 0;
+        while (tries < 5 && (it.enh || 0) < 15) {
+          const res = enhanceItem(it);
+          if (!res.ok) break;
+          tries++;
+          if (res.success) { okCnt++; advanceSideQuest('sq_enhance'); }
+        }
+        if (tries === 0) { toast('金幣不足或已達 +15！', '#fca5a5'); return; }
+        try { AudioFX.levelUp(); } catch (e) {}
+        toast(`🔨 連強 ${tries} 次：成功 ${okCnt} 次！目前【${it.name}】+${it.plus || 0}`, okCnt > 0 ? '#fde047' : '#cbd5e1');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openEnhanceModal(okCnt > 0 ? 'ok' : 'fail');
       }));
     });
   }
@@ -16796,6 +16846,8 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3069（2026-12-27）', '・<b>背包裝備免穿戴直接強化</b>：強化工坊新增背包區，單次與連強×5 皆可，成功率與費用同穿戴裝備。') +
+        card('📰 v3068（2026-12-27）', '・<b>交易與拍賣行正式開放</b>（雲端帳號限定）：道具與金幣由伺服器依雲端存檔原子扣帳，防複製、防偽造上架；操作前會自動雲端存檔。') +
         card('📰 v3066（2026-12-27）', '・狩獵場傳送陣與步行入口<b>等級門檻一致</b>，未達等級的地圖鎖定顯示所需等級，任務自動傳送同樣檢查。') +
         card('📰 v3065（2026-12-27）', '・新增 <b>好友・密語・黑名單</b>：更多選單「🤝 好友密語」加好友看在線狀態，聊天指令 <b>/w 角色名 訊息</b>、<b>/r 訊息</b> 回覆，封鎖後不再收到對方訊息。<br/>・首次進入遊戲顯示<b>防詐騙提醒</b>，勾選確認後才進入。<br/>・淬鍊／強化等列表連續操作<b>保持捲動位置</b>，不再跳回最上層。<br/>・晨曦廣場新增<b>榮耀錄事・薇拉</b>，靠近即可開啟全服排行榜。<br/>・補齊 PWA 離線殼（sw.js），加入主畫面可全螢幕啟動。') +
         card('📰 v3063（2026-12-27）', '・角色名跨帳號唯一檢查修復、創角剩餘點數未配完不可確認。') +
@@ -17224,7 +17276,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3068; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3069; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
