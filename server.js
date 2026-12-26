@@ -17,12 +17,10 @@ const RESPAWN_TICK_MS = 250;
 const MAX_BODY_BYTES = 512 * 1024;
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const ADMIN_KEY = String(process.env.ADMIN_KEY || '').trim();
-// Legacy asset mutations are not atomic with the versioned roster save.
-// Keep them read-only until the authoritative economy integration is verified.
-const ECONOMY_MUTATIONS = new Set([
-  'trade_request', 'trade_accept', 'trade_update', 'trade_lock', 'trade_confirm',
-  'auction_create', 'auction_cancel', 'auction_buy', 'auction_claim'
-]);
+// Trade/auction asset mutations are server-authoritative (db.js *Atomic /
+// economyTrade): both sides must be cloud accounts, items/gold are taken
+// from the saved roster inside one transaction, and the response carries
+// the new save revision so the client versioned save stays in sync.
 
 // === World Boss Schedule Config (Default: every 2 hours on the hour, 30 min window) ===
 const WORLD_BOSS_INTERVAL_MS = Math.max(60000, Number(process.env.WORLD_BOSS_INTERVAL_MS || 2 * 60 * 60 * 1000));
@@ -343,68 +341,22 @@ function closeTrade(tradeId, reason = '交易已取消') {
 }
 
 async function executeAtomicTrade(session) {
-  if (session.executing) return; // Strict single-flight guard against double-click duplication
+  if (session.executing) return; // single-flight guard against double-click duplication
   session.executing = true;
   const pA = players.get(session.a.id);
   const pB = players.get(session.b.id);
-  if (!pA || !pB) {
-    closeTrade(session.id, '對方已離線，交易自動取消');
-    return;
-  }
-
-  const offerA = session.a.offer;
-  const offerB = session.b.offer;
-
+  if (!pA || !pB) { closeTrade(session.id, '對方已離線，交易自動取消'); return; }
+  if (!pA.accountId || !pB.accountId) { closeTrade(session.id, '雙方都需登入雲端帳號才能交易'); return; }
+  const offerA = session.a.offer, offerB = session.b.offer;
   try {
-    // If both are authenticated cloud accounts, execute strictly inside a DB transaction (FOR UPDATE)
-    if (pA.accountId && pB.accountId) {
-      await db.runInTransaction(async (client) => {
-        if (client) {
-          // Deterministic lock order avoids deadlocks
-          const [firstId, secondId] = [pA.accountId, pB.accountId].sort();
-          const { rows } = await client.query(
-            'SELECT user_id, data FROM characters WHERE user_id IN ($1, $2) ORDER BY user_id FOR UPDATE',
-            [firstId, secondId]
-          );
-          const recMap = new Map(rows.map(r => [r.user_id, r.data]));
-          const dA = recMap.get(pA.accountId);
-          const dB = recMap.get(pB.accountId);
-          if (!dA || !dB) throw new Error('請雙方先執行一次雲端存檔再進行交易');
-          if ((Number(dA.gold) || 0) < offerA.gold) throw new Error(`${pA.name} 金幣不足`);
-          if ((Number(dB.gold) || 0) < offerB.gold) throw new Error(`${pB.name} 金幣不足`);
-
-          const invA = Array.isArray(dA.inventory) ? dA.inventory : [];
-          const invB = Array.isArray(dB.inventory) ? dB.inventory : [];
-          const uidsA = new Set(offerA.items.map(it => String(it.uid)));
-          const uidsB = new Set(offerB.items.map(it => String(it.uid)));
-          const movedA = invA.filter(it => it && uidsA.has(String(it.uid)));
-          const movedB = invB.filter(it => it && uidsB.has(String(it.uid)));
-          if (movedA.length !== uidsA.size) throw new Error(`${pA.name} 背包中部分道具已不存在`);
-          if (movedB.length !== uidsB.size) throw new Error(`${pB.name} 背包中部分道具已不存在`);
-
-          dA.gold = (Number(dA.gold) || 0) - offerA.gold + offerB.gold;
-          dB.gold = (Number(dB.gold) || 0) - offerB.gold + offerA.gold;
-          dA.inventory = [...invA.filter(it => !it || !uidsA.has(String(it.uid))), ...movedB];
-          dB.inventory = [...invB.filter(it => !it || !uidsB.has(String(it.uid))), ...movedA];
-
-          const now = Date.now();
-          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1', [pA.accountId, JSON.stringify(dA), now]);
-          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1', [pB.accountId, JSON.stringify(dB), now]);
-          await client.query(
-            'INSERT INTO trade_logs (from_user_id, to_user_id, payload, created_at) VALUES ($1, $2, $3::jsonb, $4)',
-            [pA.accountId, pB.accountId, JSON.stringify({ tradeId: session.id, fromOffer: offerA, toOffer: offerB }), now]
-          );
-        }
-      });
-    } else {
-      await db.logTrade(pA.accountId, pB.accountId, { tradeId: session.id, fromOffer: offerA, toOffer: offerB, mode: 'session' });
-    }
-
+    const r = await db.economyTrade({
+      aId: pA.accountId, aName: pA.name, bId: pB.accountId, bName: pB.name, offerA, offerB,
+    });
     trades.delete(session.id);
     playerTrade.delete(pA.id);
     playerTrade.delete(pB.id);
-    send(pA.ws, { type: 'tradeComplete', tradeId: session.id, gave: offerA, received: offerB, partnerName: pB.name });
-    send(pB.ws, { type: 'tradeComplete', tradeId: session.id, gave: offerB, received: offerA, partnerName: pA.name });
+    send(pA.ws, { type: 'tradeComplete', tradeId: session.id, gave: { gold: offerA.gold, items: r.movedA }, received: { gold: offerB.gold, items: r.movedB }, partnerName: pB.name, revision: r.revA });
+    send(pB.ws, { type: 'tradeComplete', tradeId: session.id, gave: { gold: offerB.gold, items: r.movedB }, received: { gold: offerA.gold, items: r.movedA }, partnerName: pA.name, revision: r.revB });
   } catch (err) {
     session.executing = false;
     session.a.locked = false; session.a.confirmed = false;
@@ -838,11 +790,6 @@ wss.on('connection', (ws) => {
     const p = players.get(id);
     if (!p) return;
 
-    if (ECONOMY_MUTATIONS.has(msg.type)) {
-      send(ws, { type: 'error', code: 'ECONOMY_MAINTENANCE', message: '交易及拍賣資產異動暫停維護，原有資料保留。' });
-      return;
-    }
-
     // --- Cloud Auth & Save ---
     if (msg.type === 'auth') {
       const auth = verifyToken(msg.token);
@@ -873,6 +820,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'trade_request') {
       const target = players.get(String(msg.targetId || ''));
       if (!target || target.id === p.id) { send(ws, { type: 'error', message: '找不到該玩家' }); return; }
+      if (!p.accountId || !target.accountId) { send(ws, { type: 'error', message: '雙方都需登入雲端帳號才能交易' }); return; }
       if (playerTrade.has(p.id) || playerTrade.has(target.id)) { send(ws, { type: 'error', message: '目前已有進行中的交易' }); return; }
       send(target.ws, { type: 'tradeInvite', fromId: p.id, fromName: p.name, fromLv: p.lv });
       return;
@@ -880,6 +828,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'trade_accept') {
       const from = players.get(String(msg.fromId || ''));
       if (!from || from.id === p.id) return;
+      if (!p.accountId || !from.accountId) { send(ws, { type: 'error', message: '雙方都需登入雲端帳號才能交易' }); return; }
       if (playerTrade.has(p.id) || playerTrade.has(from.id)) { send(ws, { type: 'error', message: '無法建立交易（已有交易進行中）' }); return; }
       const tid = 'tr_' + (nextTradeId++);
       const session = {
@@ -943,12 +892,11 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    // --- Offline Auction House (Persistent) ---
+    // --- Offline Auction House (server-authoritative, cloud accounts only) ---
     if (msg.type === 'auction_list_get') {
       try {
         const listings = await db.listAuctions(60);
-        const sellerKey = p.accountId || p.name;
-        const pendingGold = await db.getPendingPayout(sellerKey);
+        const pendingGold = p.accountId ? await db.getPendingPayout(p.accountId) : 0;
         send(ws, { type: 'auctionData', listings, pendingGold });
       } catch {
         send(ws, { type: 'error', message: '讀取拍賣行失敗' });
@@ -956,45 +904,41 @@ wss.on('connection', (ws) => {
       return;
     }
     if (msg.type === 'auction_create') {
+      if (!p.accountId) { send(ws, { type: 'error', message: '請先登入雲端帳號再上架拍賣' }); return; }
       const price = Math.floor(Number(msg.price) || 0);
-      const item = msg.item;
-      if (!item || typeof item !== 'object' || !item.uid || price < 1 || price > 1000000000) {
+      const uid = String(msg.item?.uid || msg.uid || '').trim();
+      if (!uid || price < 1 || price > 1000000000) {
         send(ws, { type: 'error', message: '上架價格或道具格式無效' });
         return;
       }
       try {
-        const sellerKey = p.accountId || p.name;
-        const listing = {
-          id: 'auc_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
-          sellerId: sellerKey, sellerName: p.name, item, price, status: 'active', createdAt: Date.now(),
-        };
-        await db.createAuction(listing);
-        send(ws, { type: 'auctionListed', listing });
+        const listingId = 'auc_' + Date.now() + '_' + Math.floor(Math.random() * 999999);
+        const r = await db.auctionCreateAtomic({ sellerId: p.accountId, sellerName: p.name, uid, price, listingId });
+        send(ws, { type: 'auctionListed', listing: r.listing, revision: r.revision });
         const listings = await db.listAuctions(60);
         broadcastAll({ type: 'auctionData', listings });
-      } catch {
-        send(ws, { type: 'error', message: '拍賣上架失敗，請稍後再試' });
+      } catch (e) {
+        send(ws, { type: 'error', message: e?.message || '拍賣上架失敗，請稍後再試' });
       }
       return;
     }
     if (msg.type === 'auction_cancel') {
+      if (!p.accountId) { send(ws, { type: 'error', message: '請先登入雲端帳號' }); return; }
       try {
-        const sellerKey = p.accountId || p.name;
-        const res = await db.cancelAuction(String(msg.id || ''), sellerKey);
-        if (!res) { send(ws, { type: 'error', message: '無法下架（可能已售出或非本人商品）' }); return; }
-        send(ws, { type: 'auctionCancelled', id: res.id, item: res.item });
+        const r = await db.auctionCancelAtomic({ id: String(msg.id || ''), sellerId: p.accountId, sellerName: p.name });
+        send(ws, { type: 'auctionCancelled', id: r.id, item: r.item, revision: r.revision });
         const listings = await db.listAuctions(60);
         broadcastAll({ type: 'auctionData', listings });
-      } catch {
-        send(ws, { type: 'error', message: '下架失敗' });
+      } catch (e) {
+        send(ws, { type: 'error', message: e?.message || '下架失敗' });
       }
       return;
     }
     if (msg.type === 'auction_buy') {
+      if (!p.accountId) { send(ws, { type: 'error', message: '請先登入雲端帳號再購買' }); return; }
       try {
-        const buyerKey = p.accountId || p.name;
-        const sold = await db.buyAuction(String(msg.id || ''), buyerKey, p.name);
-        send(ws, { type: 'auctionBought', id: sold.id, item: sold.item, price: sold.price, sellerName: sold.sellerName });
+        const r = await db.auctionBuyAtomic({ id: String(msg.id || ''), buyerId: p.accountId, buyerName: p.name });
+        send(ws, { type: 'auctionBought', id: r.id, item: r.item, price: r.price, sellerName: r.sellerName, revision: r.revision });
         const listings = await db.listAuctions(60);
         broadcastAll({ type: 'auctionData', listings });
       } catch (e) {
@@ -1012,12 +956,12 @@ wss.on('connection', (ws) => {
       return;
     }
     if (msg.type === 'auction_claim') {
+      if (!p.accountId) { send(ws, { type: 'error', message: '請先登入雲端帳號' }); return; }
       try {
-        const sellerKey = p.accountId || p.name;
-        const gold = await db.claimPayout(sellerKey);
-        send(ws, { type: 'auctionClaimed', gold });
-      } catch {
-        send(ws, { type: 'error', message: '領取收益失敗' });
+        const r = await db.claimPayoutAtomic({ sellerId: p.accountId, sellerName: p.name });
+        send(ws, { type: 'auctionClaimed', gold: r.gold, revision: r.revision });
+      } catch (e) {
+        send(ws, { type: 'error', message: e?.message || '領取收益失敗' });
       }
       return;
     }

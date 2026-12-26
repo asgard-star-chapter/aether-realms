@@ -14796,7 +14796,7 @@
       });
     });
     document.getElementById('trLockBtn')?.addEventListener('click', () => mmoSend({ type: 'trade_lock' }));
-    document.getElementById('trConfirmBtn')?.addEventListener('click', () => mmoSend({ type: 'trade_confirm' }));
+    document.getElementById('trConfirmBtn')?.addEventListener('click', async () => { if (await economyPreSave()) mmoSend({ type: 'trade_confirm' }); });
     document.getElementById('trCancelBtn')?.addEventListener('click', () => mmoSend({ type: 'trade_cancel' }));
   }
 
@@ -14987,17 +14987,17 @@
     });
     document.getElementById('aucRarSel')?.addEventListener('change', (e) => { mmoAucRar = e.target.value; openAuctionModal(); });
     document.getElementById('aucSortSel')?.addEventListener('change', (e) => { mmoAucSort = e.target.value; openAuctionModal(); });
-    document.getElementById('aucClaimBtn')?.addEventListener('click', () => mmoSend({ type: 'auction_claim' }));
+    document.getElementById('aucClaimBtn')?.addEventListener('click', async () => { if (await economyPreSave()) mmoSend({ type: 'auction_claim' }); });
     document.querySelectorAll('.auc-buy-btn').forEach(b => {
       b.addEventListener('click', () => {
         const id = b.getAttribute('data-id');
         const price = Number(b.getAttribute('data-price')) || 0;
         if ((player.gold || 0) < price) { toast('金幣不足，無法購買', '#fca5a5'); return; }
-        mmoSend({ type: 'auction_buy', id });
+        economyPreSave().then(ok => { if (ok) mmoSend({ type: 'auction_buy', id }); });
       });
     });
     document.querySelectorAll('.auc-cancel-btn').forEach(b => {
-      b.addEventListener('click', () => mmoSend({ type: 'auction_cancel', id: b.getAttribute('data-id') }));
+      b.addEventListener('click', async () => { if (await economyPreSave()) mmoSend({ type: 'auction_cancel', id: b.getAttribute('data-id') }); });
     });
     document.querySelectorAll('.auc-pick-btn').forEach(b => {
       b.addEventListener('click', () => { mmoAucSelUid = b.getAttribute('data-uid') || ''; openAuctionModal(); });
@@ -15007,11 +15007,28 @@
       const it = (player.inventory || []).find(x => String(x.uid) === String(mmoAucSelUid));
       if (!it) { toast('找不到選中的裝備', '#fca5a5'); return; }
       if (price < 1) { toast('請輸入有效的售價', '#fde68a'); return; }
-      mmoSend({ type: 'auction_create', item: it, price });
+      economyPreSave().then(ok => { if (ok) mmoSend({ type: 'auction_create', item: it, price }); });
     });
   }
 
+  // Server-authoritative economy: adopt the new save revision before the
+  // follow-up cloud save, or the versioned save would conflict/overwrite.
+  function applyEconomyRevision(msg) {
+    if (msg && Number.isSafeInteger(msg.revision) && typeof cloudSession !== 'undefined' && cloudSession) {
+      cloudSession.revision = msg.revision;
+      cloudAuth.lastSaveAt = msg.revision;
+      saveCloudAuth();
+    }
+  }
+  async function economyPreSave() {
+    if (!hasCloudSession()) { toast('交易／拍賣需先登入雲端帳號', '#fca5a5'); return false; }
+    const ok = await cloudSaveNow(true);
+    if (!ok) toast('雲端存檔未成功，已取消本次交易／拍賣操作', '#fca5a5');
+    return ok;
+  }
+
   function applyTradeComplete(msg) {
+    applyEconomyRevision(msg);
     const gave = msg.gave || { gold: 0, items: [] };
     const got = msg.received || { gold: 0, items: [] };
     const gaveUids = new Set((gave.items || []).map(it => String(it.uid)));
@@ -15427,6 +15444,7 @@
           if (typeof msg.pendingGold === 'number') mmoPendingGold = msg.pendingGold;
           if (document.getElementById('aucTabBrowse')) openAuctionModal();
         } else if (msg.type === 'auctionListed') {
+          applyEconomyRevision(msg);
           const lid = msg.listing?.item?.uid;
           if (lid !== undefined) player.inventory = (player.inventory || []).filter(x => !x || String(x.uid) !== String(lid));
           mmoAucTab = 'browse';
@@ -15435,12 +15453,14 @@
           if (cloudAuth && cloudAuth.token) cloudSaveNow(true);
           openAuctionModal();
         } else if (msg.type === 'auctionCancelled') {
+          applyEconomyRevision(msg);
           if (msg.item) player.inventory.push(msg.item);
           updateHud();
           toast(`已下架取回【${msg.item?.name || '裝備'}】`, '#fde68a');
           if (cloudAuth && cloudAuth.token) cloudSaveNow(true);
           openAuctionModal();
         } else if (msg.type === 'auctionBought') {
+          applyEconomyRevision(msg);
           player.gold = Math.max(0, (Number(player.gold) || 0) - (Number(msg.price) || 0));
           if (msg.item) player.inventory.push(msg.item);
           updateHud();
@@ -15448,6 +15468,7 @@
           if (cloudAuth && cloudAuth.token) cloudSaveNow(true);
           openAuctionModal();
         } else if (msg.type === 'auctionClaimed') {
+          applyEconomyRevision(msg);
           const g = Number(msg.gold) || 0;
           if (g > 0) {
             player.gold = (Number(player.gold) || 0) + g;
@@ -16771,9 +16792,11 @@
         card('🌐 分流頻道與雲端帳號', '・支援 <b>CH1 / CH2 / CH3</b> 三條分流頻道（每線最高 80 人），可隨時切換。<br/>・註冊登入後支援跨裝置同步角色，斷線時會自動切回單機模式不影響存檔。') +
         card('🤝 雙人安全交易（防複製）', '・於「<b>🌐 連線</b>」面板點擊同地圖玩家即可發出交易邀請，交易視窗為<b>可拖曳小浮窗</b>，變更道具或金幣會自動解除雙方鎖定，確保交易安全。') +
         card('🐉 24 小時定時世界王', '・每 <b>2 小時</b> 輪流降臨 4 大世界王（開啟前 5 分鐘預告、持續 30 分鐘），上方血條橫幅可隨時<b>收合／展開</b>並查看 <b>Top 10 傷害排行榜</b>。') +
+        card('🤝 好友・密語・黑名單', '・更多選單「<b>🤝 好友密語</b>」可加好友、看在線狀態、從附近玩家加入；好友名單隨角色存檔保存。<br/>・聊天指令：<b>/w 角色名 訊息</b> 密語、<b>/r 訊息</b> 回覆上一位密語者、<b>/friend add|remove|block|unblock 角色名</b> 管理名單。<br/>・封鎖後不再收到對方任何頻道訊息；官方人員絕不會索取密碼或要求私下轉帳。') +
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3066（2026-12-27）', '・狩獵場傳送陣與步行入口<b>等級門檻一致</b>，未達等級的地圖鎖定顯示所需等級，任務自動傳送同樣檢查。') +
         card('📰 v3065（2026-12-27）', '・新增 <b>好友・密語・黑名單</b>：更多選單「🤝 好友密語」加好友看在線狀態，聊天指令 <b>/w 角色名 訊息</b>、<b>/r 訊息</b> 回覆，封鎖後不再收到對方訊息。<br/>・首次進入遊戲顯示<b>防詐騙提醒</b>，勾選確認後才進入。<br/>・淬鍊／強化等列表連續操作<b>保持捲動位置</b>，不再跳回最上層。<br/>・晨曦廣場新增<b>榮耀錄事・薇拉</b>，靠近即可開啟全服排行榜。<br/>・補齊 PWA 離線殼（sw.js），加入主畫面可全螢幕啟動。') +
         card('📰 v3063（2026-12-27）', '・角色名跨帳號唯一檢查修復、創角剩餘點數未配完不可確認。') +
         card('📰 更早版本', '・公會建立／加入／聊天、職業專用武器與外觀層、浮動搖桿、任務 A* 尋路、伺服器權威第一階段、快速登入雲端帳號。');
@@ -17201,7 +17224,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3066; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3068; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {

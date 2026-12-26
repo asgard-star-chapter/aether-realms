@@ -9,6 +9,71 @@ const { assertSafeWrite } = require('./save-protection');
  * - If process.env.DATABASE_URL is set -> PostgreSQL / Supabase (pg.Pool + JSONB + ACID transactions)
  * - Otherwise -> Atomic local JSON files in DATA_DIR (zero-config local testing)
  */
+
+// === Authoritative economy helpers (trade / auction) ===
+// Roster saves are {characters:[char,...], activeCharSlot, save:mirror}.
+// All asset mutations operate on the named character inside the roster and
+// bump updated_at so the client's versioned save stays in sync (revision).
+function pickChar(data, name) {
+  if (!data || typeof data !== 'object') return null;
+  if (Array.isArray(data.characters)) {
+    return data.characters.find(c => c && c.name === name)
+      || data.characters[Number(data.activeCharSlot) || 0]
+      || data.characters[0] || null;
+  }
+  return data;
+}
+function syncMirror(data, char) {
+  if (data && Array.isArray(data.characters) && data.save && char && data.save.name === char.name) data.save = char;
+}
+function econChar(data, name) {
+  const c = pickChar(data, name);
+  if (!c) throw new Error('找不到雲端角色，請先執行一次雲端存檔');
+  if (!Array.isArray(c.inventory)) c.inventory = [];
+  c.gold = Math.max(0, Math.floor(Number(c.gold) || 0));
+  return c;
+}
+function applyTrade(dA, nameA, offerA, dB, nameB, offerB) {
+  const cA = econChar(dA, nameA), cB = econChar(dB, nameB);
+  if (cA.gold < offerA.gold) throw new Error(`${nameA} 金幣不足`);
+  if (cB.gold < offerB.gold) throw new Error(`${nameB} 金幣不足`);
+  const uidsA = new Set(offerA.items.map(it => String(it.uid)));
+  const uidsB = new Set(offerB.items.map(it => String(it.uid)));
+  const movedA = cA.inventory.filter(it => it && uidsA.has(String(it.uid)));
+  const movedB = cB.inventory.filter(it => it && uidsB.has(String(it.uid)));
+  if (movedA.length !== uidsA.size) throw new Error(`${nameA} 背包中部分道具已不存在，請先存檔後再交易`);
+  if (movedB.length !== uidsB.size) throw new Error(`${nameB} 背包中部分道具已不存在，請先存檔後再交易`);
+  if (cA.inventory.length - movedA.length + movedB.length > 300) throw new Error(`${nameA} 背包空間不足`);
+  if (cB.inventory.length - movedB.length + movedA.length > 300) throw new Error(`${nameB} 背包空間不足`);
+  cA.gold = cA.gold - offerA.gold + offerB.gold;
+  cB.gold = cB.gold - offerB.gold + offerA.gold;
+  cA.inventory = [...cA.inventory.filter(it => !it || !uidsA.has(String(it.uid))), ...movedB];
+  cB.inventory = [...cB.inventory.filter(it => !it || !uidsB.has(String(it.uid))), ...movedA];
+  syncMirror(dA, cA); syncMirror(dB, cB);
+  return { movedA, movedB };
+}
+function takeItem(data, name, uid) {
+  const c = econChar(data, name);
+  const idx = c.inventory.findIndex(it => it && String(it.uid) === String(uid));
+  if (idx < 0) throw new Error('雲端背包中找不到該道具，請先存檔後再上架');
+  const [item] = c.inventory.splice(idx, 1);
+  syncMirror(data, c);
+  return item;
+}
+function giveItem(data, name, item) {
+  const c = econChar(data, name);
+  if (c.inventory.length >= 300) throw new Error('背包空間不足（上限 300）');
+  c.inventory.push(item);
+  syncMirror(data, c);
+}
+function addGold(data, name, delta) {
+  const c = econChar(data, name);
+  if (c.gold + delta < 0) throw new Error('金幣不足');
+  c.gold += delta;
+  syncMirror(data, c);
+  return c.gold;
+}
+
 function createStore(dataDir) {
   const databaseUrl = String(process.env.DATABASE_URL || '').trim();
   const usePg = databaseUrl.length > 0;
@@ -222,6 +287,95 @@ function createStore(dataDir) {
           return amt;
         });
       },
+      async economyTrade({ aId, aName, bId, bName, offerA, offerB }) {
+        return this.runInTransaction(async (client) => {
+          const [firstId, secondId] = [aId, bId].sort();
+          const { rows } = await client.query(
+            'SELECT user_id, data, updated_at FROM characters WHERE user_id IN ($1, $2) ORDER BY user_id FOR UPDATE',
+            [firstId, secondId]);
+          const rec = new Map(rows.map(r => [r.user_id, r]));
+          if (!rec.get(aId) || !rec.get(bId)) throw new Error('請雙方先執行一次雲端存檔再進行交易');
+          const dA = rec.get(aId).data, dB = rec.get(bId).data;
+          const { movedA, movedB } = applyTrade(dA, aName, offerA, dB, bName, offerB);
+          const now = Date.now();
+          const revA = Math.max(now, Number(rec.get(aId).updated_at) + 1);
+          const revB = Math.max(now, Number(rec.get(bId).updated_at) + 1);
+          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1', [aId, JSON.stringify(dA), revA]);
+          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1', [bId, JSON.stringify(dB), revB]);
+          await client.query('INSERT INTO trade_logs (from_user_id, to_user_id, payload, created_at) VALUES ($1, $2, $3::jsonb, $4)',
+            [aId, bId, JSON.stringify({ offerA: { gold: offerA.gold, items: movedA }, offerB: { gold: offerB.gold, items: movedB } }), now]);
+          return { movedA, movedB, revA, revB };
+        });
+      },
+      async auctionCreateAtomic({ sellerId, sellerName, uid, price, listingId }) {
+        return this.runInTransaction(async (client) => {
+          const { rows } = await client.query('SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [sellerId]);
+          if (!rows.length) throw new Error('請先執行一次雲端存檔再上架');
+          const data = rows[0].data;
+          const item = takeItem(data, sellerName, uid);
+          const now = Date.now();
+          const revision = Math.max(now, Number(rows[0].updated_at) + 1);
+          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1', [sellerId, JSON.stringify(data), revision]);
+          await client.query('INSERT INTO auction_listings (id, seller_id, seller_name, item, price, status, created_at) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7)',
+            [listingId, sellerId, sellerName, JSON.stringify(item), price, 'active', now]);
+          return { listing: { id: listingId, sellerId, sellerName, item, price, status: 'active', createdAt: now }, revision };
+        });
+      },
+      async auctionCancelAtomic({ id, sellerId, sellerName }) {
+        return this.runInTransaction(async (client) => {
+          const { rows } = await client.query('SELECT id, seller_id, item, price, status FROM auction_listings WHERE id = $1 FOR UPDATE', [id]);
+          const row = rows[0];
+          if (!row || row.status !== 'active' || row.seller_id !== sellerId) throw new Error('無法下架（可能已售出或非本人商品）');
+          const { rows: crows } = await client.query('SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [sellerId]);
+          if (!crows.length) throw new Error('找不到雲端角色');
+          const data = crows[0].data;
+          giveItem(data, sellerName, row.item);
+          const revision = Math.max(Date.now(), Number(crows[0].updated_at) + 1);
+          await client.query("UPDATE auction_listings SET status = 'cancelled' WHERE id = $1", [id]);
+          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1', [sellerId, JSON.stringify(data), revision]);
+          return { id, item: row.item, revision };
+        });
+      },
+      async auctionBuyAtomic({ id, buyerId, buyerName }) {
+        return this.runInTransaction(async (client) => {
+          const { rows } = await client.query('SELECT id, seller_id, seller_name, item, price, status FROM auction_listings WHERE id = $1 FOR UPDATE', [id]);
+          const row = rows[0];
+          if (!row) throw new Error('商品不存在');
+          if (row.status !== 'active') throw new Error('商品已被買走或已下架');
+          if (row.seller_id === buyerId) throw new Error('無法購買自己上架的商品');
+          const price = Number(row.price);
+          const { rows: crows } = await client.query('SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [buyerId]);
+          if (!crows.length) throw new Error('請先執行一次雲端存檔再購買');
+          const data = crows[0].data;
+          addGold(data, buyerName, -price);
+          giveItem(data, buyerName, row.item);
+          const now = Date.now();
+          const revision = Math.max(now, Number(crows[0].updated_at) + 1);
+          await client.query("UPDATE auction_listings SET status = 'sold', buyer_id = $2, buyer_name = $3, sold_at = $4 WHERE id = $1", [id, buyerId, buyerName, now]);
+          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1', [buyerId, JSON.stringify(data), revision]);
+          await client.query(`INSERT INTO seller_payouts (seller_id, gold, updated_at) VALUES ($1, $2, $3)
+            ON CONFLICT (seller_id) DO UPDATE SET gold = seller_payouts.gold + EXCLUDED.gold, updated_at = EXCLUDED.updated_at`,
+            [row.seller_id, price, now]);
+          await client.query('INSERT INTO trade_logs (from_user_id, to_user_id, payload, created_at) VALUES ($1, $2, $3::jsonb, $4)',
+            [row.seller_id, buyerId, JSON.stringify({ auctionId: id, price, item: row.item }), now]);
+          return { id: row.id, sellerName: row.seller_name, item: row.item, price, revision };
+        });
+      },
+      async claimPayoutAtomic({ sellerId, sellerName }) {
+        return this.runInTransaction(async (client) => {
+          const { rows } = await client.query('SELECT gold FROM seller_payouts WHERE seller_id = $1 FOR UPDATE', [sellerId]);
+          const amt = Number(rows[0]?.gold || 0);
+          if (amt <= 0) return { gold: 0, revision: null };
+          const { rows: crows } = await client.query('SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [sellerId]);
+          if (!crows.length) throw new Error('找不到雲端角色');
+          const data = crows[0].data;
+          addGold(data, sellerName, amt);
+          const revision = Math.max(Date.now(), Number(crows[0].updated_at) + 1);
+          await client.query('UPDATE seller_payouts SET gold = 0, updated_at = $2 WHERE seller_id = $1', [sellerId, Date.now()]);
+          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1', [sellerId, JSON.stringify(data), revision]);
+          return { gold: amt, revision };
+        });
+      },
       async loadGuilds() {
         const { rows } = await pool.query('SELECT name, leader, members, notice FROM guilds');
         return rows.map(r => ({ name: r.name, leader: r.leader, members: Array.isArray(r.members) ? r.members : [], notice: r.notice || '' }));
@@ -379,6 +533,71 @@ function createStore(dataDir) {
       payouts[sellerId] = 0;
       writeJsonAtomic(PAYOUTS_FILE, payouts);
       return amt;
+    },
+    async economyTrade({ aId, aName, bId, bName, offerA, offerB }) {
+      const rA = characters[aId], rB = characters[bId];
+      if (!rA || !rB) throw new Error('請雙方先執行一次雲端存檔再進行交易');
+      const dA = JSON.parse(JSON.stringify(rA.data)), dB = JSON.parse(JSON.stringify(rB.data));
+      const { movedA, movedB } = applyTrade(dA, aName, offerA, dB, bName, offerB);
+      const now = Date.now();
+      rA.data = dA; rA.updatedAt = Math.max(now, (rA.updatedAt || 0) + 1);
+      rB.data = dB; rB.updatedAt = Math.max(now, (rB.updatedAt || 0) + 1);
+      writeJsonAtomic(CHARS_FILE, characters);
+      await this.logTrade(aId, bId, { offerA: { gold: offerA.gold, items: movedA }, offerB: { gold: offerB.gold, items: movedB } });
+      return { movedA, movedB, revA: rA.updatedAt, revB: rB.updatedAt };
+    },
+    async auctionCreateAtomic({ sellerId, sellerName, uid, price, listingId }) {
+      const rec = characters[sellerId];
+      if (!rec) throw new Error('請先執行一次雲端存檔再上架');
+      const data = JSON.parse(JSON.stringify(rec.data));
+      const item = takeItem(data, sellerName, uid);
+      const now = Date.now();
+      rec.data = data; rec.updatedAt = Math.max(now, (rec.updatedAt || 0) + 1);
+      const listing = { id: listingId, sellerId, sellerName, item, price, status: 'active', createdAt: now };
+      auctions.push(listing);
+      writeJsonAtomic(CHARS_FILE, characters); writeJsonAtomic(AUCTIONS_FILE, auctions);
+      return { listing, revision: rec.updatedAt };
+    },
+    async auctionCancelAtomic({ id, sellerId, sellerName }) {
+      const a = auctions.find(x => x.id === id);
+      if (!a || a.status !== 'active' || a.sellerId !== sellerId) throw new Error('無法下架（可能已售出或非本人商品）');
+      const rec = characters[sellerId];
+      if (!rec) throw new Error('找不到雲端角色');
+      const data = JSON.parse(JSON.stringify(rec.data));
+      giveItem(data, sellerName, a.item);
+      a.status = 'cancelled';
+      rec.data = data; rec.updatedAt = Math.max(Date.now(), (rec.updatedAt || 0) + 1);
+      writeJsonAtomic(CHARS_FILE, characters); writeJsonAtomic(AUCTIONS_FILE, auctions);
+      return { id, item: a.item, revision: rec.updatedAt };
+    },
+    async auctionBuyAtomic({ id, buyerId, buyerName }) {
+      const a = auctions.find(x => x.id === id);
+      if (!a) throw new Error('商品不存在');
+      if (a.status !== 'active') throw new Error('商品已被買走或已下架');
+      if (a.sellerId === buyerId) throw new Error('無法購買自己上架的商品');
+      const rec = characters[buyerId];
+      if (!rec) throw new Error('請先執行一次雲端存檔再購買');
+      const data = JSON.parse(JSON.stringify(rec.data));
+      addGold(data, buyerName, -Number(a.price));
+      giveItem(data, buyerName, a.item);
+      a.status = 'sold'; a.buyerId = buyerId; a.buyerName = buyerName; a.soldAt = Date.now();
+      payouts[a.sellerId] = (Number(payouts[a.sellerId]) || 0) + Number(a.price);
+      rec.data = data; rec.updatedAt = Math.max(Date.now(), (rec.updatedAt || 0) + 1);
+      writeJsonAtomic(CHARS_FILE, characters); writeJsonAtomic(AUCTIONS_FILE, auctions); writeJsonAtomic(PAYOUTS_FILE, payouts);
+      await this.logTrade(a.sellerId, buyerId, { auctionId: id, price: a.price, item: a.item });
+      return { id: a.id, sellerName: a.sellerName, item: a.item, price: Number(a.price), revision: rec.updatedAt };
+    },
+    async claimPayoutAtomic({ sellerId, sellerName }) {
+      const amt = Number(payouts[sellerId] || 0);
+      if (amt <= 0) return { gold: 0, revision: null };
+      const rec = characters[sellerId];
+      if (!rec) throw new Error('找不到雲端角色');
+      const data = JSON.parse(JSON.stringify(rec.data));
+      addGold(data, sellerName, amt);
+      payouts[sellerId] = 0;
+      rec.data = data; rec.updatedAt = Math.max(Date.now(), (rec.updatedAt || 0) + 1);
+      writeJsonAtomic(CHARS_FILE, characters); writeJsonAtomic(PAYOUTS_FILE, payouts);
+      return { gold: amt, revision: rec.updatedAt };
     },
     async loadGuilds() { return readJson(GUILDS_FILE, []); },
     async saveGuild(g) { const all = readJson(GUILDS_FILE, []).filter(x => x.name !== g.name); all.push({ name: g.name, leader: g.leader, members: [...g.members], notice: g.notice || '' }); writeJsonAtomic(GUILDS_FILE, all); },
