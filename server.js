@@ -1156,13 +1156,24 @@ wss.on('connection', (ws) => {
           if (!rp) continue;
           const myDmg = m.damageMap.get(rid) || 0;
           const dmgShare = totalDmg > 0 ? Math.max(0.2, myDmg / totalDmg) : 1;
+          // Server-authoritative equipment drop roll (v3071): the client no
+          // longer rolls its own drops, and boss legendaries go to the killer
+          // only instead of every participant duplicating legend+rare.
+          const _isKiller = rid === p.id;
+          const dropItems = [];
+          if (m.isBoss) {
+            if (_isKiller) dropItems.push('legend', 'rare');
+            else if (Math.random() < 0.30) dropItems.push('rare');
+          } else if (_isKiller && Math.random() < 0.25) {
+            dropItems.push('normal');
+          }
           send(rp.ws, {
             type: 'lootShare', uid: m.uid, mobType: m.type, mobName: m.name, lv: m.lv,
             gx: m.gx, gy: m.gy, isBoss: m.isBoss,
             exp: Math.max(1, Math.round(m.exp * partyBonusMult * (partyCount > 1 ? Math.max(0.55, Math.min(1.0, dmgShare + 0.35)) : 1))),
             gold: Math.max(1, Math.round(m.gold * (partyCount > 1 ? Math.max(0.5, Math.min(1.0, dmgShare + 0.30)) : 1))),
             faith: Math.max(0, m.faith),
-            partyCount, partyBonusMult: Number(partyBonusMult.toFixed(2)), isKiller: rid === p.id,
+            partyCount, partyBonusMult: Number(partyBonusMult.toFixed(2)), isKiller: _isKiller, dropItems,
           });
         }
         m.damageMap.clear();

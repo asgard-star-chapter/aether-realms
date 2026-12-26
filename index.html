@@ -15274,15 +15274,20 @@
     if (gainGold > 0) {
       drops.push({ uid: nextUid++, kind: 'gold', amount: gainGold, gx: dropX + (Math.random() - 0.5) * 0.5, gy: dropY + (Math.random() - 0.5) * 0.5, bob: Math.random() * 6 });
     }
-    if (msg.isBoss) {
-      for (let i = 0; i < 2; i++) {
-        drops.push({ uid: nextUid++, kind: 'item', item: generateItem(Number(msg.lv) || player.lv, i === 0 ? 'legend' : 'rare'), gx: dropX + (Math.random() - 0.5) * 1.2, gy: dropY + (Math.random() - 0.5) * 1.2, bob: Math.random() * 6 });
+    if (Array.isArray(msg.dropItems)) {
+      // v3071: server rolled the equipment drops; spawn exactly those.
+      for (const rarity of msg.dropItems.slice(0, 3)) {
+        const item = rarity === 'normal' ? generateItem(Number(msg.lv) || player.lv) : generateItem(Number(msg.lv) || player.lv, rarity);
+        drops.push({ uid: nextUid++, kind: 'item', item, gx: dropX + (Math.random() - 0.5) * 1.2, gy: dropY + (Math.random() - 0.5) * 1.2, bob: Math.random() * 6 });
       }
+    }
+    if (msg.isBoss) {
       player.victoryTimer = 2.4;
       player.emote = '🎉'; player.emoteTimer = 2.4;
       toast(`🏆 協力討伐【${msg.mobName || 'Boss'}】成功！獲得 ${gainExp} EXP`, '#fde047');
       advanceQuest('boss');
-    } else if (msg.isKiller && Math.random() < 0.25) {
+    } else if (!Array.isArray(msg.dropItems) && msg.isKiller && Math.random() < 0.25) {
+      // Fallback only for old servers that do not send dropItems.
       drops.push({ uid: nextUid++, kind: 'item', item: generateItem(Number(msg.lv) || player.lv), gx: dropX + (Math.random() - 0.5) * 0.5, gy: dropY + (Math.random() - 0.5) * 0.5, bob: Math.random() * 6 });
     }
 
@@ -16850,6 +16855,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3071（2026-12-27）', '・線上裝備掉落改由<b>伺服器擲骰</b>：Boss 傳說裝歸擊殺者、協力者 30% 稀有裝，一般怪 25% 掉裝由伺服器判定，不再每人複製一份。') +
         card('📰 v3070（2026-12-27）', '・更強裝備提醒新增<b>裝備評分差</b>；世界王傷害改由伺服器依等級封頂並限頻，排行更公平。') +
         card('📰 v3069（2026-12-27）', '・<b>背包裝備免穿戴直接強化</b>：強化工坊新增背包區，單次與連強×5 皆可，成功率與費用同穿戴裝備。') +
         card('📰 v3068（2026-12-27）', '・<b>交易與拍賣行正式開放</b>（雲端帳號限定）：道具與金幣由伺服器依雲端存檔原子扣帳，防複製、防偽造上架；操作前會自動雲端存檔。') +
@@ -17281,7 +17287,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3070; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3071; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
