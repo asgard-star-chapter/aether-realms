@@ -13604,7 +13604,7 @@
           const st = []; if (it.atk) st.push(`攻+${it.atk}`); if (it.def) st.push(`防+${it.def}`); if (it.hp) st.push(`HP+${it.hp}`); if (it.mp) st.push(`MP+${it.mp}`);
           const rc = _rarLight(it.rarity);
           const sName = EQUIP_META[it.slot]?.name || '裝備';
-          return `<div class="asgard-bag-row"><div style="display:flex;align-items:center;gap:8px;min-width:0;"><div class="asgard-bag-ic ${rarFrameClass(it)}" style="border:1.5px solid ${rc};">${getEquipIconSvg(it.slot, it, 28)}${enhBadgeHtml(it)}</div><div style="min-width:0;"><div style="font-weight:800;color:${rc};font-size:11.5px;text-shadow:0 1px 2px #000;">[${sName}] ${it.name}</div><div style="font-size:10px;color:#cfc0a3;">${st.join(' / ')}</div></div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-eq="${it.uid}" class="mini-btn blue">裝備</button><button data-sell="${it.uid}" class="mini-btn amber">售${it.price}</button></div></div>`;
+          return `<div class="asgard-bag-row"><div style="display:flex;align-items:center;gap:8px;min-width:0;"><div class="asgard-bag-ic ${rarFrameClass(it)}" style="border:1.5px solid ${rc};">${getEquipIconSvg(it.slot, it, 28)}${enhBadgeHtml(it)}</div><div style="min-width:0;"><div style="font-weight:800;color:${rc};font-size:11.5px;text-shadow:0 1px 2px #000;">[${sName}] ${it.name}${it.risk === 'death-drop' ? ' <span style="color:#fca5a5;">⚠️失落</span>' : ''}</div><div style="font-size:10px;color:#cfc0a3;">${st.join(' / ')}${it.risk === 'death-drop' ? '・<span style="color:#fca5a5;">裝備中死亡會掉落</span>' : ''}</div></div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-eq="${it.uid}" class="mini-btn blue">裝備</button><button data-sell="${it.uid}" class="mini-btn amber">售${it.price}</button></div></div>`;
         }).join('');
     const _statColHtml = `<div class="asgard-stat-col">
       <div class="asgard-stat-row"><span class="asgard-stat-k">ATK</span><span class="asgard-stat-v">${_d.atk}</span></div>
@@ -16970,9 +16970,11 @@
         card('🐉 24 小時定時世界王', '・每 <b>2 小時</b> 輪流降臨 4 大世界王（開啟前 5 分鐘預告、持續 30 分鐘），上方血條橫幅可隨時<b>收合／展開</b>並查看 <b>Top 10 傷害排行榜</b>。') +
         card('🤝 好友・密語・黑名單', '・更多選單「<b>🤝 好友密語</b>」可加好友、看在線狀態、從附近玩家加入；好友名單隨角色存檔保存。<br/>・聊天指令：<b>/w 角色名 訊息</b> 密語、<b>/r 訊息</b> 回覆上一位密語者、<b>/friend add|remove|block|unblock 角色名</b> 管理名單。<br/>・封鎖後不再收到對方任何頻道訊息；官方人員絕不會索取密碼或要求私下轉帳。') +
         card('🏰 公會', '・更多選單「<b>🏰 公會</b>」可建立／加入／離開公會並查看列表（需連線登入雲端帳號）；加入後聊天切到「<b>公會</b>」分頁即可與成員聊天，公會資料保存在伺服器。') +
+        card('📣 隊伍招募與 ⚠️ 失落武器', '・連線面板「<b>隊伍招募列表</b>」：組隊後可發布招募（標題＋最低等級，30 分鐘），其他玩家可直接一鍵加入；也可瀏覽別人的招募加入。<br/>・<b>失落武器</b>攻擊較高，但裝備中死亡會掉落在死亡地點；背包會標示 ⚠️失落，裝備前會跳警告，自動換裝不會擅自換上。') +
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3078（2026-12-27）', '・背包失落武器加上 <b>⚠️失落</b> 標示與死亡掉落提醒；指南新增隊伍招募與失落武器說明。') +
         card('📰 v3077（2026-12-27）', '・<b>遊玩中自動更新提示</b>：長時間遊玩時每 10 分鐘（及切回遊戲時）檢查新版，出現「存檔並更新」橫幅，不必重開遊戲才知道有新版。') +
         card('📰 v3076（2026-12-27）', '・新增<b>隊伍招募列表</b>：連線面板可發布招募（標題＋最低等級，30 分鐘）、瀏覽其他隊伍並一鍵加入；等級不足會被門檻擋下。') +
         card('📰 v3075（2026-12-27）', '・<b>BOSS／怪物數值平衡</b>：高等怪物與 BOSS 血量、攻擊、防禦改依等級上限正規化，同等級合理裝備可擊殺，不再被一擊秒殺。<br/>・<b>失落武器</b>正式生效：攻擊 +35%，但裝備中死亡會掉落在死亡地點；裝備前會跳警告確認，自動換裝不會擅自換上。') +
@@ -17411,7 +17413,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3077; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3078; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
