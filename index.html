@@ -10946,6 +10946,16 @@
     player.party = player.party.filter(id => PARTY_ROSTER.some(r => r.id === id)).slice(0, PARTY_MAX - 1);
     return player.party;
   }
+  const AI_PARTY_FREE_SLOTS = 4; // v3085: first 4 AI companions free, extra slots unlock with diamonds
+  function getAiPartySlots() {
+    const extra = Math.max(0, Math.min(PARTY_MAX - 1 - AI_PARTY_FREE_SLOTS, Math.floor(Number(player.aiSlotsUnlocked) || 0)));
+    return Math.min(PARTY_MAX - 1, AI_PARTY_FREE_SLOTS + extra);
+  }
+  function aiSlotUnlockCost() {
+    const cur = getAiPartySlots();
+    if (cur >= PARTY_MAX - 1) return null;
+    return 30 + (cur - AI_PARTY_FREE_SLOTS) * 20;
+  }
   function getPartySize() { return 1 + getPartyMembers().length; }
   function getPartyExpMult() { return PARTY_EXP_TABLE[getPartySize()] || 1.0; }
   function getPartyExpBonusPct() { return Math.round((getPartyExpMult() - 1) * 100); }
@@ -11083,6 +11093,8 @@
       <span style="font-size:11px;font-weight:800;color:#4a3520;">隊友 AI：</span>
       <button id="partyAiFreeBtn" class="mini-btn ${_aiFree ? 'blue' : ''}" style="padding:4px 9px;${_aiFree ? '' : 'opacity:0.7;'}">⚔️ 自由狩獵</button>
       <button id="partyAiFollowBtn" class="mini-btn ${!_aiFree ? 'blue' : ''}" style="padding:4px 9px;${!_aiFree ? '' : 'opacity:0.7;'}">🛡️ 跟隨護衛</button>
+      <span style="font-size:10.5px;color:#475263;font-weight:700;">AI 名額 ${members.length}/${getAiPartySlots()}（免費 ${AI_PARTY_FREE_SLOTS} 名）</span>
+      ${aiSlotUnlockCost() !== null ? `<button id="partyAiUnlockBtn" class="mini-btn amber" style="padding:4px 9px;">💎 ${aiSlotUnlockCost()} 解鎖 +1 名額</button>` : '<span style="font-size:10.5px;color:#1b5e3c;font-weight:800;">AI 名額已全解鎖</span>'}
     </div>`;
     const tiersHtml = [2, 4, 6, 8, 10, 12, 15].map(n => {
       const pct = Math.round((PARTY_EXP_TABLE[n] - 1) * 100);
@@ -11131,6 +11143,18 @@
         toast('🛡️ AI 隊友已切換為「跟隨護衛」模式', '#93c5fd');
         openPartyModal();
       });
+      body.querySelector('#partyAiUnlockBtn')?.addEventListener('click', () => {
+        const cost = aiSlotUnlockCost();
+        if (cost === null) return;
+        if ((Number(player.diamonds) || 0) < cost) { toast(`💎 鑽石不足（需 ${cost}，目前 ${Number(player.diamonds) || 0}）`, '#fca5a5'); return; }
+        if (!confirm(`確定花費 💎 ${cost} 鑽石解鎖 +1 AI 隊友名額？（目前 ${getAiPartySlots()} 名）`)) return;
+        player.diamonds = (Number(player.diamonds) || 0) - cost;
+        player.aiSlotsUnlocked = (Math.floor(Number(player.aiSlotsUnlocked) || 0)) + 1;
+        toast(`🎉 AI 隊友名額提升至 ${getAiPartySlots()} 名！`, '#fde047');
+        updateHud();
+        if (currentAccount) saveCurrentAccount(true);
+        openPartyModal();
+      });
       body.querySelectorAll('[data-pm-toggle]').forEach(btn => btn.addEventListener('click', () => {
         const id = btn.dataset.pmToggle;
         const cur = getPartyMembers();
@@ -11140,6 +11164,8 @@
           cur.splice(idx, 1);
           delete partyStates[id];
           toast(`${def.name} 已離開隊伍（目前 EXP +${getPartyExpBonusPct()}%）`, '#cbd5e1');
+        } else if (cur.length >= getAiPartySlots()) {
+          toast(`🔒 AI 隊友名額已滿（${getAiPartySlots()} 名），可用 💎 ${aiSlotUnlockCost()} 鑽石解鎖 +1 名額`, '#fca5a5');
         } else if (cur.length < PARTY_MAX - 1) {
           cur.push(id);
           syncPartyToPlayer();
@@ -11150,7 +11176,7 @@
         openPartyModal();
       }));
       body.querySelector('#btnPartyFill')?.addEventListener('click', () => {
-        player.party = PARTY_ROSTER.slice(0, PARTY_MAX - 1).map(r => r.id);
+        player.party = PARTY_ROSTER.slice(0, getAiPartySlots()).map(r => r.id); // v3085 fill only unlocked AI slots
         syncPartyToPlayer();
         updateHud();
         if (currentAccount) saveCurrentAccount(true);
@@ -12205,6 +12231,7 @@
       passiveLevels: (player.passiveLevels && typeof player.passiveLevels === 'object') ? { ...player.passiveLevels } : {},
       realmClaimed: Array.isArray(player.realmClaimed) ? player.realmClaimed.slice() : [],
       party: getPartyMembers().slice(),
+      aiSlotsUnlocked: Math.max(0, Math.floor(Number(player.aiSlotsUnlocked) || 0)),
       statPts: player.statPts,
       stats: Object.assign({}, player.stats),
       potHp: player.potHp,
@@ -12282,6 +12309,8 @@
     player.passiveLevels = (data.passiveLevels && typeof data.passiveLevels === 'object') ? { ...data.passiveLevels } : {};
     player.realmClaimed = Array.isArray(data.realmClaimed) ? data.realmClaimed.slice() : [];
     player.party = Array.isArray(data.party) ? data.party.filter(id => PARTY_ROSTER.some(r => r.id === id)).slice(0, PARTY_MAX - 1) : [];
+    // v3085: grandfather companions recruited before slot unlock existed
+    player.aiSlotsUnlocked = Math.max(Math.max(0, Math.floor(Number(data.aiSlotsUnlocked) || 0)), Math.max(0, player.party.length - AI_PARTY_FREE_SLOTS));
     player.statPts = Math.max(0, Number(data.statPts) || 0);
     player.stats = Object.assign({}, CLASSES[player.classId].base, data.stats || {});
     player.potHp = Math.max(0, Number(data.potHp) || 0);
@@ -17100,6 +17129,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3085（2026-12-27）', '・AI 隊友名額改為<b>免費 4 名＋鑽石逐格解鎖</b>（💎30 起、每格 +20，上限 14 名）；已招募的舊隊友全數保留不收回。真人組隊上限仍為 15 人。') +
         card('📰 v3084（2026-12-27）', '・角色與其他玩家<b>名牌加上深色描邊</b>，在亮色地形與寵物聚集時更易讀。') +
         card('📰 v3083（2026-12-27）', '・新增 <b>99 級終極武器合成</b>（裝備商處，攻擊 +25%）；遊戲指南補齊自由快捷列、武器合成、交易所擺攤、圖鑑與簽到說明。') +
         card('📰 v3082（2026-12-27）', '・AI 輔助隊友會在戰鬥中<b>自動施放增益</b>：吟遊詩人戰歌（攻擊提升）、聖職者聖盾（防禦提升）、德魯伊甘露（回復＋護盾），每 20 秒一次；遠程隊友站位判定修正。') +
@@ -17545,7 +17575,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3084; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3085; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
