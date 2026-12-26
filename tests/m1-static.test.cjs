@@ -373,3 +373,10 @@ test('system toast mute toggle and guide fix (v3088)', () => {
   assert.match(index, /免費 4 名，更多名額以鑽石逐格解鎖/);
   assert.match(index, /v3088/);
 });
+
+test('awakened medal equipment slot (v3089)', () => {
+  assert.match(index, /'ring', 'medal'\]/);
+  assert.match(index, /medal: \{ name: '勳章'/);
+  assert.match(index, /slot === 'medal'/);
+  assert.match(index, /v3089/);
+});
