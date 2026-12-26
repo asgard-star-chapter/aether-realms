@@ -15432,7 +15432,7 @@
             else { rp.swingAnim = 0.24; }
           }
         } else if (msg.type === 'chat') {
-          const scLabel = msg.scope === 'world' ? '[世界]' : (msg.scope === 'guild' ? '[公會]' : '[地圖]');
+          const scLabel = msg.scope === 'world' ? '[世界]' : (msg.scope === 'guild' ? '[公會]' : (msg.scope === 'party' ? '[隊伍]' : '[地圖]'));
           const scCol = msg.scope === 'world' ? '#f5d68a' : '#a8d1f7';
           appendMmoChat(`${scLabel} ${msg.name}:`, msg.text, scCol);
           if (msg.id === mmoMyId) {
@@ -15774,6 +15774,8 @@
         const gm = text.match(/^\/guild\s+(create|join|leave|list)(?:\s+(.+))?$/i);
         if (gm) { mmoSend({ type: 'guild_' + gm[1].toLowerCase(), name: (gm[2] || '').trim() }); return; }
         if (window.__activeChatTab === 'guild') { mmoSend({ type: 'guild_chat', text }); return; }
+        if (window.__activeChatTab === 'party') { mmoSend({ type: 'chat', scope: 'party', text }); return; }
+        if (window.__activeChatTab === 'world') { mmoSend({ type: 'chat', scope: 'world', text }); return; }
         mmoSend({ type: 'chat', scope: mmoScope, text });
       } else {
         appendMmoChat('[我]', text, '#f5d68a');
