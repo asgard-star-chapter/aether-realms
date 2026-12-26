@@ -128,3 +128,9 @@ test('guild persistence load save delete', () => {
   const srv = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
   assert.match(db, /CREATE TABLE IF NOT EXISTS guilds/); assert.match(db, /loadGuilds/); assert.match(srv, /db\.loadGuilds/); assert.match(srv, /db\.saveGuild/);
 });
+
+test('party chat channel and character name uniqueness', () => {
+  assert.match(server, /scope === 'party'/);
+  assert.match(server, /NAME_TAKEN/);
+  assert.match(index, /scope: 'party'/);
+});

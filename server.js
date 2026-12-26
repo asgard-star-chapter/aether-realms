@@ -138,6 +138,21 @@ function getBearerToken(req) {
 async function saveCharSafe(userId, data, expectedUpdatedAt) {
   if (!userId || !data || typeof data !== 'object') return null;
   if (JSON.stringify(data).length > MAX_BODY_BYTES - 1024) return null;
+  // Character name uniqueness: reject new names already used by another account.
+  const rosterOf = d => (d && Array.isArray(d.roster) ? d.roster : (d && d.name ? [d] : []));
+  const myNames = rosterOf(data).map(c => String(c && c.name || '').trim()).filter(Boolean);
+  if (myNames.length) {
+    const prev = await db.getCharacter(userId).catch(() => null);
+    const prevNames = new Set(rosterOf(prev && prev.data).map(c => String(c && c.name || '').trim()));
+    const fresh = myNames.filter(n => !prevNames.has(n));
+    if (fresh.length) {
+      const all = await db.getLeaderboardCharacters(1000).catch(() => []);
+      const taken = new Set();
+      for (const rec of all) { if (String(rec.userId) === String(userId)) continue; for (const c of rosterOf(rec.data)) taken.add(String(c && c.name || '').trim()); }
+      const dup = fresh.find(n => taken.has(n));
+      if (dup) { const e = new Error('NAME_TAKEN'); e.code = 'NAME_TAKEN'; e.charName = dup; throw e; }
+    }
+  }
   return db.saveCharacter(userId, data, expectedUpdatedAt);
 }
 
@@ -1245,9 +1260,13 @@ wss.on('connection', (ws) => {
       const text = cleanText(msg.text, 100);
       if (!text) return;
       p.lastChatAt = now;
-      const scope = msg.scope === 'world' ? 'world' : 'map';
+      const scope = msg.scope === 'world' ? 'world' : (msg.scope === 'party' ? 'party' : 'map');
       const packet = { type: 'chat', id, name: p.name, cls: p.cls, lv: p.lv, channel: p.channel, mapId: p.mapId, scope, text, ts: now };
       if (scope === 'world') broadcastAll(packet);
+      else if (scope === 'party') {
+        if (!p.partyId || !parties.has(p.partyId)) { send(ws, { type: 'error', message: '尚未加入隊伍，無法使用隊伍頻道' }); return; }
+        for (const pid of parties.get(p.partyId)) { const m = players.get(pid); if (m) send(m.ws, packet); }
+      }
       else broadcastRoom(p.roomKey, packet);
     }
   });
