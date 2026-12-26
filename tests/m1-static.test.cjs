@@ -72,7 +72,7 @@ test('M2 mobile controls, HUD separation, quest credit, version file', () => {
   assert.match(html, /#touchPad \{ position: fixed !important; display: grid !important;/);
   assert.match(html, /_questByMap\[currentMapId\]/);
   assert.match(server, /'\/version\.json'/);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version, 3069);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version, 3070);
 });
 
 test('quest auto-path uses A* waypoint routing', () => {
@@ -194,4 +194,10 @@ test('inventory items can be enhanced without equipping', () => {
   assert.match(index, /data-enh5-inv/);
   assert.match(index, /背包裝備（免穿戴直接強化）/);
   assert.match(index, /v3069/);
+});
+
+test('world boss hit capped and rate limited, gear delta shows score', () => {
+  assert.match(server, /_wbCap = 500 \+ p\.lv \* p\.lv \* 20/);
+  assert.ok(!/Math\.min\(2000000/.test(server));
+  assert.match(index, /評分 \$\{ds > 0/);
 });
