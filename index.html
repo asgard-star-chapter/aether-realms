@@ -15408,6 +15408,12 @@
           openAuctionModal();
         } else if (msg.type === 'tradeComplete') {
           applyTradeComplete(msg);
+        } else if (msg.type === 'guildState') {
+          player.guildName = msg.guild?.name || '';
+          appendMmoChat('[公會]', msg.guild ? `公會【${msg.guild.name}】會長 ${msg.guild.leader}，成員 ${msg.guild.members} 人` : '已離開公會', '#86efac');
+          toast(msg.guild ? `🏰 公會【${msg.guild.name}】` : '已離開公會', '#86efac');
+        } else if (msg.type === 'guildList') {
+          appendMmoChat('[公會]', (msg.guilds?.length ? msg.guilds.map(g => `${g.name}（${g.members}人）`).join('、') : '尚無公會，輸入 /guild create 名稱 建立'), '#86efac');
         } else if (msg.type === 'partyState') {
           mmoPartyId = msg.partyId || '';
           mmoPartyMembers = Array.isArray(msg.members) ? msg.members : [];
@@ -15426,7 +15432,7 @@
             else { rp.swingAnim = 0.24; }
           }
         } else if (msg.type === 'chat') {
-          const scLabel = msg.scope === 'world' ? '[世界]' : '[地圖]';
+          const scLabel = msg.scope === 'world' ? '[世界]' : (msg.scope === 'guild' ? '[公會]' : '[地圖]');
           const scCol = msg.scope === 'world' ? '#f5d68a' : '#a8d1f7';
           appendMmoChat(`${scLabel} ${msg.name}:`, msg.text, scCol);
           if (msg.id === mmoMyId) {
@@ -15765,6 +15771,9 @@
       if (!text) return;
       inp.value = '';
       if (mmoStatus === 'online') {
+        const gm = text.match(/^\/guild\s+(create|join|leave|list)(?:\s+(.+))?$/i);
+        if (gm) { mmoSend({ type: 'guild_' + gm[1].toLowerCase(), name: (gm[2] || '').trim() }); return; }
+        if (window.__activeChatTab === 'guild') { mmoSend({ type: 'guild_chat', text }); return; }
         mmoSend({ type: 'chat', scope: mmoScope, text });
       } else {
         appendMmoChat('[我]', text, '#f5d68a');
