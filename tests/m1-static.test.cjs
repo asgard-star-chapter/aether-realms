@@ -138,3 +138,13 @@ test('party chat channel and character name uniqueness', () => {
 test('quest navigation priority over auto-hunt while travelling', () => {
   assert.match(index, /_questTravelling/);
 });
+
+test('name uniqueness reads characters roster, points guard, no wall-editor entry', () => {
+  const srv = read('server.js'); const db = read('db.js');
+  assert.match(srv, /Array\.isArray\(d\.characters\) \? d\.characters/);
+  assert.match(srv, /name-available/); assert.match(db, /isCharacterNameTaken/);
+  assert.match(index, /點能力點數未分配/);
+  assert.match(index, /name-available\?name=/);
+  // Wall-editor dev tool has no player-facing entry point left.
+  assert.ok(!/toggleWallEditor\(true\)|toggleWallEditor\(\)/.test(index));
+});

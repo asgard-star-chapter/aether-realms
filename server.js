@@ -138,19 +138,26 @@ function getBearerToken(req) {
 async function saveCharSafe(userId, data, expectedUpdatedAt) {
   if (!userId || !data || typeof data !== 'object') return null;
   if (JSON.stringify(data).length > MAX_BODY_BYTES - 1024) return null;
-  // Character name uniqueness: reject new names already used by another account.
-  const rosterOf = d => (d && Array.isArray(d.roster) ? d.roster : (d && d.name ? [d] : []));
+  // Character name uniqueness: reject new names already used by another
+  // account, or duplicated within this roster beyond what was already saved.
+  // Roster saves store characters under `characters` (legacy flat saves are
+  // the character itself); reading only `roster` silently disabled this.
+  const rosterOf = d => (!d || typeof d !== 'object' ? []
+    : Array.isArray(d.characters) ? d.characters
+    : Array.isArray(d.roster) ? d.roster
+    : (d.name ? [d] : []));
+  const nameKey = n => String(n || '').trim().toLowerCase();
   const myNames = rosterOf(data).map(c => String(c && c.name || '').trim()).filter(Boolean);
   if (myNames.length) {
     const prev = await db.getCharacter(userId).catch(() => null);
-    const prevNames = new Set(rosterOf(prev && prev.data).map(c => String(c && c.name || '').trim()));
-    const fresh = myNames.filter(n => !prevNames.has(n));
-    if (fresh.length) {
-      const all = await db.getLeaderboardCharacters(1000).catch(() => []);
-      const taken = new Set();
-      for (const rec of all) { if (String(rec.userId) === String(userId)) continue; for (const c of rosterOf(rec.data)) taken.add(String(c && c.name || '').trim()); }
-      const dup = fresh.find(n => taken.has(n));
-      if (dup) { const e = new Error('NAME_TAKEN'); e.code = 'NAME_TAKEN'; e.charName = dup; throw e; }
+    const prevCount = new Map();
+    for (const c of rosterOf(prev && prev.data)) { const k = nameKey(c && c.name); if (k) prevCount.set(k, (prevCount.get(k) || 0) + 1); }
+    const seen = new Map(); const fresh = [];
+    for (const n of myNames) { const k = nameKey(n); const c = (seen.get(k) || 0) + 1; seen.set(k, c); if (c > (prevCount.get(k) || 0)) fresh.push(n); }
+    for (const n of fresh) {
+      const taken = (seen.get(nameKey(n)) > Math.max(1, prevCount.get(nameKey(n)) || 0))
+        || await db.isCharacterNameTaken(nameKey(n), userId);
+      if (taken) { const e = new Error('NAME_TAKEN'); e.code = 'NAME_TAKEN'; e.charName = n; throw e; }
     }
   }
   return db.saveCharacter(userId, data, expectedUpdatedAt);
@@ -747,6 +754,19 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (reqUrl === '/api/character/name-available' && req.method === 'GET') {
+    const auth = verifyToken(getBearerToken(req));
+    if (!auth) { sendJson(res, 401, { ok: false, error: '請先登入帳號' }); return; }
+    try {
+      const q = new URL(req.url, 'http://localhost').searchParams;
+      const name = String(q.get('name') || '').trim();
+      if (name.length < 2 || name.length > 10) { sendJson(res, 400, { ok: false, error: '角色名字請輸入 2～10 個字' }); return; }
+      const taken = await db.isCharacterNameTaken(name.toLowerCase(), auth.uid);
+      sendJson(res, 200, { ok: true, name, available: !taken });
+    } catch { sendJson(res, 500, { ok: false, error: '名字檢查失敗，請稍後再試' }); }
+    return;
+  }
+
   if (reqUrl === '/api/character' && req.method === 'POST') {
     const auth = verifyToken(getBearerToken(req));
     if (!auth) { sendJson(res, 401, { ok: false, error: '請先登入帳號' }); return; }
@@ -756,7 +776,8 @@ const server = http.createServer(async (req, res) => {
       if (!updatedAt) { sendJson(res, 400, { ok: false, error: '存檔資料無效或超過大小上限' }); return; }
       sendJson(res, 200, { ok: true, updatedAt });
     } catch (e) {
-      if (e.code === 'SAVE_CONFLICT') sendJson(res, 409, { ok: false, code: e.code, error: '雲端存檔衝突，請重新登入後再試，原有資料未被覆蓋' });
+      if (e.code === 'NAME_TAKEN') sendJson(res, 409, { ok: false, code: e.code, error: `角色名稱「${e.charName || ''}」已被使用，請換一個名字再建立` });
+      else if (e.code === 'SAVE_CONFLICT') sendJson(res, 409, { ok: false, code: e.code, error: '雲端存檔衝突，請重新登入後再試，原有資料未被覆蓋' });
       else sendJson(res, e.message === 'PAYLOAD_TOO_LARGE' ? 413 : 500, { ok: false, error: '雲端存檔失敗' });
     }
     return;
@@ -835,7 +856,7 @@ wss.on('connection', (ws) => {
         const updatedAt = await saveCharSafe(p.accountId, msg.data, msg.expectedUpdatedAt);
         if (updatedAt) send(ws, { type: 'charSaved', updatedAt });
         else send(ws, { type: 'error', message: '雲端存檔失敗（資料格式無效）' });
-      } catch (e) { send(ws, { type: 'error', code: e.code === 'SAVE_CONFLICT' ? e.code : undefined, message: e.code === 'SAVE_CONFLICT' ? '雲端存檔衝突，請重新登入，原有資料未被覆蓋' : '資料庫寫入失敗，請稍後再試' }); }
+      } catch (e) { send(ws, { type: 'error', code: (e.code === 'SAVE_CONFLICT' || e.code === 'NAME_TAKEN') ? e.code : undefined, message: e.code === 'NAME_TAKEN' ? `角色名稱「${e.charName || ''}」已被使用，請換一個名字再建立` : e.code === 'SAVE_CONFLICT' ? '雲端存檔衝突，請重新登入，原有資料未被覆蓋' : '資料庫寫入失敗，請稍後再試' }); }
       return;
     }
     if (msg.type === 'load_char') {

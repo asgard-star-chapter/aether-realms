@@ -117,6 +117,16 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     assert.equal((await request('/api/character', { token: secondUser.data.token })).data.character, null);
     const current = await request('/api/character', { token });
     assert.deepEqual(current.data.character, roster(2, 612));
+    // Character name uniqueness across accounts + within one roster.
+    const availOther = await request('/api/character/name-available?name=' + encodeURIComponent('銀月奧丁'), { token: secondUser.data.token });
+    assert.equal(availOther.data.available, false);
+    const availOwn = await request('/api/character/name-available?name=' + encodeURIComponent('銀月奧丁'), { token });
+    assert.equal(availOwn.data.available, true);
+    const dupSave = await request('/api/character', { token: secondUser.data.token, body: { data: roster(1, 120), expectedUpdatedAt: null } });
+    assert.equal(dupSave.status, 409); assert.equal(dupSave.data.code, 'NAME_TAKEN');
+    const selfDup = roster(2, 612); selfDup.characters[1] = { ...selfDup.characters[1], name: '銀月奧丁' };
+    const selfDupSave = await request('/api/character', { token, body: { data: selfDup, expectedUpdatedAt: version2 } });
+    assert.equal(selfDupSave.status, 409); assert.equal(selfDupSave.data.code, 'NAME_TAKEN');
     socket = socketClient(server.base);
     await once(socket.ws, 'open');
     socket.send({ type: 'join', token, name: '銀月奧丁', cls: 'vanguard', mapId: 'town', channel: 1 });

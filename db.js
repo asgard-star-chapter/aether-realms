@@ -236,6 +236,17 @@ function createStore(dataDir) {
         const { rows } = await pool.query('SELECT user_id, data, updated_at FROM characters ORDER BY updated_at DESC LIMIT $1', [limit]);
         return rows.map(r => ({ userId: r.user_id, data: r.data, updatedAt: Number(r.updated_at) }));
       },
+      async isCharacterNameTaken(nameKey, excludeUserId) {
+        const { rows } = await pool.query(
+          `SELECT user_id FROM characters
+           WHERE user_id <> $2 AND EXISTS (
+             SELECT 1 FROM jsonb_array_elements(
+               CASE WHEN jsonb_typeof(data->'characters') = 'array' THEN data->'characters'
+                    ELSE jsonb_build_array(data) END) AS c
+             WHERE lower(btrim(c->>'name')) = $1)
+           LIMIT 1`, [nameKey, excludeUserId || '']);
+        return rows.length > 0;
+      },
       async getCounts() {
         const [uRes, cRes, tRes] = await Promise.all([
           pool.query('SELECT COUNT(*)::int AS cnt FROM users'),
@@ -377,6 +388,14 @@ function createStore(dataDir) {
         .map(([userId, rec]) => ({ userId, data: rec.data, updatedAt: rec.updatedAt || 0 }))
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .slice(0, limit);
+    },
+    async isCharacterNameTaken(nameKey, excludeUserId) {
+      for (const [uid, rec] of Object.entries(characters)) {
+        if (String(uid) === String(excludeUserId)) continue;
+        const list = Array.isArray(rec?.data?.characters) ? rec.data.characters : [rec?.data];
+        for (const c of list) if (String(c?.name || '').trim().toLowerCase() === nameKey) return true;
+      }
+      return false;
     },
     async getCounts() {
       return {
