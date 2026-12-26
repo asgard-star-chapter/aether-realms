@@ -210,3 +210,12 @@ test('server-authoritative equipment drop roll', () => {
   assert.match(index, /Array\.isArray\(msg\.dropItems\)/);
   assert.match(index, /v3071/);
 });
+
+test('guild panel UI and guide coverage', () => {
+  assert.match(index, /function openGuildModal/);
+  assert.match(index, /data-mm="guild"/);
+  assert.match(index, /guild: typeof openGuildModal/);
+  assert.match(index, /data-guild-join/);
+  assert.match(index, /card\('🏰 公會'/);
+  assert.match(index, /v3072/);
+});
