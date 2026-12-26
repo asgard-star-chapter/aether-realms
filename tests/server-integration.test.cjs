@@ -136,10 +136,6 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     assert.deepEqual(loaded.character, roster(2, 612));
     socket.send({ type: 'save_char', data: roster(1, 120), expectedUpdatedAt: version1 });
     await socket.take('error', e => e.code === 'SAVE_CONFLICT');
-    for (const type of ['trade_request','trade_accept','trade_update','trade_lock','trade_confirm','auction_create','auction_cancel','auction_buy','auction_claim']) {
-      socket.send({ type });
-      await socket.take('error', e => e.code === 'ECONOMY_MAINTENANCE');
-    }
     socket.send({ type: 'auction_list_get' });
     await socket.take('auctionData');
     const race = await Promise.all([700, 800].map(gold => request('/api/character', { token, body: { data: roster(3, gold), expectedUpdatedAt: version2 } })));
@@ -151,22 +147,87 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     // Whisper + presence: second player joins, receives whisper only, presence reports online.
     const socket2 = socketClient(server.base);
     await once(socket2.ws, 'open');
-    socket2.send({ type: 'join', token: secondUser.data.token, name: '星界旅人', cls: 'mage', mapId: 'town', channel: 1 });
+    socket2.send({ type: 'join', token: secondUser.data.token, name: '拍賣旅人', cls: 'mage', mapId: 'town', channel: 1 });
     await socket2.take('welcome');
-    socket.send({ type: 'chat', scope: 'whisper', to: '星界旅人', text: '密語測試' });
+    socket.send({ type: 'chat', scope: 'whisper', to: '拍賣旅人', text: '密語測試' });
     const whisper = await socket2.take('chat', m => m.scope === 'whisper');
     assert.equal(whisper.text, '密語測試'); assert.equal(whisper.name, '銀月奧丁');
     const echo = await socket.take('chat', m => m.scope === 'whisperOut');
-    assert.equal(echo.toName, '星界旅人');
-    socket.send({ type: 'presence', names: ['星界旅人', '不存在的人'] });
+    assert.equal(echo.toName, '拍賣旅人');
+    socket.send({ type: 'presence', names: ['拍賣旅人', '不存在的人'] });
     const presence = await socket.take('presence');
-    assert.deepEqual(presence.online, ['星界旅人']);
+    assert.deepEqual(presence.online, ['拍賣旅人']);
+    // --- Authoritative economy: trade + auction against saved rosters ---
+    const join2 = await socket.take('playerJoin', m => m.player.name === '拍賣旅人');
+    const item = { uid: 'econ-1', name: '測試劍', slot: 'weapon', lv: 5, atk: 10 };
+    const sellerSave = await request('/api/character', { token: secondUser.data.token, body: {
+      data: { __isRoster: true, activeCharSlot: 0, characters: [{ name: '拍賣旅人', classId: 'mage', lv: 5, gold: 500, inventory: [item] }] },
+      expectedUpdatedAt: null } });
+    assert.equal(sellerSave.status, 200);
+    const goldBefore = (await request('/api/character', { token })).data.character.characters[0].gold;
+    socket.send({ type: 'trade_request', targetId: join2.player.id });
+    const invite = await socket2.take('tradeInvite');
+    socket2.send({ type: 'trade_accept', fromId: invite.fromId });
+    await socket.take('tradeState'); await socket2.take('tradeState');
+    socket.send({ type: 'trade_update', gold: 100, items: [] });
+    await socket.take('tradeState'); await socket2.take('tradeState');
+    socket2.send({ type: 'trade_update', gold: 0, items: [item] });
+    await socket.take('tradeState'); await socket2.take('tradeState');
+    socket.send({ type: 'trade_lock' }); socket2.send({ type: 'trade_lock' });
+    await socket.take('tradeState', m => m.sides.a.locked && m.sides.b.locked);
+    socket.send({ type: 'trade_confirm' }); socket2.send({ type: 'trade_confirm' });
+    const done1 = await socket.take('tradeComplete');
+    const done2 = await socket2.take('tradeComplete');
+    assert.ok(Number.isSafeInteger(done1.revision) && Number.isSafeInteger(done2.revision));
+    let c1 = (await request('/api/character', { token })).data.character.characters[0];
+    let c2 = (await request('/api/character', { token: secondUser.data.token })).data.character.characters[0];
+    assert.equal(c1.gold, goldBefore - 100); assert.equal(c1.inventory[0].uid, 'econ-1');
+    assert.equal(c2.gold, 600); assert.equal(c2.inventory.length, 0);
+    // Fabricated auction item must be rejected (not in saved inventory).
+    socket2.send({ type: 'auction_create', item: { uid: 'fake-1', name: '偽造神裝' }, price: 1 });
+    await socket2.take('error', e => /找不到該道具/.test(e.message));
+    // List -> buy -> claim, all settled in saved rosters.
+    socket.send({ type: 'auction_create', item, price: 200 });
+    const listed = await socket.take('auctionListed');
+    c1 = (await request('/api/character', { token })).data.character.characters[0];
+    assert.equal(c1.inventory.length, 0);
+    socket2.send({ type: 'auction_buy', id: listed.listing.id });
+    const bought = await socket2.take('auctionBought');
+    assert.ok(Number.isSafeInteger(bought.revision));
+    c2 = (await request('/api/character', { token: secondUser.data.token })).data.character.characters[0];
+    assert.equal(c2.gold, 400); assert.equal(c2.inventory[0].uid, 'econ-1');
+    socket.send({ type: 'auction_claim' });
+    const claimed = await socket.take('auctionClaimed');
+    assert.equal(claimed.gold, 200);
+    c1 = (await request('/api/character', { token })).data.character.characters[0];
+    assert.equal(c1.gold, goldBefore - 100 + 200);
+    // Own-listing buy + insufficient gold + cancel returns the item.
+    socket2.send({ type: 'auction_create', item, price: 99999 });
+    const listed2 = await socket2.take('auctionListed');
+    socket2.send({ type: 'auction_buy', id: listed2.listing.id });
+    await socket2.take('error', e => /自己上架/.test(e.message));
+    socket.send({ type: 'auction_buy', id: listed2.listing.id });
+    await socket.take('error', e => /金幣不足/.test(e.message));
+    socket2.send({ type: 'auction_cancel', id: listed2.listing.id });
+    await socket2.take('auctionCancelled');
+    c2 = (await request('/api/character', { token: secondUser.data.token })).data.character.characters[0];
+    assert.equal(c2.inventory[0].uid, 'econ-1');
+    // Guests cannot move assets.
+    const guest = socketClient(server.base);
+    await once(guest.ws, 'open');
+    guest.send({ type: 'join', name: '訪客甲', cls: 'vanguard', mapId: 'town', channel: 1 });
+    await guest.take('welcome');
+    guest.send({ type: 'auction_claim' });
+    await guest.take('error', e => /登入雲端帳號/.test(e.message));
+    guest.send({ type: 'trade_request', targetId: join2.player.id });
+    await guest.take('error', e => /登入雲端帳號/.test(e.message));
+    guest.ws.close();
     socket2.ws.close();
     const closed = once(socket.ws, 'close'); socket.ws.close(); await closed; socket = null;
     await server.stop(); server = await start(dir, postgres);
     const restored = await request('/api/character', { token });
-    assert.deepEqual(restored.data.character, after.data.character);
-    assert.equal(restored.data.updatedAt, after.data.updatedAt);
+    assert.equal(restored.data.character.characters[0].gold, goldBefore + 100);
+    assert.ok(restored.data.updatedAt > after.data.updatedAt);
     if (postgres) {
       pool = new Pool({ connectionString: postgres, ssl: false });
       const history = await pool.query('SELECT h.data FROM character_save_history h JOIN users u ON u.id=h.user_id WHERE u.username=$1 ORDER BY h.id', [user]);

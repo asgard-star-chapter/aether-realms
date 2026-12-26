@@ -72,7 +72,7 @@ test('M2 mobile controls, HUD separation, quest credit, version file', () => {
   assert.match(html, /#touchPad \{ position: fixed !important; display: grid !important;/);
   assert.match(html, /_questByMap\[currentMapId\]/);
   assert.match(server, /'\/version\.json'/);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version, 3067);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version, 3068);
 });
 
 test('quest auto-path uses A* waypoint routing', () => {
@@ -175,4 +175,16 @@ test('teleport list and quest teleport share map level gate', () => {
   assert.match(index, /player\.lv < getMapReqLv\(m\.id\)/);
   assert.match(index, /coords\[id\] \|\| \[18, 25\]/);
   assert.match(index, /任務目標地圖/);
+});
+
+test('authoritative economy: atomic trade/auction, cloud-only, revision sync', () => {
+  const db = read('db.js');
+  assert.ok(!/ECONOMY_MAINTENANCE/.test(server));
+  for (const fn of ['economyTrade','auctionCreateAtomic','auctionCancelAtomic','auctionBuyAtomic','claimPayoutAtomic']) {
+    assert.equal((db.match(new RegExp('async ' + fn, 'g')) || []).length, 2, fn + ' in PG+JSON');
+    assert.match(server, new RegExp('db\\.' + fn));
+  }
+  assert.match(server, /雙方都需登入雲端帳號才能交易/);
+  assert.match(index, /applyEconomyRevision/);
+  assert.match(index, /economyPreSave/);
 });
