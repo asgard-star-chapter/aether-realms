@@ -327,3 +327,9 @@ test('ultimate weapon forge tier and guide completion (v3083)', () => {
   assert.match(index, /card\('⚙️ 自由快捷列與 🔥 武器合成'/);
   assert.match(index, /v3083/);
 });
+
+test('outlined player nameplates (v3084)', () => {
+  assert.match(index, /strokeText\(player\.name/);
+  assert.match(index, /strokeText\(`Lv\.\$\{rp\.lv\}/);
+  assert.match(index, /v3084/);
+});
