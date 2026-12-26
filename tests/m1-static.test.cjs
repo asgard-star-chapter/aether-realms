@@ -380,3 +380,9 @@ test('awakened medal equipment slot (v3089)', () => {
   assert.match(index, /slot === 'medal'/);
   assert.match(index, /v3089/);
 });
+
+test('guide lists 13 equipment slots incl medal (v3090)', () => {
+  assert.match(index, /13 部位手繪裝備/);
+  assert.doesNotMatch(index, /12 部位手繪裝備/);
+  assert.match(index, /v3090/);
+});
