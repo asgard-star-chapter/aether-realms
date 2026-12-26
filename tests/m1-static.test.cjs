@@ -297,3 +297,11 @@ test('free hotbar slots persist and bind keys 5-8 (v3079)', () => {
   assert.match(index, /player\.hotbar = Array\.isArray\(data\.hotbar\)/);
   assert.match(index, /v3079/);
 });
+
+test('flame weapon forge gates and consumes materials (v3080)', () => {
+  assert.match(index, /function forgeFlameWeapon/);
+  assert.match(index, /player\.lv < 81/);
+  assert.match(index, /faithPts \|\| 0\) < 300/);
+  assert.match(index, /flame: true/);
+  assert.match(index, /v3080/);
+});
