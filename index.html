@@ -17129,6 +17129,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3086（2026-12-27）', '・新增<b>每日維護公告</b>：每天 04:00（台北時間）維護約 10 分鐘，提前 30／10／5／1 分鐘全服公告＋畫面倒數橫幅提醒存檔。') +
         card('📰 v3085（2026-12-27）', '・AI 隊友名額改為<b>免費 4 名＋鑽石逐格解鎖</b>（💎30 起、每格 +20，上限 14 名）；已招募的舊隊友全數保留不收回。真人組隊上限仍為 15 人。') +
         card('📰 v3084（2026-12-27）', '・角色與其他玩家<b>名牌加上深色描邊</b>，在亮色地形與寵物聚集時更易讀。') +
         card('📰 v3083（2026-12-27）', '・新增 <b>99 級終極武器合成</b>（裝備商處，攻擊 +25%）；遊戲指南補齊自由快捷列、武器合成、交易所擺攤、圖鑑與簽到說明。') +
@@ -17575,7 +17576,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3085; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3086; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -17716,6 +17717,24 @@
   // v3077: while playing, poll for a newer release and offer a non-blocking update banner
   // (startup check alone misses deploys during long sessions). Save first, then update.
   let _updDismissedUntil = 0;
+  async function pollMaintenanceNotice() { // v3086
+    try {
+      const res = await fetch('./health?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const info = await res.json();
+      const m = info && info.maintenance;
+      if (!m || !m.nextAt) return;
+      const minsLeft = Math.ceil((Number(m.nextAt) - Date.now()) / 60000);
+      const old = document.getElementById('arMaintBanner');
+      if (minsLeft > 30 || minsLeft < 0) { if (old) old.remove(); return; }
+      if (old) { old.querySelector('span').textContent = `🛠️ 每日維護 ${minsLeft} 分鐘後開始（04:00，約 ${m.windowMin || 10} 分鐘），請先存檔`; return; }
+      const bar = document.createElement('div');
+      bar.id = 'arMaintBanner';
+      bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top,0px));z-index:9998;background:rgba(43,30,16,.95);color:#fde68a;border:1.5px solid #d4af37;border-radius:10px;padding:7px 12px;font-size:12px;font-weight:800;box-shadow:0 4px 16px rgba(0,0,0,.4);max-width:92vw;text-align:center;';
+      bar.innerHTML = `<span>🛠️ 每日維護 ${minsLeft} 分鐘後開始（04:00，約 ${m.windowMin || 10} 分鐘），請先存檔</span>`;
+      document.body.appendChild(bar);
+    } catch (e) { /* offline: ignore */ }
+  }
   async function pollNewerVersion() {
     if (Date.now() < _updDismissedUntil) return;
     if (!((location.protocol === 'https:' || location.protocol === 'http:') && location.hostname)) return;
@@ -17746,7 +17765,7 @@
       document.body.appendChild(bar);
     } catch (e) {}
   }
-  setInterval(pollNewerVersion, 10 * 60 * 1000);
+  setInterval(() => { pollNewerVersion(); pollMaintenanceNotice(); }, 10 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pollNewerVersion(); });
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => runAutoUpdateCheck(false));

@@ -525,6 +525,44 @@ function finishWorldBoss(defeated) {
   worldBoss = null;
 }
 
+// v3086: scheduled daily maintenance (04:00 Asia/Taipei = 20:00 UTC).
+// AUTO_RESTART_DAILY=1 enables the actual graceful restart; otherwise only
+// announcements/countdown are served so the schedule is visible first.
+const MAINTENANCE_HOUR_UTC = 20;
+function nextMaintenanceAt(fromMs = Date.now()) {
+  const d = new Date(fromMs);
+  let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), MAINTENANCE_HOUR_UTC, 0, 0, 0);
+  if (t <= fromMs) t += 24 * 60 * 60 * 1000;
+  return t;
+}
+function maintenanceState() {
+  return {
+    nextAt: nextMaintenanceAt(),
+    windowMin: 10,
+    autoRestart: process.env.AUTO_RESTART_DAILY === '1',
+    tz: 'Asia/Taipei 04:00',
+  };
+}
+let maintenanceWarnedFor = 0;
+const maintenanceTimer = setInterval(() => {
+  const now = Date.now();
+  const at = nextMaintenanceAt(now - 60 * 1000); // tolerate the minute just passed
+  const minsLeft = Math.ceil((at - now) / 60000);
+  if ([30, 10, 5, 1].includes(minsLeft) && maintenanceWarnedFor !== at * 100 + minsLeft) {
+    maintenanceWarnedFor = at * 100 + minsLeft;
+    broadcastAll({
+      type: 'chat', id: '0', name: '維護公告', cls: 'vanguard', lv: 250, channel: 0, mapId: 'world', scope: 'world',
+      text: `【維護公告】每日維護將於 ${minsLeft} 分鐘後開始（04:00，約 10 分鐘），請先存檔並留意掉線重連。`,
+      ts: now,
+    });
+  }
+  if (process.env.AUTO_RESTART_DAILY === '1' && now >= at && now - at < 60 * 1000 && process.uptime() > 3600) {
+    console.log('[maintenance] scheduled daily restart');
+    setTimeout(() => process.exit(0), 1000);
+  }
+}, 20000);
+if (maintenanceTimer.unref) maintenanceTimer.unref();
+
 const worldBossTimer = setInterval(() => {
   const now = Date.now();
   if (!worldBoss) {
@@ -670,6 +708,7 @@ const server = http.createServer(async (req, res) => {
         savedCharacters: counts.savedCharacters,
         tradesLogged: counts.trades,
         worldBoss: publicWorldBossState(),
+        maintenance: maintenanceState(),
         uptimeSec: Math.round(process.uptime()),
       });
     } catch {
