@@ -5768,7 +5768,10 @@
     atk *= (1 + pb.atkPct);
     def *= (1 + pb.defPct + (mb.defPct || 0));
     atk *= (1 + (mb.atkPct || 0));
-    const zMaxHp = Math.round(jMaxHp * (1 + (zs.hpPct || 0) + (mb.hpPct || 0) + pb.hpPct));
+    const _gems = (player.gems && typeof player.gems === 'object') ? player.gems : {}; // v3106
+    atk *= (1 + (Number(_gems.atk) || 0) * 0.01 + ((player.mentor && player.mentor.id) ? (Number(player.mentor.lv) || 0) * 0.005 : 0)); // v3106+v3108
+    def *= (1 + (Number(_gems.def) || 0) * 0.01); // v3106
+    const zMaxHp = Math.round(jMaxHp * (1 + (zs.hpPct || 0) + (mb.hpPct || 0) + pb.hpPct + ((player.gems && Number(player.gems.hp)) || 0) * 0.01)); // v3106
     const zMaxMp = Math.round(jMaxMp * (1 + (mb.mpPct || 0) + pb.mpPct));
     const crit = Math.min(0.95, 0.08 + dex * 0.012 + (g.crit || 0) + petCrit + jb.crit + (zs.crit || 0) + pb.crit + (mb.crit || 0));
     const speed = cls.speed * (1 + (g.spdPct || 0) + (mb.spdAdd || 0) + pb.spdPct + (zs.movePct || 0)) * (player.buffGale > 0 ? 1.32 : 1);
@@ -11300,6 +11303,12 @@
           life: typeof openLifeModal === 'function' ? openLifeModal : null, // v3100
           mail: typeof openMailModal === 'function' ? openMailModal : null, // v3101
           arena: typeof openArenaModal === 'function' ? openArenaModal : null, // v3102
+          bounty: typeof openBountyModal === 'function' ? openBountyModal : null, // v3103
+          tower: typeof openTowerModal === 'function' ? openTowerModal : null, // v3104
+          salvage: typeof openSalvageModal === 'function' ? openSalvageModal : null, // v3105
+          gem: typeof openGemModal === 'function' ? openGemModal : null, // v3106
+          weekly: typeof openWeeklyModal === 'function' ? openWeeklyModal : null, // v3107
+          mentor: typeof openMentorModal === 'function' ? openMentorModal : null, // v3108
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -12061,6 +12070,254 @@
       }));
     });
   }
+
+  // v3103 懸賞任務：每日 3 張懸賞，討伐/BOSS 進度自動計入
+  const BOUNTIES = [
+    { id:'b_kill30', icon:'📜', name:'討伐懸賞・小試身手', kind:'kills', target:30, gold:600, faith:30 },
+    { id:'b_kill120', icon:'⚔️', name:'討伐懸賞・清剿野外', kind:'kills', target:120, gold:2000, faith:90 },
+    { id:'b_boss1', icon:'👹', name:'首領懸賞・討伐 BOSS', kind:'boss', target:1, gold:3000, faith:150 },
+  ];
+  function ensureBounty() {
+    const today = dailyToday();
+    if (!player.bounty || player.bounty.date !== today) player.bounty = { date: today, prog: {}, claimed: [] };
+    if (!player.bounty.prog) player.bounty.prog = {};
+    if (!Array.isArray(player.bounty.claimed)) player.bounty.claimed = [];
+    return player.bounty;
+  }
+  function advanceBounty(kind, n) {
+    const b = ensureBounty();
+    BOUNTIES.filter(x => x.kind === kind).forEach(x => { b.prog[x.id] = Math.min(x.target, (Number(b.prog[x.id]) || 0) + n); });
+  }
+  function openBountyModal() {
+    const b = ensureBounty();
+    const rows = BOUNTIES.map(x => {
+      const prog = Math.min(x.target, Number(b.prog[x.id]) || 0);
+      const claimed = b.claimed.includes(x.id), ready = prog >= x.target && !claimed;
+      const gold = x.gold + (player.lv || 1) * 10;
+      return `<div class="list-row" style="${ready ? 'border-color:#15803d;' : claimed ? 'opacity:0.7;' : ''}"><div>
+        <div style="font-weight:800;color:#92400e;font-size:12px;">${x.icon} ${x.name}（${prog}/${x.target}）</div>
+        <div style="font-size:10px;color:#5c4228;">獎勵 ${gold.toLocaleString()}G / ${x.faith} 信仰｜台北午夜重置</div></div>
+        ${claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : `<button data-bounty="${x.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${ready ? '' : 'disabled'}>領取</button>`}</div>`;
+    }).join('');
+    openModal('📜 懸賞任務', rows, (body) => {
+      body.querySelectorAll('[data-bounty]').forEach(btn => btn.addEventListener('click', () => {
+        const x = BOUNTIES.find(y => y.id === btn.dataset.bounty); const bb = ensureBounty();
+        if (!x || bb.claimed.includes(x.id) || (Number(bb.prog[x.id]) || 0) < x.target) return;
+        bb.claimed.push(x.id);
+        player.gold += x.gold + (player.lv || 1) * 10; player.faithPts += x.faith;
+        try { AudioFX.coin(); } catch (e) {}
+        toast(`📜 懸賞完成：${x.name}`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openBountyModal();
+      }));
+    });
+  }
+
+  // v3104 試煉之塔：逐層挑戰守塔幻影，每日 3 次，最高層永久保存
+  function ensureTower() {
+    const today = dailyToday();
+    if (!player.tower || typeof player.tower !== 'object') player.tower = { best: 0, date: today, used: 0 };
+    if (player.tower.date !== today) { player.tower.date = today; player.tower.used = 0; }
+    return player.tower;
+  }
+  function openTowerModal(resultText) {
+    const t = ensureTower(); const floor = (t.best || 0) + 1;
+    const left = Math.max(0, 3 - t.used);
+    const html = `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">最高抵達 <b>${t.best || 0}</b> 層｜今日剩餘 <b>${left}</b> 次（台北午夜重置）<br/>守塔幻影隨層數變強；每 5 層額外獎勵 💎 寶石碎片。</div>`
+      + (resultText ? `<div style="font-size:11px;background:rgba(20,62,40,0.12);border:1px solid #15803d;border-radius:8px;padding:6px 8px;margin-bottom:6px;">${resultText}</div>` : '')
+      + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🗼 第 ${floor} 層守塔幻影</div>
+         <div style="font-size:10px;color:#5c4228;">勝利獎勵 ${(300 + floor * 120).toLocaleString()}G / ${20 + floor * 8} 信仰${floor % 5 === 0 ? ' / 寶石碎片 ×3' : ''}</div></div>
+         <button data-tower="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${left <= 0 ? 'disabled' : ''}>挑戰</button></div>`;
+    openModal('🗼 試煉之塔', html, (body) => {
+      body.querySelectorAll('[data-tower]').forEach(btn => btn.addEventListener('click', () => {
+        const tt = ensureTower(); if (tt.used >= 3) return; tt.used++;
+        const fl = (tt.best || 0) + 1, mult = 0.8 + fl * 0.09;
+        const d = (typeof getDerivedStats === 'function') ? getDerivedStats() : { atk: 50, def: 20 };
+        const myAtk = Math.max(5, Number(d.atk) || 50), myDef = Math.max(0, Number(d.def) || 0);
+        const myHp = Math.max(50, Number(player.maxHp) || 150);
+        const foeHp = myHp * mult * (0.9 + Math.random() * 0.2);
+        const myTurns = Math.ceil(foeHp / Math.max(1, myAtk - myDef * mult * 0.6));
+        const foeTurns = Math.ceil(myHp / Math.max(1, myAtk * mult - myDef * 0.6));
+        let text;
+        if (myTurns <= foeTurns) {
+          tt.best = fl;
+          const gold = 300 + fl * 120, faith = 20 + fl * 8;
+          player.gold += gold; player.faithPts += faith;
+          if (fl % 5 === 0) player.gemShards = (Number(player.gemShards) || 0) + 3;
+          text = `🏆 攻克第 ${fl} 層！獎勵 +${gold.toLocaleString()}G、+${faith} 信仰${fl % 5 === 0 ? '、寶石碎片 ×3' : ''}。`;
+          try { AudioFX.levelUp(); } catch (e) {}
+        } else {
+          text = `💥 第 ${fl} 層守塔幻影太強（對方 ${foeTurns} 回合擊倒你）。強化裝備、鑲嵌寶石後再來！`;
+        }
+        toast(text, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openTowerModal(text);
+      }));
+    });
+  }
+
+  // v3105 裝備分解：背包未穿戴裝備分解為金幣與寶石碎片
+  const SALVAGE_YIELD = { common: { gold: 0.3, shards: 0 }, fine: { gold: 0.35, shards: 1 }, rare: { gold: 0.4, shards: 3 }, legend: { gold: 0.5, shards: 8 } };
+  function salvageItem(it) {
+    const y = SALVAGE_YIELD[String(it.rarity || 'common').toLowerCase()] || SALVAGE_YIELD.common;
+    return { gold: Math.max(5, Math.round((Number(it.price) || 50) * y.gold)), shards: y.shards };
+  }
+  function openSalvageModal() {
+    const inv = Array.isArray(player.inventory) ? player.inventory : [];
+    const rows = inv.length ? inv.map(it => {
+      const y = salvageItem(it);
+      return `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">${it.icon || '🎒'} ${it.name}</div>
+        <div style="font-size:10px;color:#5c4228;">分解得 ${y.gold.toLocaleString()}G${y.shards ? ` / 寶石碎片 ×${y.shards}` : ''}</div></div>
+        <button data-salvage="${it.uid}" class="metal-btn" style="padding:6px 12px;font-size:11px;">分解</button></div>`;
+    }).join('') : '<div style="font-size:11px;color:#6b4f2f;">背包沒有可分解的裝備（已穿戴裝備不會出現在這裡）。</div>';
+    const html = `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">持有寶石碎片 <b>${Number(player.gemShards) || 0}</b>｜分解不可復原，傳說裝備會再確認。</div>`
+      + (inv.length ? `<button data-salvage-bulk="1" class="metal-btn" style="padding:6px 12px;font-size:11px;margin-bottom:6px;">♻️ 一鍵分解普通＋精良</button>` : '') + rows;
+    openModal('♻️ 裝備分解', html, (body) => {
+      const doSalvage = (items) => {
+        let gold = 0, shards = 0;
+        items.forEach(it => { const y = salvageItem(it); gold += y.gold; shards += y.shards; });
+        const uids = new Set(items.map(i => i.uid));
+        player.inventory = player.inventory.filter(i => !uids.has(i.uid));
+        player.gold += gold; player.gemShards = (Number(player.gemShards) || 0) + shards;
+        try { AudioFX.coin(); } catch (e) {}
+        toast(`♻️ 分解 ${items.length} 件：+${gold.toLocaleString()}G${shards ? `、寶石碎片 ×${shards}` : ''}`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openSalvageModal();
+      };
+      body.querySelectorAll('[data-salvage]').forEach(btn => btn.addEventListener('click', () => {
+        const it = player.inventory.find(i => String(i.uid) === btn.dataset.salvage);
+        if (!it) return;
+        if (String(it.rarity).toLowerCase() === 'legend' && !confirm(`確定分解傳說裝備【${it.name}】？此操作不可復原。`)) return;
+        doSalvage([it]);
+      }));
+      body.querySelectorAll('[data-salvage-bulk]').forEach(btn => btn.addEventListener('click', () => {
+        const items = player.inventory.filter(i => ['common','fine'].includes(String(i.rarity || 'common').toLowerCase()));
+        if (items.length) doSalvage(items); else toast('沒有普通／精良裝備可分解', '#fca5a5');
+      }));
+    });
+  }
+
+  // v3106 寶石鑲嵌：攻擊/防禦/生命三系寶石各最高 10 級，實際計入衍生屬性
+  const GEM_TYPES = [
+    { id:'atk', icon:'🔴', name:'緋紅攻擊寶石', desc:'每級攻擊 +1%' },
+    { id:'def', icon:'🔵', name:'蒼藍防禦寶石', desc:'每級防禦 +1%' },
+    { id:'hp', icon:'🟢', name:'翠綠生命寶石', desc:'每級生命上限 +1%' },
+  ];
+  function ensureGems() {
+    if (!player.gems || typeof player.gems !== 'object') player.gems = { atk: 0, def: 0, hp: 0 };
+    GEM_TYPES.forEach(g => { player.gems[g.id] = Math.min(10, Math.max(0, Math.floor(Number(player.gems[g.id]) || 0))); });
+    return player.gems;
+  }
+  function openGemModal() {
+    const gems = ensureGems(); const shards = Number(player.gemShards) || 0;
+    const rows = GEM_TYPES.map(g => {
+      const lv = gems[g.id], maxed = lv >= 10;
+      const costShards = 3 + lv * 2, costGold = 500 * (lv + 1);
+      return `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">${g.icon} ${g.name} Lv.${lv}${maxed ? '（滿級）' : ''}</div>
+        <div style="font-size:10px;color:#5c4228;">${g.desc}${maxed ? '' : `｜升級需寶石碎片 ×${costShards}＋${costGold.toLocaleString()}G`}</div></div>
+        <button data-gem="${g.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${maxed || shards < costShards || player.gold < costGold ? 'disabled' : ''}>鑲嵌升級</button></div>`;
+    }).join('');
+    openModal('💎 寶石鑲嵌', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">持有寶石碎片 <b>${shards}</b>（分解裝備、試煉之塔每 5 層取得）｜金幣 ${player.gold.toLocaleString()}G</div>` + rows, (body) => {
+      body.querySelectorAll('[data-gem]').forEach(btn => btn.addEventListener('click', () => {
+        const gg = ensureGems(); const lv = gg[btn.dataset.gem];
+        if (lv === undefined || lv >= 10) return;
+        const costShards = 3 + lv * 2, costGold = 500 * (lv + 1);
+        if ((Number(player.gemShards) || 0) < costShards || player.gold < costGold) return;
+        player.gemShards -= costShards; player.gold -= costGold; gg[btn.dataset.gem] = lv + 1;
+        if (typeof syncMaxStats === 'function') syncMaxStats(false);
+        try { AudioFX.levelUp(); } catch (e) {}
+        toast(`💎 寶石升級至 Lv.${lv + 1}，屬性已生效`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openGemModal();
+      }));
+    });
+  }
+
+  // v3107 週任務：以週一為界，依終身統計差值計進度
+  const WEEKLY_QUESTS = [
+    { id:'w_kill300', icon:'⚔️', name:'本週討伐 300 隻怪物', kind:'kills', target:300, gold:8000, faith:300 },
+    { id:'w_boss5', icon:'👹', name:'本週討伐 5 隻 BOSS', kind:'boss', target:5, gold:12000, faith:500 },
+    { id:'w_enh10', icon:'🔨', name:'本週強化裝備 10 次', kind:'enhance', target:10, gold:6000, faith:250 },
+  ];
+  function weeklyKey() {
+    const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
+    const day = (d.getDay() + 6) % 7; d.setDate(d.getDate() - day);
+    return d.toISOString().slice(0, 10);
+  }
+  function ensureWeekly() {
+    const key = weeklyKey(); const life = ensureLife();
+    if (!player.weekly || player.weekly.key !== key) {
+      player.weekly = { key, base: { kills: life.kills || 0, boss: life.boss || 0, enhance: life.enhance || 0 }, claimed: [] };
+    }
+    if (!Array.isArray(player.weekly.claimed)) player.weekly.claimed = [];
+    return player.weekly;
+  }
+  function openWeeklyModal() {
+    const w = ensureWeekly(); const life = ensureLife();
+    const rows = WEEKLY_QUESTS.map(q => {
+      const prog = Math.min(q.target, Math.max(0, (Number(life[q.kind]) || 0) - (Number(w.base[q.kind]) || 0)));
+      const claimed = w.claimed.includes(q.id), ready = prog >= q.target && !claimed;
+      return `<div class="list-row" style="${ready ? 'border-color:#15803d;' : claimed ? 'opacity:0.7;' : ''}"><div>
+        <div style="font-weight:800;color:#92400e;font-size:12px;">${q.icon} ${q.name}（${prog}/${q.target}）</div>
+        <div style="font-size:10px;color:#5c4228;">獎勵 ${q.gold.toLocaleString()}G / ${q.faith} 信仰｜每週一重置</div></div>
+        ${claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : `<button data-weekly="${q.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${ready ? '' : 'disabled'}>領取</button>`}</div>`;
+    }).join('');
+    openModal('🗓️ 週任務', rows, (body) => {
+      body.querySelectorAll('[data-weekly]').forEach(btn => btn.addEventListener('click', () => {
+        const q = WEEKLY_QUESTS.find(x => x.id === btn.dataset.weekly); const ww = ensureWeekly(); const lf = ensureLife();
+        if (!q || ww.claimed.includes(q.id)) return;
+        if ((Number(lf[q.kind]) || 0) - (Number(ww.base[q.kind]) || 0) < q.target) return;
+        ww.claimed.push(q.id); player.gold += q.gold; player.faithPts += q.faith;
+        try { AudioFX.coin(); } catch (e) {}
+        toast(`🗓️ 週任務完成：${q.name}`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openWeeklyModal();
+      }));
+    });
+  }
+
+  // v3108 師徒：拜師學藝，每日授課獎勵，師徒等級提供攻擊加成
+  const MENTORS = [
+    { id:'sword', icon:'🗡️', name:'劍術導師・嵐', desc:'攻擊向：師徒每級攻擊 +0.5%' },
+    { id:'sage', icon:'📖', name:'賢者導師・澪', desc:'智慧向：師徒每級攻擊 +0.5%' },
+    { id:'warden', icon:'🛡️', name:'守護導師・巖', desc:'守護向：師徒每級攻擊 +0.5%' },
+  ];
+  function ensureMentor() {
+    if (!player.mentor || typeof player.mentor !== 'object') player.mentor = { id: '', lv: 0, exp: 0, lastLesson: '' };
+    return player.mentor;
+  }
+  function openMentorModal() {
+    const m = ensureMentor(); const today = dailyToday();
+    const cur = MENTORS.find(x => x.id === m.id);
+    const head = cur
+      ? `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">目前師父：<b>${cur.icon} ${cur.name}</b>｜師徒 Lv.${m.lv}（經驗 ${m.exp}/${10 + m.lv * 5}）｜攻擊 +${(m.lv * 0.5).toFixed(1)}%</div>
+         <button data-lesson="1" class="metal-btn" style="padding:6px 12px;font-size:11px;margin-bottom:6px;" ${m.lastLesson === today ? 'disabled' : ''}>📚 今日授課${m.lastLesson === today ? '（已完成）' : ''}</button>`
+      : '<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">選擇一位導師拜師，每日授課可得金幣、信仰與師徒經驗（最高 Lv.10）。</div>';
+    const rows = MENTORS.map(x => `<div class="list-row"><div>
+      <div style="font-weight:800;color:#92400e;font-size:12px;">${x.icon} ${x.name}</div>
+      <div style="font-size:10px;color:#5c4228;">${x.desc}</div></div>
+      <button data-mentor="${x.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${m.id === x.id ? 'disabled' : ''}>${m.id === x.id ? '已拜師' : (m.id ? '改拜' : '拜師')}</button></div>`).join('');
+    openModal('🎓 師徒', head + rows, (body) => {
+      body.querySelectorAll('[data-mentor]').forEach(btn => btn.addEventListener('click', () => {
+        const mm = ensureMentor(); mm.id = btn.dataset.mentor;
+        toast('🎓 拜師成功！記得每日回來授課', '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openMentorModal();
+      }));
+      body.querySelectorAll('[data-lesson]').forEach(btn => btn.addEventListener('click', () => {
+        const mm = ensureMentor(); if (!mm.id || mm.lastLesson === dailyToday()) return;
+        mm.lastLesson = dailyToday();
+        const gold = 400 + (player.lv || 1) * 15 + mm.lv * 100, faith = 25 + mm.lv * 5;
+        player.gold += gold; player.faithPts += faith; mm.exp += 5;
+        while (mm.lv < 10 && mm.exp >= 10 + mm.lv * 5) { mm.exp -= 10 + mm.lv * 5; mm.lv++; toast(`🎓 師徒等級提升至 Lv.${mm.lv}！攻擊加成增加`, '#fde047'); }
+        try { AudioFX.levelUp(); } catch (e) {}
+        toast(`📚 授課完成：+${gold.toLocaleString()}G、+${faith} 信仰、師徒經驗 +5`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openMentorModal();
+      }));
+    });
+  }
+
   function dailyToday() {
     try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -12077,6 +12334,7 @@
     const d = ensureDaily();
     d[kind] = (Number(d[kind]) || 0) + n;
     const life = ensureLife(); life[kind] = (Number(life[kind]) || 0) + n; // v3097 終身統計
+    try { advanceBounty(kind, n); } catch (e) {} // v3103
     const achReady = ACHIEVEMENTS.filter(a => a.kind === kind && achProgress(a) >= a.target && !player.achClaimed.includes(a.id));
     if (achReady.length) toast(`🏆 成就達成：${achReady.map(a => a.name).join('、')}（任務→成就領獎）`, '#fde047');
     const ready = DAILY_QUESTS.filter(q => q.kind === kind && d[kind] >= q.target && !d.claimed.includes(q.id));
@@ -12552,6 +12810,12 @@
       lifeSkills: player.lifeSkills && typeof player.lifeSkills === 'object' ? JSON.parse(JSON.stringify(player.lifeSkills)) : null, // v3100
       mailClaimed: Array.isArray(player.mailClaimed) ? player.mailClaimed.slice() : [], // v3101
       arena: player.arena && typeof player.arena === 'object' ? JSON.parse(JSON.stringify(player.arena)) : null, // v3102
+      bounty: player.bounty && typeof player.bounty === 'object' ? JSON.parse(JSON.stringify(player.bounty)) : null, // v3103
+      tower: player.tower && typeof player.tower === 'object' ? JSON.parse(JSON.stringify(player.tower)) : null, // v3104
+      gemShards: Math.max(0, Math.floor(Number(player.gemShards) || 0)), // v3105
+      gems: player.gems && typeof player.gems === 'object' ? JSON.parse(JSON.stringify(player.gems)) : null, // v3106
+      weekly: player.weekly && typeof player.weekly === 'object' ? JSON.parse(JSON.stringify(player.weekly)) : null, // v3107
+      mentor: player.mentor && typeof player.mentor === 'object' ? JSON.parse(JSON.stringify(player.mentor)) : null, // v3108
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -12640,6 +12904,12 @@
     player.lifeSkills = data.lifeSkills && typeof data.lifeSkills === 'object' ? data.lifeSkills : null; // v3100
     player.mailClaimed = Array.isArray(data.mailClaimed) ? data.mailClaimed.slice() : []; // v3101
     player.arena = data.arena && typeof data.arena === 'object' ? data.arena : null; // v3102
+    player.bounty = data.bounty && typeof data.bounty === 'object' ? data.bounty : null; // v3103
+    player.tower = data.tower && typeof data.tower === 'object' ? data.tower : null; // v3104
+    player.gemShards = Math.max(0, Math.floor(Number(data.gemShards) || 0)); // v3105
+    player.gems = data.gems && typeof data.gems === 'object' ? data.gems : null; // v3106
+    player.weekly = data.weekly && typeof data.weekly === 'object' ? data.weekly : null; // v3107
+    player.mentor = data.mentor && typeof data.mentor === 'object' ? data.mentor : null; // v3108
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -17537,6 +17807,12 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3108（2026-12-27）', '・新增<b>🎓 師徒</b>（更多選單）：拜師後每日授課領金幣／信仰／師徒經驗，師徒等級提升攻擊加成。') +
+        card('📰 v3107（2026-12-27）', '・新增<b>🗓️ 週任務</b>（更多選單）：每週討伐／BOSS／強化目標，週一重置。') +
+        card('📰 v3106（2026-12-27）', '・新增<b>💎 寶石鑲嵌</b>（更多選單）：攻擊／防禦／生命三系寶石各最高 10 級，實際提升屬性。') +
+        card('📰 v3105（2026-12-27）', '・新增<b>♻️ 裝備分解</b>（更多選單）：背包裝備分解為金幣與寶石碎片，可一鍵分解普通＋精良。') +
+        card('📰 v3104（2026-12-27）', '・新增<b>🗼 試煉之塔</b>（更多選單）：逐層挑戰守塔幻影，每日 3 次，每 5 層獎勵寶石碎片。') +
+        card('📰 v3103（2026-12-27）', '・新增<b>📜 懸賞任務</b>（更多選單）：每日 3 張懸賞，討伐與 BOSS 進度自動計入。') +
         card('📰 v3102（2026-12-27）', '・新增<b>⚔️ 競技場</b>（更多選單）：每日 5 場挑戰青銅至傳說幻影，依你的攻防結算，勝利領金幣與信仰。') +
         card('📰 v3101（2026-12-27）', '・新增<b>📬 信箱</b>（更多選單）：系統信件附件一鍵領取，含啟程禮與安全提醒，每封限領一次。') +
         card('📰 v3100（2026-12-27）', '・新增<b>🎣 生活技能</b>（更多選單）：釣魚與採集各有等級／熟練度，收穫金幣、信仰、藥水，稀有機會獲得鑽石。') +
@@ -18000,7 +18276,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3102; // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3108; // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -18812,6 +19088,12 @@
     <button type="button" class="mm-item" data-mm="life"><span class="mm-ic">🎣</span><span>生活技能</span></button>
     <button type="button" class="mm-item" data-mm="mail"><span class="mm-ic">📬</span><span>信箱</span></button>
     <button type="button" class="mm-item" data-mm="arena"><span class="mm-ic">⚔️</span><span>競技場</span></button>
+    <button type="button" class="mm-item" data-mm="bounty"><span class="mm-ic">📜</span><span>懸賞任務</span></button>
+    <button type="button" class="mm-item" data-mm="tower"><span class="mm-ic">🗼</span><span>試煉之塔</span></button>
+    <button type="button" class="mm-item" data-mm="salvage"><span class="mm-ic">♻️</span><span>裝備分解</span></button>
+    <button type="button" class="mm-item" data-mm="gem"><span class="mm-ic">💎</span><span>寶石鑲嵌</span></button>
+    <button type="button" class="mm-item" data-mm="weekly"><span class="mm-ic">🗓️</span><span>週任務</span></button>
+    <button type="button" class="mm-item" data-mm="mentor"><span class="mm-ic">🎓</span><span>師徒</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
