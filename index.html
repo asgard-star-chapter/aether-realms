@@ -2584,7 +2584,7 @@
       #touchPad .joy-attack { position:absolute; right:-58px; bottom:76px; width:52px; height:52px; border-radius:50%; }
       #mmoChatBox { left: 142px !important; right: 8px !important; width: auto !important; bottom: calc(148px + env(safe-area-inset-bottom, 0px)) !important; z-index: 35 !important; }
       #mmoChatLog { height: 54px !important; }
-      #toastWrap { bottom: calc(292px + env(safe-area-inset-bottom, 0px)) !important; right: 8px !important; max-width: min(240px, 58vw) !important; z-index: 44 !important; }
+      #regionBanner { top: 34% !important; padding: 5px 16px 6px !important; min-width: 150px !important; } #regionBanner .rb-title { font-size: 15px !important; } #toastWrap { bottom: calc(292px + env(safe-area-inset-bottom, 0px)) !important; right: 8px !important; max-width: min(240px, 58vw) !important; z-index: 44 !important; }
       #equipAlertBox { bottom: calc(292px + env(safe-area-inset-bottom, 0px)) !important; max-width: calc(100vw - 16px) !important; min-width: 0 !important; z-index: 46 !important; }
       #targetBarWrap { position: fixed !important; top: calc(112px + env(safe-area-inset-top, 0px)) !important; left: 50% !important; transform: translateX(-50%) !important; width: min(230px, 62vw) !important; min-width: 0 !important; z-index: 34 !important; }
       .hud-tr { max-width: 34vw !important; }
@@ -5778,15 +5778,25 @@
     else { player.hp = Math.min(player.hp, d.maxHp); player.mp = Math.min(player.mp, d.maxMp); }
   }
 
+  const _toastSeen = new Map();
   function toast(msg, color = '#fff0b8') {
     const wrap = document.getElementById('toastWrap');
     if (!wrap) return;
+    const now = Date.now();
+    const prev = _toastSeen.get(msg);
+    if (prev && now - prev.at < 4000 && prev.el.isConnected) {
+      prev.count++; prev.at = now;
+      prev.el.textContent = `${msg} ×${prev.count}`;
+      return;
+    }
+    while (wrap.children.length >= 3) wrap.firstElementChild?.remove();
     const el = document.createElement('div');
     el.className = 'toast-item';
     el.style.color = color;
     el.textContent = msg;
     wrap.appendChild(el);
-    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 360); }, 2300);
+    _toastSeen.set(msg, { at: now, count: 1, el });
+    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 360); }, 2000);
     try {
       if (typeof window.__appendSysChat === 'function') window.__appendSysChat(msg, color);
     } catch (e) {}
@@ -5939,7 +5949,7 @@
       if (tSub) tSub.textContent = map.sub || '';
       el.classList.add('show');
       if (_regionBannerTimer) clearTimeout(_regionBannerTimer);
-      _regionBannerTimer = setTimeout(() => { el.classList.remove('show'); }, 2400);
+      _regionBannerTimer = setTimeout(() => { el.classList.remove('show'); }, 1600);
     } catch (e) {}
   }
 
