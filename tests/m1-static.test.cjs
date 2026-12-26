@@ -300,9 +300,9 @@ test('free hotbar slots persist and bind keys 5-8 (v3079)', () => {
 
 test('flame weapon forge gates and consumes materials (v3080)', () => {
   assert.match(index, /function forgeFlameWeapon/);
-  assert.match(index, /player\.lv < 81/);
-  assert.match(index, /faithPts \|\| 0\) < 300/);
-  assert.match(index, /flame: true/);
+  assert.match(index, /lv: 81, faith: 300/);
+  assert.match(index, /player\.lv < req\.lv/);
+  assert.match(index, /flame: !U/);
   assert.match(index, /v3080/);
 });
 
@@ -319,4 +319,11 @@ test('support AI auto-buffs and ranged stance fix (v3082)', () => {
   assert.match(index, /def\.clsId === 'mage'/);
   assert.doesNotMatch(index, /def\.cls === 'mage'/);
   assert.match(index, /v3082/);
+});
+
+test('ultimate weapon forge tier and guide completion (v3083)', () => {
+  assert.match(index, /forgeFlameWeapon\(tier = 'flame'\)/);
+  assert.match(index, /lv: 99, faith: 800/);
+  assert.match(index, /card\('⚙️ 自由快捷列與 🔥 武器合成'/);
+  assert.match(index, /v3083/);
 });
