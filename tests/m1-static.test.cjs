@@ -225,3 +225,11 @@ test('world boss banner clears quest card on mobile', () => {
   assert.match(index, /top: calc\(58px \+ env\(safe-area-inset-top/);
   assert.match(index, /v3073/);
 });
+
+test('online player stalls flag listings', () => {
+  assert.match(server, /stall_open/);
+  assert.match(server, /enrichListings/);
+  assert.match(index, /stallOpenBtn/);
+  assert.match(index, /只看攤位/);
+  assert.match(index, /v3074/);
+});

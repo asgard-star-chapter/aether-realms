@@ -208,6 +208,14 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     await socket2.take('error', e => /自己上架/.test(e.message));
     socket.send({ type: 'auction_buy', id: listed2.listing.id });
     await socket.take('error', e => /金幣不足/.test(e.message));
+    // Online stall: opening a stall flags the seller's listings for buyers.
+    socket2.send({ type: 'stall_open', name: '測試攤位' });
+    const stallState = await socket2.take('stallState');
+    assert.equal(stallState.open, true); assert.equal(stallState.stallName, '測試攤位');
+    const stallData = await socket.take('auctionData', m => m.listings.some(l => l.id === listed2.listing.id && l.stall));
+    assert.equal(stallData.listings.find(l => l.id === listed2.listing.id).stallName, '測試攤位');
+    socket2.send({ type: 'stall_close' });
+    assert.equal((await socket2.take('stallState')).open, false);
     socket2.send({ type: 'auction_cancel', id: listed2.listing.id });
     await socket2.take('auctionCancelled');
     c2 = (await request('/api/character', { token: secondUser.data.token })).data.character.characters[0];
