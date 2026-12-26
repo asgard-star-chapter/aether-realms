@@ -80,3 +80,9 @@ test('quest auto-path uses A* waypoint routing', () => {
   assert.match(html, /nextGroundWaypoint\(map, autoQuestTarget, 1600/);
   assert.match(html, /goalRadius = 1\.6/);
 });
+
+test('quick account registers in cloud and local store has backup', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, /Quick accounts must be real cloud accounts/);
+  assert.match(html, /ACCT_KEY \+ '_backup'/);
+});
