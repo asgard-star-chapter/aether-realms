@@ -10984,14 +10984,27 @@
           const heal = Math.max(12, Math.round(player.maxHp * 0.12));
           player.hp = Math.min(player.maxHp, player.hp + heal);
           st.swingAnim = 0.28;
-          spawnFloat(player.gx, player.gy - 0.3, `希芙治癒 +${heal}`, '#2f7a53', 13);
+          spawnFloat(player.gx, player.gy - 0.3, `${def.name}治癒 +${heal}`, '#2f7a53', 13);
+        }
+      }
+      // Support AI auto-buffs in combat: bard atk, cleric shield, druid shield+regen tick
+      if (def.healer && map && !map.safe) {
+        st.buffTimer = (st.buffTimer ?? 3) - dt;
+        const _inCombat = entities.some(e => e.hp > 0 && Math.hypot(e.gx - player.gx, e.gy - player.gy) <= 9);
+        if (st.buffTimer <= 0 && _inCombat) {
+          st.buffTimer = 20;
+          st.swingAnim = 0.28;
+          if (def.clsId === 'bard') { player.buffAtk = Math.max(player.buffAtk || 0, 12); spawnFloat(player.gx, player.gy - 0.6, `${def.name}戰歌：攻擊提升`, '#b45309', 13); }
+          else if (def.clsId === 'cleric') { player.buffShield = Math.max(player.buffShield || 0, 12); spawnFloat(player.gx, player.gy - 0.6, `${def.name}聖盾：防禦提升`, '#0369a1', 13); }
+          else { player.buffShield = Math.max(player.buffShield || 0, 8); const _rg = Math.max(8, Math.round(player.maxHp * 0.05)); player.hp = Math.min(player.maxHp, player.hp + _rg); spawnFloat(player.gx, player.gy - 0.6, `${def.name}甘露 +${_rg}`, '#2f7a53', 13); }
+          spawnBurst(player.gx, player.gy, def.color, 6, 70, 'star');
         }
       }
       // AI Mode: 'free' (fan out & hunt monsters across the screen) vs 'follow' (tight formation)
       const _freeHunt = (player.partyAiMode || 'free') === 'free';
       const _formX = player.gx + offs[idx][0], _formY = player.gy + offs[idx][1];
       const _distPlayer = Math.hypot(player.gx - st.gx, player.gy - st.gy);
-      const _isRanged = (def.cls === 'mage' || def.cls === 'ranger' || def.cls === 'cleric' || def.cls === 'bard' || def.cls === 'druid');
+      const _isRanged = (def.clsId === 'mage' || def.clsId === 'ranger' || def.clsId === 'cleric' || def.clsId === 'bard' || def.clsId === 'druid');
       const _atkRange = _isRanged ? 3.5 : 1.35;
 
       let _target = null;
@@ -17076,6 +17089,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3082（2026-12-27）', '・AI 輔助隊友會在戰鬥中<b>自動施放增益</b>：吟遊詩人戰歌（攻擊提升）、聖職者聖盾（防禦提升）、德魯伊甘露（回復＋護盾），每 20 秒一次；遠程隊友站位判定修正。') +
         card('📰 v3081（2026-12-27）', '・伺服器安全強化：CORS 來源白名單（ALLOWED_ORIGINS）與安全標頭（nosniff／Referrer-Policy／X-Frame-Options）。') +
         card('📰 v3080（2026-12-27）', '・新增 <b>火焰武器合成</b>：裝備商・艾倫處，Lv.81＋信仰 300＋星神結晶 ×5＋背包稀有以上武器 ×3＋50,000G，保證合成<b>本職業專屬</b>火焰傳說武器（攻擊 +15%）。') +
         card('📰 v3079（2026-12-27）', '・新增 <b>自由快捷列</b>：底部 4 個虛線框快捷格（鍵盤 5–8）可自由搭配技能／奧義／寵技／藥水／自動狩獵，點 ⚙️ 快捷或長按快捷格設定，隨角色存檔保存。') +
@@ -17518,7 +17532,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3081; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3082; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
