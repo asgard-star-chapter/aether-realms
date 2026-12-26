@@ -276,7 +276,7 @@ test('party recruit board server + client (v3076)', () => {
 
 test('in-session update banner polls version.json (v3077)', () => {
   assert.match(index, /async function pollNewerVersion/);
-  assert.match(index, /setInterval\(pollNewerVersion, 10 \* 60 \* 1000\)/);
+  assert.match(index, /setInterval\(\(\) => \{ pollNewerVersion\(\); pollMaintenanceNotice\(\); \}, 10 \* 60 \* 1000\)/);
   assert.match(index, /arUpdBanner/);
   assert.match(index, /存檔並更新/);
   assert.match(index, /v3077/);
@@ -343,4 +343,15 @@ test('AI party slots free 4 then diamond unlock, grandfathered (v3085)', () => {
   assert.match(index, /aiSlotsUnlocked: Math\.max\(0/);
   assert.match(index, /grandfather companions/);
   assert.match(index, /v3085/);
+});
+
+test('scheduled daily maintenance notice and countdown (v3086)', () => {
+  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(server, /function nextMaintenanceAt/);
+  assert.match(server, /MAINTENANCE_HOUR_UTC = 20/);
+  assert.match(server, /maintenance: maintenanceState\(\)/);
+  assert.match(server, /AUTO_RESTART_DAILY/);
+  assert.match(index, /async function pollMaintenanceNotice/);
+  assert.match(index, /arMaintBanner/);
+  assert.match(index, /v3086/);
 });
