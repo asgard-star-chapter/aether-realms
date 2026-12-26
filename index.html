@@ -5344,7 +5344,7 @@
     gx: 18, gy: 21.2, facing: 'down',
     lv: 1, exp: 0, nextExp: 180,
     hp: 150, maxHp: 150, mp: 60, maxMp: 60,
-    gold: 120, diamonds: 0, faithPts: 0, guardian: 'none', guardianLevels: {}, kills: {}, bestiaryClaimed: [],
+    gold: 120, diamonds: 0, faithPts: 0, guardian: 'none', guardianLevels: {}, kills: {}, bestiaryClaimed: [], bestiaryBingoClaimed: [], // v3092
     statPts: 0, stats: { str: 10, int: 4, dex: 6, vit: 10 },
     potHp: 6, potMp: 6,
     activePet: 'lumi', ownedPets: ['lumi'], petLevels: { lumi: 1, fox: 1, penguin: 1 }, petEvolve: {}, petAutoLoot: true, showHpBars: true, hideSkillFx: false, hideMobHpBars: false, hideGroundDrops: false, powerSaver: false,
@@ -5466,14 +5466,21 @@
   function getGuardianUpgradeCost(lv) {
     return 20 + lv * 15;
   }
+  // v3091: guardian star tiers — every 10 levels = 1 star (max 5).
+  // Each star adds +15% buff multiplier plus special attrs (dmgRed/lifesteal).
+  function getGuardianStar(id) {
+    return Math.min(5, Math.floor(getGuardianLv(id) / 10));
+  }
   function getScaledGuardianBuff(id) {
     const raw = GUARDIANS[id]?.buff || {};
     const lv = getGuardianLv(id);
-    const mult = 1 + (lv - 1) * 0.2;
+    const star = getGuardianStar(id);
+    const mult = 1 + (lv - 1) * 0.2 + star * 0.15;
     const out = {};
     Object.keys(raw).forEach(k => {
       out[k] = k === 'regen' ? raw[k] + (lv - 1) * 0.5 : raw[k] * mult;
     });
+    if (star > 0) { out.dmgRed = star * 0.02; out.lifesteal = star * 0.005; }
     return out;
   }
   function getActiveGuardians() {
@@ -5768,11 +5775,11 @@
     return {
       atk: Math.round(atk), def: Math.round(def), maxHp: zMaxHp, maxMp: zMaxMp, crit, speed, atkSpd,
       cdr: Math.min(0.60, (g.cdr || 0) + jb.cdr + pb.cdr + (mb.cdr || 0) + (zs.cdr || 0)),
-      dmgRed: Math.min(0.60, (mb.dmgRed || 0) + (zs.dmgRed || 0) + (zs.elemRes || 0) * 0.5),
+      dmgRed: Math.min(0.60, (mb.dmgRed || 0) + (zs.dmgRed || 0) + (g.dmgRed || 0) + (zs.elemRes || 0) * 0.5), // v3091 guardian stars
       goldPct: mb.goldPct || 0,
       expPct: mb.expPct || 0,
       critDmg: mb.critDmg || 0,
-      lifesteal: Math.min(0.15, (mb.lifesteal || 0) + (zs.lifesteal || 0)),
+      lifesteal: Math.min(0.15, (mb.lifesteal || 0) + (zs.lifesteal || 0) + (g.lifesteal || 0)), // v3091
       manasteal: Math.min(0.10, zs.manasteal || 0),
       elemRes: zs.elemRes || 0,
       matkPct: zs.matkPct || 0,
@@ -12223,6 +12230,7 @@
       guardianLevels: Object.assign({}, player.guardianLevels || {}),
       kills: Object.assign({}, player.kills || {}),
       bestiaryClaimed: Array.isArray(player.bestiaryClaimed) ? player.bestiaryClaimed.slice() : [],
+      bestiaryBingoClaimed: Array.isArray(player.bestiaryBingoClaimed) ? player.bestiaryBingoClaimed.slice() : [], // v3092
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -12303,6 +12311,7 @@
     player.guardianLevels = Object.assign({}, data.guardianLevels || {});
     player.kills = Object.assign({}, data.kills || {});
     player.bestiaryClaimed = Array.isArray(data.bestiaryClaimed) ? data.bestiaryClaimed.slice() : [];
+    player.bestiaryBingoClaimed = Array.isArray(data.bestiaryBingoClaimed) ? data.bestiaryBingoClaimed.slice() : []; // v3092
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -13479,8 +13488,25 @@
         return `<button data-brw="${r.id}" class="mini-btn ${ready ? 'amber' : ''}" style="font-size:9.5px;padding:4px 7px;${claimed ? 'opacity:0.5;' : ready ? 'border-color:#9c5700;font-weight:800;' : 'opacity:0.7;'}" ${ready ? '' : 'disabled'}>${r.label} ${claimed ? '✓' : ready ? '領取!' : `${r.gold}G`}</button>`;
       }).join('')}
     </div>`;
+    // v3092: 5x5 bingo card from the 25 lowest-level monsters; line rewards.
+    if (!Array.isArray(player.bestiaryBingoClaimed)) player.bestiaryBingoClaimed = [];
+    const bingoCells = entries.slice(0, 25);
+    const bingoHit = bingoCells.map(([k]) => (player.kills?.[k] || 0) > 0);
+    const bingoLines = [];
+    for (let r = 0; r < 5; r++) bingoLines.push({ id: 'row' + r, label: `第${r + 1}橫列`, idx: [0,1,2,3,4].map(c => r * 5 + c), gold: 800, faith: 60 });
+    for (let c = 0; c < 5; c++) bingoLines.push({ id: 'col' + c, label: `第${c + 1}直行`, idx: [0,1,2,3,4].map(r => r * 5 + c), gold: 800, faith: 60 });
+    bingoLines.push({ id: 'diag0', label: '主對角線', idx: [0,6,12,18,24], gold: 1500, faith: 120 });
+    bingoLines.push({ id: 'diag1', label: '副對角線', idx: [4,8,12,16,20], gold: 1500, faith: 120 });
+    bingoLines.push({ id: 'full', label: '全卡制霸', idx: bingoCells.map((_, i) => i), gold: 10000, faith: 800 });
+    const bingoDone = bingoLines.filter(L => L.idx.every(i => bingoHit[i]));
+    const bingoHtml = `<div style="margin-bottom:8px;padding:6px;border-radius:10px;background:rgba(255,250,238,0.88);border:1px solid rgba(230,184,92,0.35);">
+      <div style="font-size:10.5px;color:#8a4b06;font-weight:800;margin-bottom:4px;">🎴 圖鑑連線卡（討伐過即點亮，連成一線領獎勵；已完成 ${bingoDone.length}/${bingoLines.length} 線）</div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin-bottom:5px;">${bingoCells.map(([k, d], i) => `<div title="${d.name}" style="padding:3px 1px;border-radius:5px;text-align:center;font-size:8.5px;line-height:1.25;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:${bingoHit[i] ? '#bbf7d0' : '#e7dcc3'};border:1px solid ${bingoHit[i] ? '#16a34a' : '#c8ab72'};color:${bingoHit[i] ? '#14532d' : '#8a6a44'};font-weight:${bingoHit[i] ? '800' : '400'};">${bingoHit[i] ? '✓' : '？'} Lv.${d.lv}<br/>${d.name}</div>`).join('')}</div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;">${bingoLines.map(L => { const claimed = player.bestiaryBingoClaimed.includes(L.id); const ready = L.idx.every(i => bingoHit[i]) && !claimed; return `<button data-bingo="${L.id}" class="mini-btn ${ready ? 'amber' : ''}" style="font-size:9px;padding:3px 6px;${claimed ? 'opacity:0.5;' : ready ? 'border-color:#9c5700;font-weight:800;' : 'opacity:0.65;'}" ${ready ? '' : 'disabled'}>${L.label} ${claimed ? '✓' : ready ? '領取!' : `${L.gold}G`}</button>`; }).join('')}</div>
+    </div>`;
     openModal(`📕 怪物圖鑑（已紀錄 ${totalDiscovered}/${totalCnt}）`, `
       ${rwHtml}
+      ${bingoHtml}
       <div style="display:flex;gap:6px;margin-bottom:8px;">
         <button data-bf="all" class="auth-tab ${filter === 'all' ? 'active' : ''}" style="padding:5px;font-size:11px;">全部 (${entries.length})</button>
         <button data-bf="normal" class="auth-tab ${filter === 'normal' ? 'active' : ''}" style="padding:5px;font-size:11px;">一般魔物</button>
@@ -13495,6 +13521,16 @@
         player.faithPts += r.faith;
         try { AudioFX.levelUp(); } catch (e) {}
         toast(`🎁 領取圖鑑獎勵【${r.label}】：+${r.gold}G、+${r.faith} 信仰點！`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openBestiaryModal(filter);
+      }));
+      body.querySelectorAll('[data-bingo]').forEach(btn => btn.addEventListener('click', () => { // v3092
+        const L = bingoLines.find(x => x.id === btn.dataset.bingo);
+        if (!L || player.bestiaryBingoClaimed.includes(L.id) || !L.idx.every(i => bingoHit[i])) return;
+        player.bestiaryBingoClaimed.push(L.id);
+        player.gold += L.gold; player.faithPts += L.faith;
+        try { AudioFX.levelUp(); } catch (e) {}
+        toast(`🎴 圖鑑連線【${L.label}】完成：+${L.gold}G、+${L.faith} 信仰點！`, '#fde047');
         if (currentAccount) saveCurrentAccount(true);
         updateHud(); openBestiaryModal(filter);
       }));
@@ -14069,14 +14105,14 @@
       const lv = getGuardianLv(k);
       const isMax = false;
       const cost = getGuardianUpgradeCost(lv);
-      const multPct = Math.round((1 + (lv - 1) * 0.2) * 100);
+      const _star = getGuardianStar(k); const multPct = Math.round((1 + (lv - 1) * 0.2 + _star * 0.15) * 100); // v3091
       const _gImg = g.sprite && SPRITE_URLS[g.sprite]
         ? `<img src="${SPRITE_URLS[g.sprite]}" alt="${g.name}" style="width:52px;height:52px;object-fit:contain;border-radius:10px;background:radial-gradient(circle, ${g.aura || '#fde047'}33 0%, rgba(15,23,42,0.55) 100%);border:1.5px solid ${active ? (g.aura || '#facc15') : 'rgba(230,184,92,0.35)'};padding:2px;flex-shrink:0;" />`
         : '';
       return `<div class="list-row" style="gap:10px;align-items:center;${active ? 'border-color:#9c5700;background:rgba(74,56,22,0.45);' : ''}">
         ${_gImg}
         <div style="min-width:0;flex:1;">
-          <div style="font-weight:800;color:#5c3208;">${g.icon} ${g.name} <span style="color:#166534;font-size:10.5px;">Lv.${lv}</span> <span style="color:#8a4b06;font-size:10px;">(效果${multPct}%)</span></div>
+          <div style="font-weight:800;color:#5c3208;">${g.icon} ${g.name} <span style="color:#166534;font-size:10.5px;">Lv.${lv}</span> <span style="color:#d97706;font-size:10.5px;">${'★'.repeat(_star)}${'☆'.repeat(5 - _star)}</span> <span style="color:#8a4b06;font-size:10px;">(效果${multPct}%${_star > 0 ? `・減傷+${_star * 2}%・吸血+${(_star * 0.5).toFixed(1)}%` : ''}${_star < 5 ? `・Lv.${(_star + 1) * 10} 升星` : '・滿星'})</span></div>
           <div style="font-size:10.5px;color:#5c4228;">${g.desc}</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
@@ -15982,7 +16018,8 @@
       const n = Number(mmoChannels[c] || 0);
       const isCur = Number(mmoCfg.channel) === c;
       const full = n >= (mmoMaxPerChannel || 80);
-      return `<button type="button" class="mini-btn ${isCur ? 'amber' : 'blue'} mmo-ch-btn" data-ch="${c}" style="flex:1;min-width:86px;padding:6px 5px;font-size:11px;${full ? 'opacity:0.6;' : ''}">第 ${c} 線<br/><span style="font-size:10px;opacity:0.9;">${mmoStatus === 'online' ? `${n}/${mmoMaxPerChannel}` : '待連線'}</span></button>`;
+      const _cong = full ? '🔴 已滿' : n >= (mmoMaxPerChannel || 80) * 0.75 ? '🟠 擁擠' : n >= (mmoMaxPerChannel || 80) * 0.4 ? '🟡 普通' : '🟢 順暢'; // v3094
+      return `<button type="button" class="mini-btn ${isCur ? 'amber' : 'blue'} mmo-ch-btn" data-ch="${c}" ${full && !isCur ? 'disabled' : ''} style="flex:1;min-width:86px;padding:6px 5px;font-size:11px;${full ? 'opacity:0.6;' : ''}">第 ${c} 線${isCur ? '（目前）' : ''}<br/><span style="font-size:10px;opacity:0.9;">${mmoStatus === 'online' ? `${n}/${mmoMaxPerChannel}・${_cong}` : '待連線'}</span></button>`;
     }).join('');
     const partyHtml = mmoPartyId
       ? `<div style="padding:6px 8px;border-radius:6px;background:#fef9c3;border:1px solid #d4af37;margin-top:4px;font-size:11px;">
@@ -17153,7 +17190,7 @@
         card('⚔️ 自動狩獵與掛機', '・開啟「自動狩獵」後可自動尋怪、放技能、拾取戰利品，亦可設定<b>背包滿自動出售</b>、<b>自動補購藥水</b>與<b>自動換上更強裝備</b>。') +
         card('👁️ 畫面顯示與 🔋 省電模式', '・右上角提供 4 個快捷開關（都會自動存檔）：<br/>　1. <b>✨ 特效</b>：隱藏技能光效（保留 BOSS 紅圈預警）<br/>　2. <b>👾 怪血</b>：隱藏怪物血條<br/>　3. <b>💰 掉落</b>：隱藏地板掉落圖示（仍可正常撿取）<br/>　4. <b>🔋 省電</b>：將畫面降為約 <b>24fps</b>，長時間掛機大幅省電發熱降低。') +
         card('♈ 星宮挑戰・🐴 坐騎・🎄 節日活動', '・更多選單「<b>♈ 星宮挑戰</b>」挑戰 12 星座 BOSS 蒐集套裝；「<b>🐴 坐騎</b>」選擇／進化坐騎取得速度與屬性加成（V 鍵上下馬、Shift 衝刺）；「<b>🎄 節日活動</b>」依節日限定登場，記得領活動獎勵。') +
-        card('🐾 寵物、守護神與 15 人組隊', '・最多同時召喚 <b>4 隻寵物</b>出戰並自動飛去撿取戰利品；包含新登場的 <b>🐯 熾金猛虎・哮天</b>（專屬技能「猛虎咆哮」可暈眩敵人並增攻）。<br/>・支援 <b>3 階寵物進化</b>：Lv.10（1,500G＋信仰 20）進化 <b>★ 覺醒</b>（被動 1.35×／技傷 1.4×）；Lv.25（6,000G＋信仰 80）進化 <b>★★ 聖獸</b>（被動 1.8×／技傷 1.9×／冷卻 -20%），並解鎖體型放大與進化光環。<br/>・於「<b>✨ 信仰</b>」祈福解鎖 <b>9 大守護神</b>；於「<b>👥 組隊</b>」可召集 AI 隊友共享經驗加成（免費 4 名，更多名額以鑽石逐格解鎖至 14 名；真人組隊上限 15 人）。');
+        card('🐾 寵物、守護神與 15 人組隊', '・最多同時召喚 <b>4 隻寵物</b>出戰並自動飛去撿取戰利品；包含新登場的 <b>🐯 熾金猛虎・哮天</b>（專屬技能「猛虎咆哮」可暈眩敵人並增攻）。<br/>・支援 <b>5 階寵物進化</b>（寵物等級／玩家等級／金幣／信仰門檻）：★ 覺醒（寵Lv.10・3,000G）→ ★★ 聖獸（寵Lv.20・12,000G）→ ★★★ 靈皇（寵Lv.30・45,000G，成功率 70%）→ ★★★★ 星神（寵Lv.45・120,000G，50%）→ ★★★★★ 創世（寵Lv.60・280,000G，35%）；高階失敗累積祝福值保底必成，被動最高 4.1×、技傷 4.4×，並解鎖體型放大與進化光環。<br/>・於「<b>✨ 信仰</b>」祈福解鎖 <b>9 大守護神</b>；於「<b>👥 組隊</b>」可召集 AI 隊友共享經驗加成（免費 4 名，更多名額以鑽石逐格解鎖至 14 名；真人組隊上限 15 人）。');
     } else if (tab === 'mmo') {
       body =
         card('🌐 分流頻道與雲端帳號', '・支援 <b>CH1 / CH2 / CH3</b> 三條分流頻道（每線最高 80 人），可隨時切換。<br/>・註冊登入後支援跨裝置同步角色，斷線時會自動切回單機模式不影響存檔。') +
@@ -17167,6 +17204,10 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3094（2026-12-27）', '・分流頻道按鈕新增<b>擁擠狀態</b>（🟢順暢／🟡普通／🟠擁擠／🔴已滿），已滿的線不可點選切換；指南寵物進化說明校正為實際 5 階門檻與成功率。') +
+        card('📰 v3093（2026-12-27）', '・伺服器權威強化：怪物生成由伺服器封頂（每房間最多 2 隻 BOSS、座標限制在地圖範圍內），玩家移動座標同樣由伺服器夾限，偽造 BOSS 農裝與出界瞬移無效。') +
+        card('📰 v3092（2026-12-27）', '・怪物圖鑑新增<b>🎴 5×5 連線卡</b>：討伐過的魔物自動點亮，橫／直／對角連成一線即可領金幣與信仰獎勵，全卡制霸另有大獎，進度隨角色存檔。') +
+        card('📰 v3091（2026-12-27）', '・<b>守護神升星</b>：每 10 級升 1 星（最高 5 星），每星守護效果再 +15%，並新增特殊屬性<b>減傷 +2%／吸血 +0.5%</b>（每星），信仰面板可看星級與下一星門檻。') +
         card('📰 v3090（2026-12-27）', '・指南裝備說明更新為 <b>13 部位</b>（含覺醒勳章），與實際欄位一致。') +
         card('📰 v3089（2026-12-27）', '・新增第 13 個裝備欄位<b>🎖️ 覺醒勳章</b>（攻／防／生命／魔力綜合加成），怪物掉落與寶箱皆可取得，舊角色自動補空欄位。') +
         card('📰 v3088（2026-12-27）', '・新增<b>🔕 系統提醒彈窗開關</b>（掛機設定內）：關閉後提示只留聊天系統頻道，不再跳彈窗；指南組隊說明同步更新。') +
@@ -17618,7 +17659,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3090; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3094; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {

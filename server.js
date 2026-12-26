@@ -261,6 +261,7 @@ function seedRoomMobs(roomKey, rawMobs) {
   }
   const map = new Map();
   const limit = Math.min(rawMobs.length, MAX_MOBS_PER_ROOM);
+  let bossSeeded = 0; // v3093: at most 2 bosses per room seed (anti fake-boss farm)
   for (let i = 0; i < limit; i++) {
     const rm = rawMobs[i];
     if (!rm || rm.uid === undefined || rm.uid === null) continue;
@@ -268,18 +269,20 @@ function seedRoomMobs(roomKey, rawMobs) {
     if (!uid || map.has(uid)) continue; // first entry wins; ignore duplicate uids
     if (!(Number(rm.hp) > 0)) continue; // never seed an already-dead monster
     const _lvCap = Math.max(1, Math.min(250, Math.round(Number(rm.lv) || 1)));
-    const _hpCap = (200 + _lvCap * _lvCap * 8) * (rm.isBoss ? 25 : 1);
+    const isBossSeed = !!rm.isBoss && bossSeeded < 2;
+    if (isBossSeed) bossSeeded++;
+    const _hpCap = (200 + _lvCap * _lvCap * 8) * (isBossSeed ? 25 : 1);
     const maxHp = Math.max(1, Math.min(_hpCap, Math.round(Number(rm.maxHp || rm.hp) || 1)));
     const hp = Math.max(0, Math.min(maxHp, Math.round(Number(rm.hp) || maxHp)));
-    const gx = Number.isFinite(Number(rm.gx)) ? Number(rm.gx) : 18;
-    const gy = Number.isFinite(Number(rm.gy)) ? Number(rm.gy) : 18;
+    const gx = Math.max(0, Math.min(40, Number.isFinite(Number(rm.gx)) ? Number(rm.gx) : 18)); // v3093 clamp to map bounds
+    const gy = Math.max(0, Math.min(40, Number.isFinite(Number(rm.gy)) ? Number(rm.gy) : 18));
     map.set(uid, {
       uid, type: cleanText(rm.type || 'slime', 28) || 'slime',
       name: cleanText(rm.name || '魔物', 24) || '魔物',
       lv: Math.max(1, Math.min(250, Math.round(Number(rm.lv) || 1))),
       gx, gy, homeX: gx, homeY: gy, hp, maxHp,
       shield: 0, bossPhase70: false, bossPhase35: false, enraged: false,
-      isBoss: !!rm.isBoss,
+      isBoss: isBossSeed, // v3093 excess seeded bosses demoted to normal mobs
       exp: Math.max(0, Math.min(50 + _lvCap * _lvCap * 2, Math.round(Number(rm.exp) || 0))),
       gold: Math.max(0, Math.min(30 + _lvCap * _lvCap, Math.round(Number(rm.gold) || 0))),
       faith: Math.max(0, Math.min(5 + _lvCap, Math.round(Number(rm.faith) || 0))),
@@ -1123,8 +1126,8 @@ wss.on('connection', (ws) => {
       const nextMap = cleanText(msg.mapId || p.mapId, 32) || p.mapId;
       const nextCh = msg.channel ? clampChannel(msg.channel) : p.channel;
       const nextRoom = getRoomKey(nextCh, nextMap);
-      const _ngx = Number.isFinite(Number(msg.gx)) ? Number(msg.gx) : p.gx;
-      const _ngy = Number.isFinite(Number(msg.gy)) ? Number(msg.gy) : p.gy;
+      const _ngx = Math.max(0, Math.min(40, Number.isFinite(Number(msg.gx)) ? Number(msg.gx) : p.gx)); // v3093
+      const _ngy = Math.max(0, Math.min(40, Number.isFinite(Number(msg.gy)) ? Number(msg.gy) : p.gy));
       const _now = Date.now();
       if (nextRoom === p.roomKey && p.lastMoveAt) {
         const _dt = Math.max(0.05, (_now - p.lastMoveAt) / 1000);
