@@ -5794,6 +5794,10 @@
   function toast(msg, color = '#fff0b8') {
     const wrap = document.getElementById('toastWrap');
     if (!wrap) return;
+    if (player && player.muteToasts) { // v3088 system reminder toggle: keep chat log, drop popup
+      try { if (typeof window.__appendSysChat === 'function') window.__appendSysChat(msg, color); } catch (e) {}
+      return;
+    }
     const now = Date.now();
     const prev = _toastSeen.get(msg);
     if (prev && now - prev.at < 4000 && prev.el.isConnected) {
@@ -12233,6 +12237,7 @@
       party: getPartyMembers().slice(),
       aiSlotsUnlocked: Math.max(0, Math.floor(Number(player.aiSlotsUnlocked) || 0)),
       raidFragments: Math.max(0, Math.floor(Number(player.raidFragments) || 0)),
+      muteToasts: !!player.muteToasts,
       statPts: player.statPts,
       stats: Object.assign({}, player.stats),
       potHp: player.potHp,
@@ -12313,6 +12318,7 @@
     // v3085: grandfather companions recruited before slot unlock existed
     player.aiSlotsUnlocked = Math.max(Math.max(0, Math.floor(Number(data.aiSlotsUnlocked) || 0)), Math.max(0, player.party.length - AI_PARTY_FREE_SLOTS));
     player.raidFragments = Math.max(0, Math.floor(Number(data.raidFragments) || 0));
+    player.muteToasts = !!data.muteToasts;
     player.statPts = Math.max(0, Number(data.statPts) || 0);
     player.stats = Object.assign({}, CLASSES[player.classId].base, data.stats || {});
     player.potHp = Math.max(0, Number(data.potHp) || 0);
@@ -13391,6 +13397,7 @@
       ${togRow('togHideSkillFx', '✨ 隱藏技能特效', '隱藏光柱、圓環、施法陣與投射物（保留 BOSS 紅圈預警）', !!player.hideSkillFx)}
       ${togRow('togHideMobHp', '👾 隱藏怪物血條', '隱藏所有魔物頭頂血條與護盾條（保留目標與 BOSS 名稱）', !!player.hideMobHpBars)}
       ${togRow('togHideDrops', '💰 隱藏地板掉落道具', '僅隱藏地面圖示，自動撿取與寵物拾取仍正常運作', !!player.hideGroundDrops)}
+      ${togRow('togMuteToasts', '🔕 關閉系統提醒彈窗', '不再跳出提示彈窗（訊息仍保留在聊天系統頻道，維護／世界王公告不受影響）', !!player.muteToasts)}
     `, (body) => {
       const saveAndRefresh = () => { if (currentAccount) saveCurrentAccount(true); openAutoHuntModal(); };
       body.querySelector('#togEquipAlert')?.addEventListener('click', () => { const nv = !isEquipAlertOn(); setEquipAlertOn(nv); toast(nv ? '🔔 已開啟更強裝備提醒' : '🔕 已關閉更強裝備提醒', nv ? '#86efac' : '#cbd5e1'); openAutoHuntModal(); });
@@ -13400,6 +13407,7 @@
       body.querySelector('#togAhPetLoot')?.addEventListener('click', () => {
         const curOn = (player.petAutoLoot !== false) && (autoHuntCfg.autoLootPet !== false);
         const nv = !curOn;
+      body.querySelector('#togMuteToasts')?.addEventListener('click', () => { player.muteToasts = !player.muteToasts; saveAndRefresh(); });
         player.petAutoLoot = nv;
         autoHuntCfg.autoLootPet = nv;
         toast(nv ? '🐾 已開啟寵物自動飛去撿道具' : '🐾 已關閉寵物自動撿道具', nv ? '#86efac' : '#cbd5e1');
@@ -17142,7 +17150,7 @@
         card('⚔️ 自動狩獵與掛機', '・開啟「自動狩獵」後可自動尋怪、放技能、拾取戰利品，亦可設定<b>背包滿自動出售</b>、<b>自動補購藥水</b>與<b>自動換上更強裝備</b>。') +
         card('👁️ 畫面顯示與 🔋 省電模式', '・右上角提供 4 個快捷開關（都會自動存檔）：<br/>　1. <b>✨ 特效</b>：隱藏技能光效（保留 BOSS 紅圈預警）<br/>　2. <b>👾 怪血</b>：隱藏怪物血條<br/>　3. <b>💰 掉落</b>：隱藏地板掉落圖示（仍可正常撿取）<br/>　4. <b>🔋 省電</b>：將畫面降為約 <b>24fps</b>，長時間掛機大幅省電發熱降低。') +
         card('♈ 星宮挑戰・🐴 坐騎・🎄 節日活動', '・更多選單「<b>♈ 星宮挑戰</b>」挑戰 12 星座 BOSS 蒐集套裝；「<b>🐴 坐騎</b>」選擇／進化坐騎取得速度與屬性加成（V 鍵上下馬、Shift 衝刺）；「<b>🎄 節日活動</b>」依節日限定登場，記得領活動獎勵。') +
-        card('🐾 寵物、守護神與 15 人組隊', '・最多同時召喚 <b>4 隻寵物</b>出戰並自動飛去撿取戰利品；包含新登場的 <b>🐯 熾金猛虎・哮天</b>（專屬技能「猛虎咆哮」可暈眩敵人並增攻）。<br/>・支援 <b>3 階寵物進化</b>：Lv.10（1,500G＋信仰 20）進化 <b>★ 覺醒</b>（被動 1.35×／技傷 1.4×）；Lv.25（6,000G＋信仰 80）進化 <b>★★ 聖獸</b>（被動 1.8×／技傷 1.9×／冷卻 -20%），並解鎖體型放大與進化光環。<br/>・於「<b>✨ 信仰</b>」祈福解鎖 <b>9 大守護神</b>；於「<b>👥 組隊</b>」可召集最多 <b>15 人 AI 隊伍</b>共享經驗加成。');
+        card('🐾 寵物、守護神與 15 人組隊', '・最多同時召喚 <b>4 隻寵物</b>出戰並自動飛去撿取戰利品；包含新登場的 <b>🐯 熾金猛虎・哮天</b>（專屬技能「猛虎咆哮」可暈眩敵人並增攻）。<br/>・支援 <b>3 階寵物進化</b>：Lv.10（1,500G＋信仰 20）進化 <b>★ 覺醒</b>（被動 1.35×／技傷 1.4×）；Lv.25（6,000G＋信仰 80）進化 <b>★★ 聖獸</b>（被動 1.8×／技傷 1.9×／冷卻 -20%），並解鎖體型放大與進化光環。<br/>・於「<b>✨ 信仰</b>」祈福解鎖 <b>9 大守護神</b>；於「<b>👥 組隊</b>」可召集 AI 隊友共享經驗加成（免費 4 名，更多名額以鑽石逐格解鎖至 14 名；真人組隊上限 15 人）。');
     } else if (tab === 'mmo') {
       body =
         card('🌐 分流頻道與雲端帳號', '・支援 <b>CH1 / CH2 / CH3</b> 三條分流頻道（每線最高 80 人），可隨時切換。<br/>・註冊登入後支援跨裝置同步角色，斷線時會自動切回單機模式不影響存檔。') +
@@ -17156,6 +17164,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3088（2026-12-27）', '・新增<b>🔕 系統提醒彈窗開關</b>（掛機設定內）：關閉後提示只留聊天系統頻道，不再跳彈窗；指南組隊說明同步更新。') +
         card('📰 v3087（2026-12-27）', '・世界王討伐新增<b>🧩 團本碎片保底</b>：依名次發放碎片，集滿 10 枚可至裝備商・艾倫保證兌換本職業傳說武器，不再純靠隨機。') +
         card('📰 v3086（2026-12-27）', '・新增<b>每日維護公告</b>：每天 04:00（台北時間）維護約 10 分鐘，提前 30／10／5／1 分鐘全服公告＋畫面倒數橫幅提醒存檔。') +
         card('📰 v3085（2026-12-27）', '・AI 隊友名額改為<b>免費 4 名＋鑽石逐格解鎖</b>（💎30 起、每格 +20，上限 14 名）；已招募的舊隊友全數保留不收回。真人組隊上限仍為 15 人。') +
@@ -17604,7 +17613,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3087; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3088; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
