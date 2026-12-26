@@ -312,3 +312,11 @@ test('cors allowlist and security headers (v3081)', () => {
   assert.match(server, /X-Content-Type-Options/);
   assert.match(index, /v3081/);
 });
+
+test('support AI auto-buffs and ranged stance fix (v3082)', () => {
+  assert.match(index, /st\.buffTimer/);
+  assert.match(index, /戰歌：攻擊提升/);
+  assert.match(index, /def\.clsId === 'mage'/);
+  assert.doesNotMatch(index, /def\.cls === 'mage'/);
+  assert.match(index, /v3082/);
+});
