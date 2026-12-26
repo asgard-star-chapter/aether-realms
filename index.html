@@ -11166,6 +11166,7 @@
           quest: typeof openQuestModal === 'function' ? openQuestModal : null,
           party: typeof openPartyModal === 'function' ? openPartyModal : null,
           friends: typeof openFriendsModal === 'function' ? openFriendsModal : null,
+          guild: typeof openGuildModal === 'function' ? openGuildModal : null,
           mmo: typeof openMmoModal === 'function' ? openMmoModal : null,
           stats: typeof openStatsModal === 'function' ? openStatsModal : null,
           magic: typeof openMagicBookModal === 'function' ? openMagicBookModal : null,
@@ -15541,9 +15542,13 @@
           applyTradeComplete(msg);
         } else if (msg.type === 'guildState') {
           player.guildName = msg.guild?.name || '';
+          window.__guildInfo = msg.guild || null;
+          if (document.getElementById('modalTitle')?.textContent.includes('公會') && typeof window.openGuildModal === 'function') window.openGuildModal(true);
           appendMmoChat('[公會]', msg.guild ? `公會【${msg.guild.name}】會長 ${msg.guild.leader}，成員 ${msg.guild.members} 人` : '已離開公會', '#86efac');
           toast(msg.guild ? `🏰 公會【${msg.guild.name}】` : '已離開公會', '#86efac');
         } else if (msg.type === 'guildList') {
+          window.__guildListCache = Array.isArray(msg.guilds) ? msg.guilds : [];
+          if (document.getElementById('modalTitle')?.textContent.includes('公會') && typeof window.openGuildModal === 'function') window.openGuildModal(true);
           appendMmoChat('[公會]', (msg.guilds?.length ? msg.guilds.map(g => `${g.name}（${g.members}人）`).join('、') : '尚無公會，輸入 /guild create 名稱 建立'), '#86efac');
         } else if (msg.type === 'partyState') {
           mmoPartyId = msg.partyId || '';
@@ -16573,6 +16578,45 @@
   }
   window.openFriendsModal = openFriendsModal;
 
+  function openGuildModal(skipFetch) {
+    const online = mmoStatus === 'online';
+    if (online && !skipFetch) mmoSend({ type: 'guild_list' });
+    const mine = window.__guildInfo || (player.guildName ? { name: player.guildName, leader: '', members: 0 } : null);
+    const list = Array.isArray(window.__guildListCache) ? window.__guildListCache : [];
+    const rows = list.length ? list.map(g => `<div style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:7px;background:#f7f1e1;border:1px solid #c8ab72;font-size:11.5px;">
+        <b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🏰 ${escapeMmoHtml(g.name)}</b>
+        <span style="font-size:10px;color:#6b4f2f;">會長 ${escapeMmoHtml(g.leader || '')}・${Number(g.members) || 0} 人</span>
+        ${mine && mine.name === g.name ? '<span style="font-size:10.5px;font-weight:900;color:#15803d;">已加入</span>' : `<button type="button" class="mini-btn amber" data-guild-join="${escapeMmoHtml(g.name)}" style="padding:4px 10px;font-size:10.5px;">加入</button>`}
+      </div>`).join('') : '<div style="color:#7c5e3f;">尚無公會，建立第一個吧！</div>';
+    const html = `<div style="font-size:11.5px;color:#3d2b18;display:flex;flex-direction:column;gap:7px;">
+      ${online ? '' : '<div style="color:#b91c1c;font-weight:800;">⚠ 公會需先連線並登入雲端帳號（🌐 連線）</div>'}
+      ${mine ? `<div style="padding:8px 10px;border-radius:7px;background:#efe6d2;border:1.5px solid #bfa065;">
+          <div style="font-weight:900;font-size:13px;">🏰 ${escapeMmoHtml(mine.name)}</div>
+          <div style="font-size:10.5px;color:#6b4f2f;">會長 ${escapeMmoHtml(mine.leader || '—')}・成員 ${Number(mine.members) || '—'} 人・聊天切到「公會」分頁即可公會聊天</div>
+          <button type="button" id="guildLeaveBtn" class="mini-btn" style="margin-top:6px;padding:4px 12px;font-size:10.5px;">離開公會</button>
+        </div>`
+      : `<div style="display:flex;gap:6px;"><input id="guildNameInput" maxlength="16" placeholder="輸入公會名稱（最多16字）" style="flex:1;padding:7px 9px;border-radius:7px;border:1px solid #bfa065;font-size:12px;" />
+        <button type="button" id="guildCreateBtn" class="metal-btn" style="padding:6px 12px;font-size:11.5px;">🏰 建立公會</button></div>`}
+      <div style="font-weight:900;">公會列表（${list.length}）</div>
+      ${rows}
+      <div style="font-size:10px;color:#6b4f2f;">聊天指令亦可：/guild create 名稱、/guild join 名稱、/guild leave、/guild list</div>
+    </div>`;
+    openModal('🏰 公會', html, (body) => {
+      const needOnline = () => { if (mmoStatus !== 'online') { toast('公會需先連線（🌐 連線）', '#fca5a5'); return true; } return false; };
+      body.querySelector('#guildCreateBtn')?.addEventListener('click', () => {
+        if (needOnline()) return;
+        const v = (body.querySelector('#guildNameInput')?.value || '').trim();
+        if (!v) { toast('請輸入公會名稱', '#fde68a'); return; }
+        mmoSend({ type: 'guild_create', name: v });
+      });
+      body.querySelector('#guildLeaveBtn')?.addEventListener('click', () => { if (!needOnline()) mmoSend({ type: 'guild_leave' }); });
+      body.querySelectorAll('[data-guild-join]').forEach(b => b.addEventListener('click', () => {
+        if (!needOnline()) mmoSend({ type: 'guild_join', name: b.dataset.guildJoin });
+      }));
+    });
+  }
+  window.openGuildModal = openGuildModal;
+
 
   window.__AR_QA__ = {
     getState() {
@@ -16845,6 +16889,7 @@
       body =
         card('⚔️ 自動狩獵與掛機', '・開啟「自動狩獵」後可自動尋怪、放技能、拾取戰利品，亦可設定<b>背包滿自動出售</b>、<b>自動補購藥水</b>與<b>自動換上更強裝備</b>。') +
         card('👁️ 畫面顯示與 🔋 省電模式', '・右上角提供 4 個快捷開關（都會自動存檔）：<br/>　1. <b>✨ 特效</b>：隱藏技能光效（保留 BOSS 紅圈預警）<br/>　2. <b>👾 怪血</b>：隱藏怪物血條<br/>　3. <b>💰 掉落</b>：隱藏地板掉落圖示（仍可正常撿取）<br/>　4. <b>🔋 省電</b>：將畫面降為約 <b>24fps</b>，長時間掛機大幅省電發熱降低。') +
+        card('♈ 星宮挑戰・🐴 坐騎・🎄 節日活動', '・更多選單「<b>♈ 星宮挑戰</b>」挑戰 12 星座 BOSS 蒐集套裝；「<b>🐴 坐騎</b>」選擇／進化坐騎取得速度與屬性加成（V 鍵上下馬、Shift 衝刺）；「<b>🎄 節日活動</b>」依節日限定登場，記得領活動獎勵。') +
         card('🐾 寵物、守護神與 15 人組隊', '・最多同時召喚 <b>4 隻寵物</b>出戰並自動飛去撿取戰利品；包含新登場的 <b>🐯 熾金猛虎・哮天</b>（專屬技能「猛虎咆哮」可暈眩敵人並增攻）。<br/>・支援 <b>3 階寵物進化</b>：Lv.10（1,500G＋信仰 20）進化 <b>★ 覺醒</b>（被動 1.35×／技傷 1.4×）；Lv.25（6,000G＋信仰 80）進化 <b>★★ 聖獸</b>（被動 1.8×／技傷 1.9×／冷卻 -20%），並解鎖體型放大與進化光環。<br/>・於「<b>✨ 信仰</b>」祈福解鎖 <b>9 大守護神</b>；於「<b>👥 組隊</b>」可召集最多 <b>15 人 AI 隊伍</b>共享經驗加成。');
     } else if (tab === 'mmo') {
       body =
@@ -16852,9 +16897,11 @@
         card('🤝 雙人安全交易（防複製）', '・於「<b>🌐 連線</b>」面板點擊同地圖玩家即可發出交易邀請，交易視窗為<b>可拖曳小浮窗</b>，變更道具或金幣會自動解除雙方鎖定，確保交易安全。') +
         card('🐉 24 小時定時世界王', '・每 <b>2 小時</b> 輪流降臨 4 大世界王（開啟前 5 分鐘預告、持續 30 分鐘），上方血條橫幅可隨時<b>收合／展開</b>並查看 <b>Top 10 傷害排行榜</b>。') +
         card('🤝 好友・密語・黑名單', '・更多選單「<b>🤝 好友密語</b>」可加好友、看在線狀態、從附近玩家加入；好友名單隨角色存檔保存。<br/>・聊天指令：<b>/w 角色名 訊息</b> 密語、<b>/r 訊息</b> 回覆上一位密語者、<b>/friend add|remove|block|unblock 角色名</b> 管理名單。<br/>・封鎖後不再收到對方任何頻道訊息；官方人員絕不會索取密碼或要求私下轉帳。') +
+        card('🏰 公會', '・更多選單「<b>🏰 公會</b>」可建立／加入／離開公會並查看列表（需連線登入雲端帳號）；加入後聊天切到「<b>公會</b>」分頁即可與成員聊天，公會資料保存在伺服器。') +
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3072（2026-12-27）', '・新增<b>公會面板</b>：更多選單「🏰 公會」直接建立／加入／離開／看列表，不必再打聊天指令；指南補公會、星宮、坐騎與節日活動說明。') +
         card('📰 v3071（2026-12-27）', '・線上裝備掉落改由<b>伺服器擲骰</b>：Boss 傳說裝歸擊殺者、協力者 30% 稀有裝，一般怪 25% 掉裝由伺服器判定，不再每人複製一份。') +
         card('📰 v3070（2026-12-27）', '・更強裝備提醒新增<b>裝備評分差</b>；世界王傷害改由伺服器依等級封頂並限頻，排行更公平。') +
         card('📰 v3069（2026-12-27）', '・<b>背包裝備免穿戴直接強化</b>：強化工坊新增背包區，單次與連強×5 皆可，成功率與費用同穿戴裝備。') +
@@ -17287,7 +17334,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3071; // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3072; // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -18030,6 +18077,7 @@
     <button type="button" class="mm-item" data-mm="quest"><span class="mm-ic">📜</span><span>任務指引</span></button>
     <button type="button" class="mm-item" data-mm="party"><span class="mm-ic">👥</span><span>隊伍組隊</span></button>
     <button type="button" class="mm-item" data-mm="friends"><span class="mm-ic">🤝</span><span>好友密語</span></button>
+    <button type="button" class="mm-item" data-mm="guild"><span class="mm-ic">🏰</span><span>公會</span></button>
     <button type="button" class="mm-item" data-mm="shop"><span class="mm-ic">💎</span><span>星界商城</span><span class="mm-badge"></span></button>
     <button type="button" class="mm-item" data-mm="enhance"><span class="mm-ic">🔨</span><span>製作強化</span></button>
     <button type="button" class="mm-item" data-mm="auction"><span class="mm-ic">⚖️</span><span>交易所</span></button>
