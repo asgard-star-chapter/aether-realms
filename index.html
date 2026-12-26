@@ -12309,7 +12309,7 @@
           const j = await res.json();
           if (cloudSession !== session || currentAccount !== owner) return false;
           if (!res.ok || !j.ok || !Number.isSafeInteger(j.updatedAt)) {
-            session.blocked = true;
+            if (j.code !== 'NAME_TAKEN') session.blocked = true;
             toast(j.error || '雲端存檔未成功，本機資料保留。', '#fca5a5');
             return false;
           }
@@ -12621,7 +12621,7 @@
     renderCharCreateScreen();
   }
 
-  function confirmCreateNewChar() {
+  async function confirmCreateNewChar() {
     if (!currentAccount) return;
     const db = AccountStore.readAll();
     const acct = db[currentAccount];
@@ -12641,6 +12641,34 @@
     if (name.length < 2 || name.length > 10) {
       toast('角色名字請輸入 2～10 個字！', '#fca5a5');
       return;
+    }
+    // Unspent creation points would be lost (statPts starts at 0): require
+    // the player to allocate all of them before confirming.
+    const _ccUsed = Object.values(ccBonus).reduce((a, b) => a + b, 0);
+    if (_ccUsed < CC_MAX_BONUS) {
+      toast(`還有 ${CC_MAX_BONUS - _ccUsed} 點能力點數未分配，請先配完再建立角色！`, '#fca5a5');
+      document.getElementById('ccPtsRemain')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      return;
+    }
+    if (chars.some(c => String(c?.name || '').trim().toLowerCase() === name.toLowerCase())) {
+      toast(`你已有名為「${name}」的角色，請換一個名字！`, '#fca5a5');
+      return;
+    }
+    // Server-side uniqueness pre-check so a taken name is rejected here,
+    // not after the character is created locally. Save-time guard remains.
+    if (typeof hasCloudSession === 'function' && hasCloudSession() && !cloudSession.blocked) {
+      try {
+        const _nr = await cloudFetchWithTimeout(cloudSession.base + '/api/character/name-available?name=' + encodeURIComponent(name), {
+          headers: { 'Authorization': 'Bearer ' + cloudSession.token }
+        }, 30000);
+        const _nj = await _nr.json();
+        if (_nr.ok && _nj.ok && _nj.available === false) {
+          toast(`角色名稱「${name}」已被其他玩家使用，請換一個名字！`, '#fca5a5');
+          const niEl2 = document.getElementById('ccNameInput');
+          if (niEl2) { niEl2.focus(); niEl2.select?.(); }
+          return;
+        }
+      } catch (e) { /* check unavailable: server save guard still applies */ }
     }
     const cls = CLASSES[ccSelectedCls] || CLASSES.vanguard;
     const newSave = {
