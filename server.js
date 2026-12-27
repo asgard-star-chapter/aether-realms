@@ -255,7 +255,7 @@ const playerTrade = new Map();
 let nextId = 1;
 let nextTradeId = 1;
 
-function cleanText(str, maxLen = 80) { return String(str || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, maxLen); }
+function cleanText(str, maxLen = 80) { return String(str || '').replace(/[\r\n\t]+/g, ' ').replace(/[<>"]/g, '').trim().slice(0, maxLen); } // v3260 strip markup chars from user text
 function clampChannel(ch) { return Math.max(1, Math.min(CHANNELS, Math.floor(Number(ch) || 1))); }
 function getRoomKey(ch, mapId) { return `${ch || 1}:${mapId || 'town'}`; }
 
