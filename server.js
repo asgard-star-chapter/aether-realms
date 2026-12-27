@@ -791,10 +791,10 @@ const STATIC_FILES = new Map([
   ['/version.json', { file: 'version.json', type: 'application/json; charset=utf-8', cache: 'no-cache' }],
   ['/sw.js', { file: 'sw.js', type: 'text/javascript; charset=utf-8', cache: 'no-cache' }],
   ['/manifest.webmanifest', { file: 'manifest.webmanifest', type: 'application/manifest+json; charset=utf-8', cache: 'no-cache' }],
-  ['/icon-192.png', { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=86400' }],
-  ['/icon-512.png', { file: 'icon-512.png', type: 'image/png', cache: 'public, max-age=86400' }],
-  ['/apple-touch-icon.png', { file: 'apple-touch-icon.png', type: 'image/png', cache: 'public, max-age=86400' }],
-  ['/favicon.ico', { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=86400' }],
+  ['/icon-192.png', { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
+  ['/icon-512.png', { file: 'icon-512.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
+  ['/apple-touch-icon.png', { file: 'apple-touch-icon.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
+  ['/favicon.ico', { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
 ]);
 const _gzipCache = new Map();
 function serveStatic(req, res, pathname) {
