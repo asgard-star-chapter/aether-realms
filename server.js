@@ -323,6 +323,7 @@ function publicState(p) {
     riding: !!p.riding, mountId: p.mountId || '', festTitle: p.festTitle || '', // v3381
     petId: p.petId || '', petName: p.petName || '', // v3384
     wingRarity: p.wingRarity || '', cloakRarity: p.cloakRarity || '', auraColor: p.auraColor || '', // v3387
+    armorRarity: p.armorRarity || '', eyeColor: p.eyeColor || '', // v3390
   };
 }
 function publicMob(m) {
@@ -1336,6 +1337,8 @@ wss.on('connection', (ws) => {
       if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.wingRarity)) p.wingRarity = msg.wingRarity; else if (msg.wingRarity === '') p.wingRarity = ''; // v3387
       if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.cloakRarity)) p.cloakRarity = msg.cloakRarity; else if (msg.cloakRarity === '') p.cloakRarity = '';
       if (/^#[0-9a-f]{6}$/i.test(msg.auraColor || '')) p.auraColor = msg.auraColor; else if (msg.auraColor === '') p.auraColor = '';
+      if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.armorRarity)) p.armorRarity = msg.armorRarity; else if (msg.armorRarity === '') p.armorRarity = ''; // v3390
+      if (/^#[0-9a-f]{6}$/i.test(msg.eyeColor || '')) p.eyeColor = msg.eyeColor; else if (msg.eyeColor === '') p.eyeColor = '';
       if (Number.isFinite(Number(msg.hpPct))) { // v3378 hp sync + throttled party refresh
         const _hp = Math.max(0, Math.min(100, Math.round(Number(msg.hpPct))));
         const _changed = Math.abs(_hp - (p.hpPct ?? 100)) >= 2;

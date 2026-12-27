@@ -19140,6 +19140,7 @@
         ex.riding = !!data.riding; ex.mountId = data.mountId || ''; ex.festTitle = data.festTitle || ''; // v3381
         ex.petId = data.petId || ''; ex.petName = data.petName || ''; // v3384
         ex.wingRarity = data.wingRarity || ''; ex.cloakRarity = data.cloakRarity || ''; ex.auraColor = /^#[0-9a-f]{6}$/i.test(data.auraColor || '') ? data.auraColor : ''; // v3387
+        ex.armorRarity = data.armorRarity || ''; ex.eyeColor = /^#[0-9a-f]{6}$/i.test(data.eyeColor || '') ? data.eyeColor : ''; // v3390
     } else {
       remotePlayers.set(data.id, {
         id: data.id,
@@ -19163,6 +19164,7 @@
         riding: !!data.riding, mountId: data.mountId || '', festTitle: data.festTitle || '', // v3381
         petId: data.petId || '', petName: data.petName || '', petGx: Number(data.gx) || 8, petGy: Number(data.gy) || 8, // v3384
         wingRarity: data.wingRarity || '', cloakRarity: data.cloakRarity || '', auraColor: /^#[0-9a-f]{6}$/i.test(data.auraColor || '') ? data.auraColor : '', // v3387
+        armorRarity: data.armorRarity || '', eyeColor: /^#[0-9a-f]{6}$/i.test(data.eyeColor || '') ? data.eyeColor : '', // v3390
         bubble: null
       });
     }
@@ -19214,7 +19216,8 @@
         hpPct: player.maxHp > 0 ? Math.max(0, Math.min(100, Math.round(player.hp / player.maxHp * 100))) : 100, // v3378
         riding: !!player.riding, mountId: player.activeMount || '', festTitle: player.festTitle || '', // v3381
         petId: player.activePet || '', petName: (player.petCustomNames && player.petCustomNames[player.activePet]) || '', // v3384 remote pet sync
-        wingRarity: player.equip?.wing?.rarity || '', cloakRarity: player.equip?.cloak?.rarity || '', auraColor: player.auraColor || '' // v3387 remote wing/cloak/aura sync
+        wingRarity: player.equip?.wing?.rarity || '', cloakRarity: player.equip?.cloak?.rarity || '', auraColor: player.auraColor || '', // v3387 remote wing/cloak/aura sync
+        armorRarity: player.equip?.armor?.rarity || '', eyeColor: player.eyeColor || '' // v3390 remote armor emblem/eyes sync
       });
     }
   }
@@ -19244,6 +19247,8 @@
             if (rp.helmetRarity) { ctx.fillStyle = (RARITIES[rp.helmetRarity]?.color || '#fde047'); ctx.beginPath(); ctx.ellipse(pos.x, hy + 6, 13, 3.6, 0, Math.PI, Math.PI * 2); ctx.fill(); }
             ctx.restore();
             if (rp.weaponIcon) { ctx.save(); ctx.font = '15px sans-serif'; ctx.textAlign = 'center'; ctx.shadowColor = RARITIES[rp.weaponRarity]?.color || '#000'; ctx.shadowBlur = rp.weaponRarity === 'legend' ? 9 : 3; ctx.fillText(String(rp.weaponIcon).slice(0, 4), pos.x + (rp.dir === 'left' ? -20 : 20), pos.y - 26); ctx.restore(); }
+            if (rp.armorRarity && typeof drawHelmetArmorLayer === 'function') { ctx.save(); ctx.translate(pos.x, pos.y + (_rpMount ? -13 : 0)); drawHelmetArmorLayer(ctx, { armor: { rarity: rp.armorRarity } }); ctx.restore(); } // v3391 remote armor emblem
+            if (rp.eyeColor && rp.dir !== 'up') { ctx.save(); ctx.fillStyle = rp.eyeColor; ctx.beginPath(); ctx.ellipse(pos.x - 4.5, pos.y - 36 + (_rpMount ? -13 : 0), 1.7, 2.4, 0, 0, Math.PI * 2); ctx.ellipse(pos.x + 4.5, pos.y - 36 + (_rpMount ? -13 : 0), 1.7, 2.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); } // v3391 remote eyes
           } catch (e) {}
           ctx.save();
           ctx.font = 'bold 10.5px "Microsoft JhengHei", sans-serif';
@@ -20635,6 +20640,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3390–v3392（2026-12-28）', '・<b>遠端鎧甲紋章與瞳色同步</b>：同地圖玩家看得到對方鎧甲紋章（依稀有度變色）與瞳色，欄位經伺服器白名單與顏色格式驗證。') +
         card('📰 v3387–v3389（2026-12-28）', '・<b>遠端翅膀／披風／光環同步</b>：同地圖玩家看得到對方翅膀拍動、披風與腳下幻化光環（依稀有度變色），外觀欄位經伺服器白名單與顏色格式驗證。') +
         card('📰 v3384–v3386（2026-12-28）', '・<b>遠端寵物同步</b>：同地圖玩家身邊看得到對方出戰寵物跟隨（顯示自訂寵物名），寵物種類經伺服器白名單驗證。') +
         card('📰 v3381–v3383（2026-12-28）', '・<b>遠端坐騎與稱號同步</b>：同地圖玩家騎乘時看得到對方坐騎（角色抬升騎乘姿勢），名牌上方顯示對方👑稱號；坐騎種類經伺服器白名單驗證。') +
@@ -21193,7 +21199,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3389; // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3392; // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
