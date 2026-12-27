@@ -8750,10 +8750,10 @@
     if (_mage) { // v3412 pointed star hat over hair, all directions
       c.save(); c.translate(D.face * 0.35, -58); c.rotate(D.face * 0.012);
       c.fillStyle = '#4c1d95'; c.strokeStyle = outline; c.lineWidth = 1.2;
-      c.beginPath(); c.ellipse(0, 1, 16.5, 4.2, 0, 0, Math.PI * 2); c.fill(); c.stroke(); // brim
-      const hg = c.createLinearGradient(-10, 0, 12, -26); hg.addColorStop(0, '#7c3aed'); hg.addColorStop(1, '#3b1470');
-      c.fillStyle = hg; c.beginPath(); c.moveTo(-11, 0); c.quadraticCurveTo(-4, -17, 7, -27); c.quadraticCurveTo(4, -15, 11, 0); c.quadraticCurveTo(0, 3.5, -11, 0); c.closePath(); c.fill(); c.stroke();
-      c.fillStyle = '#fde047'; c.beginPath(); c.arc(6.5, -26.5, 2.4, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.ellipse(0, 1, 15, 3.6, 0, 0, Math.PI * 2); c.fill(); c.stroke(); // brim
+      const hg = c.createLinearGradient(-10, 0, 12, -34); hg.addColorStop(0, '#8b5cf6'); hg.addColorStop(1, '#4c1d95');
+      c.fillStyle = hg; c.beginPath(); c.moveTo(-10.5, 0); c.quadraticCurveTo(-5, -22, 9, -35); c.quadraticCurveTo(5, -20, 10.5, 0); c.quadraticCurveTo(0, 3.5, -10.5, 0); c.closePath(); c.fill(); c.stroke(); // v3415 tall pointed cone
+      c.fillStyle = '#fde047'; c.beginPath(); for (let _i = 0; _i < 10; _i++) { const _a = -Math.PI / 2 + _i * Math.PI / 5, _r = _i % 2 ? 1.6 : 3.6; const _x = 9 + Math.cos(_a) * _r, _y = -35 + Math.sin(_a) * _r; if (_i === 0) c.moveTo(_x, _y); else c.lineTo(_x, _y); } c.closePath(); c.fill(); // v3415 gold star tip
       c.fillRect(-11, -2.5, 22, 3); // hat band
       c.restore();
     } else if (_ranger) { // v3413 leaf hood over hair, face stays visible
@@ -16405,14 +16405,15 @@
             toast('已清除本機記憶的帳密與自動登入設定', '#cbd5e1');
             renderModal();
           });
-          body.querySelector('#btnAcctSaveNow')?.addEventListener('click', () => {
-            saveCurrentAccount(false);
+          body.querySelector('#btnAcctSaveNow')?.addEventListener('click', async () => { // v3416 save now also confirms cloud
+            saveCurrentAccount(true);
+            if (hasCloudSession()) toast(await cloudRosterPush(true) ? '✅ 本機與雲端存檔完成' : '⚠️ 本機已存檔，雲端未確認（切換角色時可選擇仍要切換）', '#bae6fd');
             renderModal();
           });
           body.querySelector('#btnAcctSwitchChar')?.addEventListener('click', async () => {
             if (gameStarted && currentAccount) saveCurrentAccount(true);
-            if (hasCloudSession() && !(await cloudRosterPush(true))) {
-              toast('雲端未確認存檔，已阻止切換角色。', '#fca5a5');
+            if (hasCloudSession() && !(await cloudRosterPush(true)) && !window.confirm('雲端存檔未確認（本機進度已保存）。仍要切換角色嗎？')) { // v3416 no dead end, same as logout
+              toast('已取消切換角色。', '#fca5a5');
               return;
             }
             if (gameStarted && currentAccount) saveCurrentAccount(true);
@@ -20976,7 +20977,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3411–v3413（2026-12-28）', '・<b>「更多」子面板補上回到上一頁</b>：從更多選單打開商城／排行榜等面板後，左上「‹ 返回」、Esc 與手機返回手勢都會回到更多選單，不再只能關閉重開。・<b>星辰法師／疾風遊俠逐格動畫</b>：八方向（正／斜／側／背各自幾何）× 待機4／走路6／普攻4／受傷2／施法2 幀，法師法袍星杖法書尖帽、遊俠斗篷弓箭袋兜帽一眼可辨，自己與同屏其他玩家同一套。') + card('📰 v3408–v3410（2026-12-28）', '・標題畫面右上按鈕加上瀏海安全區間距、封面提示顯示目前版本號；選角頂部返回／登出按鈕不被擠壓消失。') +
+        card('📰 v3414–v3416（2026-12-28）', '・實機複驗修復：從「更多」打開面板後點「‹ 返回」現在真的回到更多選單（原點擊被誤判為點選單外而全關，Esc 原本正常）；星辰法師尖帽加高＋金星帽尖更明顯；「切換角色」雲端存檔未確認時改為詢問是否仍要切換（本機進度已保存），不再永久卡住，「立即存檔」也會同步確認雲端。') + card('📰 v3411–v3413（2026-12-28）', '・<b>「更多」子面板補上回到上一頁</b>：從更多選單打開商城／排行榜等面板後，左上「‹ 返回」、Esc 與手機返回手勢都會回到更多選單，不再只能關閉重開。・<b>星辰法師／疾風遊俠逐格動畫</b>：八方向（正／斜／側／背各自幾何）× 待機4／走路6／普攻4／受傷2／施法2 幀，法師法袍星杖法書尖帽、遊俠斗篷弓箭袋兜帽一眼可辨，自己與同屏其他玩家同一套。') + card('📰 v3408–v3410（2026-12-28）', '・標題畫面右上按鈕加上瀏海安全區間距、封面提示顯示目前版本號；選角頂部返回／登出按鈕不被擠壓消失。') +
         card('📰 v3405–v3407（2026-12-28）', '・選角「進入遊戲」按鈕不再被擠成直排；目標血條在怪物死亡瞬間立即消失不再停在 1 血；聖盾戰士握劍手掌改膚色手掌＋四指＋拇指包住劍柄；跨地圖轉場改柔和淡入不再閃全黑畫面。') +
         card('📰 v3402–v3404（2026-12-28）', '・<b>選角畫面頂部溢出修復（真機回報）</b>：直式時角色欄位／登出按鈕不再跑出畫面外——選角、創角、登入頁全部加上瀏海安全區間距，內容過高改可捲動不裁切頂部，頂部列固定可見，底部資訊卡再加一顆「登出帳號（切換帳號）」按鈕一定按得到；直式角色欄位縮小一屏看完。') +
         card('📰 v3399–v3401（2026-12-28）', '・<b>名牌不再遮臉＋朝向平滑</b>：頭頂名字/血條上移到頭頂上方，眼睛頭髮看得見；八方向朝向改累積移動方向判定，點地尋路左右移動會正確轉成側面；劍柄加握指紋路。') +
@@ -21541,7 +21542,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3413; // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3416; // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -22556,6 +22557,7 @@
 
     document.addEventListener('click', (e) => {
       if (!popup || popup.classList.contains('hidden')) return;
+      if (e.target.closest && e.target.closest('#modalBackBtn, #cshopBackBtn')) return; // v3414 back click reopens menu; do not treat as outside click
       if (popup.contains(e.target) || (btnMore && btnMore.contains(e.target))) return;
       closeMore();
     });
@@ -22754,7 +22756,7 @@
       cshop.classList.remove('hidden');
       renderCashShop();
     };
-    document.getElementById('cshopBackBtn')?.addEventListener('click', () => { // v3411 back to 更多 menu
+    document.getElementById('cshopBackBtn')?.addEventListener('click', (e) => { e.stopPropagation(); // v3414 v3411 back to 更多 menu
       cshop.classList.add('hidden');
       if (popup) popup.classList.remove('hidden');
       if (btnMore) btnMore.classList.add('active');
