@@ -569,7 +569,7 @@ test('rotating world events (v3114)', () => {
   assert.match(index, /data-mm="wevent"/);
   assert.match(index, /const WORLD_EVENTS = \[/);
   assert.match(index, /worldEventClaimed: player\.worldEventClaimed/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('guild name persisted (v3115)', () => {
@@ -601,7 +601,7 @@ test('escort caravan daily (v3120)', () => {
   assert.match(index, /data-mm="escort"/);
   assert.match(index, /function openEscortModal/);
   assert.match(index, /escort: player\.escort/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('aura transmog drawn and persisted (v3121)', () => {
@@ -634,7 +634,7 @@ test('title collection equip (v3126)', () => {
   assert.match(index, /data-mm="titles"/);
   assert.match(index, /const TITLES = \[/);
   assert.match(index, /player\.festTitle = t\.name/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('weekly guild war (v3127)', () => {
@@ -665,7 +665,7 @@ test('daily lucky wheel (v3132)', () => {
   assert.match(index, /data-mm="wheel"/);
   assert.match(index, /function openWheelModal/);
   assert.match(index, /wheel: player\.wheel/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('paper-doll equip layers drawn (v3133)', () => {
@@ -694,7 +694,7 @@ test('equip presets save/load (v3138)', () => {
   assert.match(index, /data-mm="preset"/);
   assert.match(index, /function openPresetModal/);
   assert.match(index, /equipPresets: Array\.isArray\(player\.equipPresets\)/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('inventory sort (v3139)', () => {
@@ -720,7 +720,7 @@ test('low fps power saver suggestion (v3143)', () => {
 });
 test('guide log sync (v3144)', () => {
   assert.match(index, /v3144（2026-12-27）/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('daily activity chest (v3145)', () => {
@@ -745,7 +745,7 @@ test('preset total gear score (v3149)', () => {
 });
 test('guide log sync (v3150)', () => {
   assert.match(index, /v3150（2026-12-27）/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('weather and day-night overlay (v3151)', () => {
@@ -768,7 +768,7 @@ test('session playtime in battle stats (v3155)', () => {
 });
 test('guide log sync (v3156)', () => {
   assert.match(index, /v3156（2026-12-27）/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('bag gear score diff (v3157)', () => { assert.match(index, /評分\+/); });
@@ -780,7 +780,7 @@ test('chat timestamp (v3159)', () => { assert.match(index, /toLocaleTimeString\(
 test('hotkey help modal (v3160)', () => { assert.match(index, /data-mm="hotkeys"/); });
 test('guide log sync (v3162)', () => {
   assert.match(index, /v3162（2026-12-27）/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('newbie guide checklist (v3163)', () => { assert.match(index, /data-mm="newbie"/); });
@@ -792,7 +792,7 @@ test('quick return town (v3165)', () => { assert.match(index, /function quickRet
 test('explore milestone rewards (v3166)', () => { assert.match(index, /exploreClaimed/); });
 test('guide log sync (v3168)', () => {
   assert.match(index, /v3168（2026-12-27）/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('daily commission (v3169)', () => { assert.match(index, /data-mm="commission"/); assert.match(index, /qolFlags/); });
@@ -800,21 +800,21 @@ test('astrology (v3170)', () => { assert.match(index, /data-mm="astrology"/); })
 test('treasure compass (v3171)', () => { assert.match(index, /data-mm="compass"/); });
 test('weakness handbook (v3172)', () => { assert.match(index, /data-mm="weakness"/); });
 test('collection display (v3173)', () => { assert.match(index, /data-mm="collection"/); });
-test('friend gift (v3174)', () => { assert.match(index, /data-mm="gift"/); assert.match(index, /APP_RES_VERSION = 3389/); });
+test('friend gift (v3174)', () => { assert.match(index, /data-mm="gift"/); assert.match(index, /APP_RES_VERSION = 3392/); });
 
 test('gear dex (v3175)', () => { assert.match(index, /data-mm="geardex"/); });
 test('enhance pity (v3176)', () => { assert.match(index, /data-mm="pity"/); });
 test('skill trial (v3177)', () => { assert.match(index, /data-mm="skilltrial"/); });
 test('gather dex (v3178)', () => { assert.match(index, /data-mm="gatherdex"/); });
 test('daily shop (v3179)', () => { assert.match(index, /data-mm="dailyshop"/); });
-test('lucky number (v3180)', () => { assert.match(index, /data-mm="luckynum"/); assert.match(index, /APP_RES_VERSION = 3389/); });
+test('lucky number (v3180)', () => { assert.match(index, /data-mm="luckynum"/); assert.match(index, /APP_RES_VERSION = 3392/); });
 
 test('login streak milestones (v3181)', () => { assert.match(index, /data-mm="streak"/); });
 test('mentor task (v3182)', () => { assert.match(index, /data-mm="mentortask"/); });
 test('mount training (v3183)', () => { assert.match(index, /data-mm="mounttrain"/); });
 test('pet mood (v3184)', () => { assert.match(index, /data-mm="petmood"/); });
 test('guild donate (v3185)', () => { assert.match(index, /data-mm="guilddonate"/); });
-test('guide log sync (v3186)', () => { assert.match(index, /v3186（2026-12-27）/); assert.match(index, /APP_RES_VERSION = 3389/); });
+test('guide log sync (v3186)', () => { assert.match(index, /v3186（2026-12-27）/); assert.match(index, /APP_RES_VERSION = 3392/); });
 
 test('calm character bob, no standing hop (v3187)', () => {
   assert.doesNotMatch(index, /Math\.sin\(walkAnim \* 8\)/);
@@ -835,10 +835,10 @@ test('map seam alignment and road band (v3190)', () => {
   assert.match(index, /NO mirrored copies/); // v3281 // v3194 neighbor splice removed
   assert.match(index, /ground road band/);
   assert.match(index, /v3190（2026-12-27）/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
-test('calm pet + numeric target hp (v3191-v3193)', () => { assert.match(index, /v3191 calm pet/); assert.match(index, /v3192 numeric hp/); assert.match(index, /APP_RES_VERSION = 3389/); });
+test('calm pet + numeric target hp (v3191-v3193)', () => { assert.match(index, /v3191 calm pet/); assert.match(index, /v3192 numeric hp/); assert.match(index, /APP_RES_VERSION = 3392/); });
 
 test('map splice/void fixed, weapon shaft short (v3194)', () => {
   assert.match(index, /NO mirrored copies/); // v3281
@@ -889,7 +889,7 @@ test('world boss minimized capsule (v3203)', () => {
   assert.match(index, /#wbBanner\.minimized \{ width: auto !important/);
   assert.match(index, /v3203 capsule/);
   assert.match(index, /ar_wb_min/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('typing guard + stuck keys cleared (v3204)', () => {
@@ -903,7 +903,7 @@ test('compact region banner + pet label stagger (v3205)', () => {
 });
 test('equip alert above hotbar (v3206)', () => {
   assert.match(index, /above skill\/hotbar row/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('cloud change-password (v3207)', () => {
@@ -914,7 +914,7 @@ test('cloud change-password (v3207)', () => {
 test('hud safe-area + portrait flicker guard (v3208-v3209)', () => {
   assert.match(index, /top: calc\(8px \+ env\(safe-area-inset-top/);
   assert.match(index, /no flicker: only swap when changed/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('save on hide/pagehide + keepalive (v3210)', () => {
@@ -927,7 +927,7 @@ test('quest nav stuck watchdog (v3211)', () => {
 });
 test('save on level up (v3212)', () => {
   assert.match(index, /persist level immediately/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('bag-full keeps better drop (v3213)', () => {
@@ -936,7 +936,7 @@ test('bag-full keeps better drop (v3213)', () => {
 });
 test('ground drop cap (v3214-v3215)', () => {
   assert.match(index, /drops\.length > 140/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('trial tower real floors 1-100 (v3216)', () => {
   assert.match(index, /tower: \{ \/\/ v3216/);
@@ -944,30 +944,30 @@ test('trial tower real floors 1-100 (v3216)', () => {
   assert.match(index, /function onTowerFloorClear\(\)/);
   assert.match(index, /action: 'towerUp'/);
   assert.match(index, /m\._localOnly = true/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('solid prop colliders + tower counter (v3217)', () => {
   assert.match(index, /house_a: 1\.05, house_b: 1\.12/);
   assert.match(index, /本層剩餘魔物/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('tower quest guard + auto climb (v3218-v3220)', () => {
   assert.match(index, /currentMapId === 'tower'\) return null; \/\/ v3218/);
   assert.match(index, /player\.moveTarget = \{ gx: 12, gy: 3\.2 \}/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('medal lifesteal/resist + wing dex (v3221-v3223)', () => {
   assert.match(index, /item\.lifesteal = Math\.round/);
   assert.match(index, /dex \+= eqDex/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('equip primary stats apply (v3224)', () => {
   assert.match(index, /str \+= eqStr; intel \+= eqInt; vit \+= eqVit/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('town tower gate portal (v3225)', () => {
   assert.match(index, /action: 'towerGate'/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('main menu seven entries + exp bless + playground + craft (v3226-v3229)', () => {
   assert.match(index, /⭐ 主選單/);
@@ -978,7 +978,7 @@ test('main menu seven entries + exp bless + playground + craft (v3226-v3229)', (
   assert.match(index, /下線不扣時間/);
   assert.match(index, /function openPlaygroundModal/);
   assert.match(index, /function openCraftModal/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('settings + character integrated panels (v3230-v3231)', () => {
   assert.match(index, /function openSettingsModal/);
@@ -986,7 +986,7 @@ test('settings + character integrated panels (v3230-v3231)', () => {
   assert.match(index, /teleportList/);
   assert.match(index, /function openCharacterModal/);
   assert.match(index, /仇人/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('bag/magic/shop/exchange/rank/job layouts (v3232-v3237)', () => {
   assert.match(index, /data-bag-tab/);
@@ -997,27 +997,27 @@ test('bag/magic/shop/exchange/rank/job layouts (v3232-v3237)', () => {
   assert.match(index, /auc-main-tab/);
   assert.match(index, /榮耀殿堂/);
   assert.match(index, /data-job-step/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('movement authority + save migration + guide (v3238-v3241)', () => {
   assert.match(index, /_clickTravelling/);
   assert.match(index, /saveVersion = Math.max\(Number\(data\.saveVersion\) \|\| 0, 3306\)/);
   assert.match(index, /主選單七入口與整合面板/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('face layer + perf caps + bag tab persistence (v3242-v3244)', () => {
   assert.match(index, /face layer: eyes in eyeColor/);
   assert.match(index, /floatTexts\.length > 60/);
   assert.match(index, /mm-main/);
   assert.match(index, /openInventoryModal\(bagTab\)/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('more menu entries all mapped, no dupes (v3245)', () => {
   const mm = [...index.matchAll(/data-mm="([^"]+)"/g)].map(m => m[1]);
   assert.equal(new Set(mm).size, mm.length, 'duplicate more-menu entries: ' + mm.filter((k, i) => mm.indexOf(k) !== i));
   const bridge = index.slice(index.indexOf('const fnMap'), index.indexOf('if (fnMap[name])'));
   for (const k of mm) if (k !== 'shop') assert.match(bridge, new RegExp('^\\s+' + k + ':', 'm'), 'unmapped menu entry ' + k);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('login remember/autologin/recovery (v3246)', () => {
   assert.match(index, /gateRecoverBox/);
@@ -1027,7 +1027,7 @@ test('login remember/autologin/recovery (v3246)', () => {
   assert.doesNotMatch(index, /aEl\.disabled = true/);
   assert.match(index, /正在自動登入/);
   assert.match(index, /快速帳號（Guest 開頭）預設密碼為 guest_pass/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('remote appearance + modal cloud route (v3247-v3249)', () => {
   assert.match(index, /remote paper-doll/);
@@ -1035,13 +1035,13 @@ test('remote appearance + modal cloud route (v3247-v3249)', () => {
   assert.match(index, /window\.__arGate/);
   const srv = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /appearance sync \(sanitized\)/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('settings persist + pet assist button (v3250)', () => {
   assert.match(index, /autoHuntCfg: JSON\.parse\(JSON\.stringify\(autoHuntCfg\)\)/);
   assert.match(index, /function saveAutoHuntCfg/);
   assert.match(index, /btnTogglePetAssist'\)\?\.addEventListener/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('dead-id fixes + mob position sync (v3251-v3256)', () => {
@@ -1053,14 +1053,14 @@ test('dead-id fixes + mob position sync (v3251-v3256)', () => {
   const srv = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /chased the player far from home/);
   assert.match(srv, /gx: m\.gx, gy: m\.gy/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('festival + partyAiMode persist (v3257-v3258)', () => {
   assert.match(index, /eventData: player\.eventData/);
   assert.match(index, /player\.eventData = data\.eventData/);
   assert.match(index, /partyAiMode: player\.partyAiMode/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('xss escaping (v3259-v3262)', () => {
@@ -1069,29 +1069,29 @@ test('xss escaping (v3259-v3262)', () => {
   assert.match(index, /escapeMmoHtml\(petDisplayName\(id\)\)/);
   const srv = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /strip markup chars/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('equip score + wis/cha (v3263-v3265)', () => {
   assert.match(index, /score counts primary stats/);
   assert.match(index, /wis \+= eqWis; cha \+= eqCha/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('level quest auto-complete (v3266-v3268)', () => {
   assert.match(index, /function checkLevelQuest/);
   assert.match(index, /setTimeout\(checkLevelQuest, 800\)/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('starter weapon atk field (v3269-v3270)', () => {
   assert.doesNotMatch(index, /stats: \{ atk: 5 \}/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('regen applies (v3271-v3272)', () => {
   assert.match(index, /mount regen applies/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('private browsing safe storage + gate rescue (v3273-v3275)', () => {
@@ -1106,7 +1106,7 @@ test('private browsing safe storage + gate rescue (v3273-v3275)', () => {
   assert.equal(bare.length, 0, 'bare localStorage. access remains: ' + bare.length);
   const win = index.match(/window\.localStorage/g) || [];
   assert.equal(win.length, 1, 'window.localStorage only in shim probe');
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('gate rescue never double-binds (v3276)', () => { assert.match(index, /setTimeout\(bindRescue, 10000\)/); assert.match(index, /main binding appeared; never double-fire/); });
@@ -1136,7 +1136,7 @@ test('login rescue v3280', () => {
   assert.match(index, /此帳號已存在，已自動改為登入/);
   assert.match(index, /let gateMode = 'login'/);
   assert.match(index, /已自動帶入快速帳號預設密碼/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('map single-cover no mirror splice + cs logout (v3281-v3282)', () => {
@@ -1145,28 +1145,28 @@ test('map single-cover no mirror splice + cs logout (v3281-v3282)', () => {
   assert.doesNotMatch(index, /for \(let _ty = -1/);
   assert.match(index, /id="csBtnLogout"/);
   assert.ok(index.includes("csBtnLogout')?.addEventListener"));
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('wake retry login/register (v3283-v3284)', () => {
   assert.match(index, /cloudFetchRetryWake/);
   assert.ok(index.includes("cloudFetchRetryWake(getCloudApiBase() + '/api/auth/login'"));
   assert.ok(index.includes("cloudFetchRetryWake(getCloudApiBase() + '/api/auth/register'"));
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('map edge terrain fade (v3285)', () => {
   assert.match(index, /plain image edges fade to terrain tone/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
-test('map sky crop (v3286)', () => { assert.match(index, /void was camera overshoot/); assert.match(index, /APP_RES_VERSION = 3389/); });
+test('map sky crop (v3286)', () => { assert.match(index, /void was camera overshoot/); assert.match(index, /APP_RES_VERSION = 3392/); });
 
-test('generic Script error suppressed (v3287)', () => { assert.match(index, /suppressed generic script error/); assert.match(index, /APP_RES_VERSION = 3389/); });
+test('generic Script error suppressed (v3287)', () => { assert.match(index, /suppressed generic script error/); assert.match(index, /APP_RES_VERSION = 3392/); });
 
-test('portrait camera clamp (v3288)', () => { assert.match(index, /clamp in portrait too/); assert.doesNotMatch(index, /portrait: player-centering wins/); assert.match(index, /APP_RES_VERSION = 3389/); });
+test('portrait camera clamp (v3288)', () => { assert.match(index, /clamp in portrait too/); assert.doesNotMatch(index, /portrait: player-centering wins/); assert.match(index, /APP_RES_VERSION = 3392/); });
 
-test('no camera overshoot (v3289)', () => { assert.match(index, /no overshoot: viewport never leaves bg rect/); assert.match(index, /APP_RES_VERSION = 3389/); });
+test('no camera overshoot (v3289)', () => { assert.match(index, /no overshoot: viewport never leaves bg rect/); assert.match(index, /APP_RES_VERSION = 3392/); });
 
 test('screen underlay no flat void (v3289)', () => { assert.match(index, /screen-space underlay/); });
 
@@ -1177,7 +1177,7 @@ test('boss hp1 / relog mobs / panel back / seam (v3290)', () => {
   assert.match(index, /panel navigation stack/);
   assert.match(index, /browser back gesture = panel back/);
   assert.match(index, /feathered underlay/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
   const server = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(server, /relog guarantee/);
   assert.match(server, /ghost mob/);
@@ -1210,7 +1210,7 @@ test('paper-doll hair all styles + remaining slots (v3293)', () => {
   assert.match(index, /equip\.pants && !equip\.greaves/);
   assert.match(index, /equip\.earring/);
   assert.match(index, /equip\.ring/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('verified-level damage cap + hair sync whitelist (v3293)', () => {
@@ -1223,17 +1223,17 @@ test('verified-level damage cap + hair sync whitelist (v3293)', () => {
 
 test('hair fringe matches hair color (v3294)', () => {
   assert.match(index, /scalloped fringe/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('deep fringe covers sprite bangs (v3295)', () => {
   assert.match(index, /scalloped fringe/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('scalloped fringe + eyes over fringe (v3296)', () => {
   assert.match(index, /eyes over fringe/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('mobile HUD touch targets + quest clamp (v3297)', () => {
@@ -1296,7 +1296,7 @@ test('save cleanup dedupe + petAutoLoot default (v3306)', () => {
 test('modal dvh + close touch target (v3307)', () => {
   assert.match(index, /max-height: 84dvh/);
   assert.match(index, /\.modal-close \{ width: 38px; height: 38px/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('doll preview in stats modal (v3308)', () => {
@@ -1306,7 +1306,7 @@ test('doll preview in stats modal (v3308)', () => {
 
 test('custom hair color hue live (v3309)', () => {
   assert.match(index, /v3309 custom color hue live preview/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('toast spam grouped by template + literal ${} fixed (v3310)', () => {
@@ -1327,7 +1327,7 @@ test('no unverified official LINE account shown (v3312)', () => {
   assert.doesNotMatch(index, /@aetherrealms/);
   assert.match(index, /lineId: '', \/\/ v3312/);
   assert.match(index, /官方 LINE <b>尚未公布<\/b>/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('guide score button template + Chinese slot names (v3313)', () => {
@@ -1340,7 +1340,7 @@ test('guide/support onBind rebind after back (v3314)', () => {
   assert.match(index, /v3314 onBind: back-restore rebinds guide buttons/);
   assert.match(index, /mbody\.querySelector\('#guideOpenGsBtn'\)/);
   assert.match(index, /mbody\.querySelector\('#supCopyTplBtn'\)/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('modal back reopen rebinds post-openModal panels (v3316)', () => {
@@ -1349,7 +1349,7 @@ test('modal back reopen rebinds post-openModal panels (v3316)', () => {
   for (const fn of ['openTradeInviteModal()','openLeaderboardModal()','openAuctionModal()','openMmoModal()','openAppearanceModal(tab, pCls)','openZodiacModal(tab)','openMountModal(tab)','openFestivalModal(activeTab)']) {
     assert.ok(index.includes('null, () => ' + fn), fn);
   }
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('V key single-bound to mount + modal hotkey guard (v3317)', () => {
@@ -1371,7 +1371,7 @@ test('click-move must-pass in open ground (v3320)', () => {
   assert.match(index, /v3320 tapping past map edge walks to the edge/);
   assert.match(index, /v3320 partial-route fallback/);
   assert.match(index, /_clickStuck\.t > 2\.5/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('portrait HUD compact + no duplicated HP/MP (v3321)', () => {
@@ -1390,7 +1390,7 @@ test('quest card collapse toggle remembered (v3322)', () => {
 test('quest-min + bd-bars hide at all widths (v3323)', () => {
   assert.match(index, /v3323 quest collapse \+ no duplicated HP\/MP at any width/);
   assert.match(index, /\.quest-card\.quest-min \.quest-body/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('portrait minimap/skillbar/nameplate residual fixes (v3324)', () => {
@@ -1398,7 +1398,7 @@ test('portrait minimap/skillbar/nameplate residual fixes (v3324)', () => {
   assert.match(index, /\.minimap-shell \{ flex-direction: column !important/);
   assert.match(index, /#hotBar, #btnHotCfg \{ display: none !important; \}/);
   assert.match(index, /v3324 stagger party nameplates/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 test('more menu restores hidden toolbar entries (v3325)', () => {
   for (const k of ['emote','feint','mountride','hpbars','skillfx','mobhp','drops','powersaver','bgm','mute','hotbar']) assert.ok(index.includes('data-mm="' + k + '"'), k);
@@ -1409,7 +1409,7 @@ test('more menu restores hidden toolbar entries (v3325)', () => {
 test('emote feedback visible (v3327)', () => {
   assert.match(index, /v3327 emote feedback/);
   assert.match(index, /player\.emoteTimer = 3\.2/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('Tab/R target cycle + N map hotkeys (v3328)', () => {
@@ -1444,7 +1444,7 @@ test('collapsible right icon rail remembered (v3334)', () => {
   assert.match(index, /id="rightRail"/);
   assert.match(index, /ar_rail_min/);
   assert.match(index, /function bindRightRail\(\)/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('map NPC click-to-move + rail bounty + chat wake (v3336-v3338)', () => {
@@ -1452,24 +1452,24 @@ test('map NPC click-to-move + rail bounty + chat wake (v3336-v3338)', () => {
   assert.match(index, /本圖 NPC（點選自動尋路前往）/);
   assert.match(index, /data-rail="bounty"/);
   assert.match(index, /chatBox\.addEventListener\('pointerdown', wakeChatBox\)/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('NPC click-to-move stops beside NPC (v3339)', () => {
   assert.match(index, /v3340 approach from open plaza side/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('NPC approach from plaza side + bigger A* (v3340)', () => {
   assert.match(index, /v3340 approach from open plaza side/);
   assert.match(index, /target\.npcGo \? 2400 : 900/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('staged NPC route via west road + south ring (v3341)', () => {
   assert.match(index, /v3341 staged route/);
   assert.match(index, /target\.next/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('floating joystick analog + touch only (v3342)', () => {
@@ -1481,7 +1481,7 @@ test('floating joystick analog + touch only (v3342)', () => {
 test('minimap click-to-move (v3343)', () => {
   assert.match(index, /v3343 click minimap to auto-move/);
   assert.match(index, /點小地圖自動尋路前往/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('chat /help + unknown command hint (v3345)', () => {
@@ -1491,7 +1491,7 @@ test('chat /help + unknown command hint (v3345)', () => {
 test('chat up/down recall (v3346)', () => {
   assert.match(index, /v3346 recall sent messages/);
   assert.match(index, /__chatHistIdx/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
 });
 
 test('GPT stage1 emergency fixes (v3348-v3353)', () => {
@@ -1560,7 +1560,7 @@ test('nameplate de-overlap + font/retro + 4-phase attack + cache (v3366-v3370)',
   assert.match(index, /v3368 vanguard 4-phase attack keyframes/);
   assert.match(index, /_phaseLunge/);
   assert.match(index, /v3366–v3370/);
-  assert.match(index, /APP_RES_VERSION = 3389/);
+  assert.match(index, /APP_RES_VERSION = 3392/);
   const server = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(server, /max-age=604800/);
 });
@@ -1642,4 +1642,15 @@ test('remote wing/cloak/aura sync (v3387-v3389)', () => {
   assert.match(server, /wingRarity: p\.wingRarity/);
   assert.match(server, /msg\.cloakRarity/);
   assert.match(server, /msg\.auraColor/);
+});
+
+test('remote armor emblem/eyes sync (v3390-v3392)', () => {
+  assert.match(index, /armorRarity: player\.equip\?\.armor\?\.rarity/);
+  assert.match(index, /ex\.armorRarity = data\.armorRarity/);
+  assert.match(index, /remote armor emblem/);
+  assert.match(index, /remote eyes/);
+  assert.match(index, /v3390–v3392/);
+  const server = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(server, /armorRarity: p\.armorRarity/);
+  assert.match(server, /msg\.eyeColor/);
 });
