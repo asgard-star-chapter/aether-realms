@@ -569,7 +569,7 @@ test('rotating world events (v3114)', () => {
   assert.match(index, /data-mm="wevent"/);
   assert.match(index, /const WORLD_EVENTS = \[/);
   assert.match(index, /worldEventClaimed: player\.worldEventClaimed/);
-  assert.match(index, /APP_RES_VERSION = 3132/);
+  assert.match(index, /APP_RES_VERSION = 3138/);
 });
 
 test('guild name persisted (v3115)', () => {
@@ -601,7 +601,7 @@ test('escort caravan daily (v3120)', () => {
   assert.match(index, /data-mm="escort"/);
   assert.match(index, /function openEscortModal/);
   assert.match(index, /escort: player\.escort/);
-  assert.match(index, /APP_RES_VERSION = 3132/);
+  assert.match(index, /APP_RES_VERSION = 3138/);
 });
 
 test('aura transmog drawn and persisted (v3121)', () => {
@@ -634,7 +634,7 @@ test('title collection equip (v3126)', () => {
   assert.match(index, /data-mm="titles"/);
   assert.match(index, /const TITLES = \[/);
   assert.match(index, /player\.festTitle = t\.name/);
-  assert.match(index, /APP_RES_VERSION = 3132/);
+  assert.match(index, /APP_RES_VERSION = 3138/);
 });
 
 test('weekly guild war (v3127)', () => {
@@ -665,5 +665,34 @@ test('daily lucky wheel (v3132)', () => {
   assert.match(index, /data-mm="wheel"/);
   assert.match(index, /function openWheelModal/);
   assert.match(index, /wheel: player\.wheel/);
-  assert.match(index, /APP_RES_VERSION = 3132/);
+  assert.match(index, /APP_RES_VERSION = 3138/);
+});
+
+test('paper-doll equip layers drawn (v3133)', () => {
+  assert.match(index, /function drawCloakLayer/);
+  assert.match(index, /function drawHelmetArmorLayer/);
+  assert.match(index, /drawCloakLayer\(c, player\.equip\?\.cloak\)/);
+});
+test('more menu search filter (v3134)', () => {
+  assert.match(index, /id="mmSearchInput"/);
+  assert.match(index, /mmSearchInput'\)\?\.addEventListener\('input'/);
+});
+test('guide daily/weekly overview (v3135)', () => {
+  assert.match(index, /每日／每週玩法總覽/);
+});
+test('save migration guard (v3136)', () => {
+  assert.match(index, /function migrateSaveData/);
+  assert.match(index, /data = migrateSaveData\(data\)/);
+  assert.match(index, /saveVersion: 3136/);
+});
+test('equip lock blocks salvage (v3137)', () => {
+  assert.match(index, /function lockedUidSet/);
+  assert.match(index, /lockedUids: Array\.isArray\(player\.lockedUids\)/);
+  assert.match(index, /!lockedUidSet\(\)\.has\(String\(i\.uid\)\)/);
+});
+test('equip presets save/load (v3138)', () => {
+  assert.match(index, /data-mm="preset"/);
+  assert.match(index, /function openPresetModal/);
+  assert.match(index, /equipPresets: Array\.isArray\(player\.equipPresets\)/);
+  assert.match(index, /APP_RES_VERSION = 3138/);
 });
