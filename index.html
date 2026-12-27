@@ -6129,7 +6129,7 @@
     if (questProg >= q.target) {
       player.gold += q.rewardGold; player.faithPts += q.rewardFaith;
       toast(`🎉 任務完成！獲得 ${q.rewardGold}G、${q.rewardFaith} 信仰點！`, '#fde047');
-      AudioFX.levelUp(); questIdx++; questProg = 0;
+      AudioFX.levelUp(); if (typeof vibrateQuestDone === 'function') vibrateQuestDone(); questIdx++; questProg = 0; // v3146
       const _nextQ = QUESTS[questIdx];
       if (_nextQ && player.lv < (_nextQ.reqLv || 1)) {
         autoQuest = false; autoQuestTarget = null;
@@ -11386,6 +11386,9 @@
           wheel: typeof openWheelModal === 'function' ? openWheelModal : null, // v3132
           preset: typeof openPresetModal === 'function' ? openPresetModal : null, // v3138
           hidehud: typeof toggleHideHud === 'function' ? toggleHideHud : null, // v3141
+          activity: typeof openActivityModal === 'function' ? openActivityModal : null, // v3145
+          screenshot: typeof downloadScreenshot === 'function' ? downloadScreenshot : null, // v3147
+          backup: typeof exportSaveBackup === 'function' ? exportSaveBackup : null, // v3148
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -13172,7 +13175,8 @@
         <span><button data-preset-save="${i}" class="metal-btn" style="padding:6px 10px;font-size:11px;">保存目前</button>
         <button data-preset-load="${i}" class="metal-btn" style="padding:6px 10px;font-size:11px;" ${pr ? '' : 'disabled'}>套用</button></span></div>`;
     }).join('');
-    openModal('👕 換裝預設組', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">保存目前穿戴，之後一鍵換回（裝備需仍在身上或背包）。</div>` + rows, (body) => {
+    const totalScore = EQUIP_SLOTS.reduce((sum, sl) => sum + (player.equip[sl] && typeof calcGearScore === 'function' ? calcGearScore(player.equip[sl]) : 0), 0); // v3149
+    openModal('👕 換裝預設組', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">保存目前穿戴，之後一鍵換回（裝備需仍在身上或背包）。目前總裝備評分 <b>${Math.round(totalScore).toLocaleString()}</b>。</div>` + rows, (body) => {
       body.querySelectorAll('[data-preset-save]').forEach(btn => btn.addEventListener('click', () => {
         const i = Number(btn.dataset.presetSave);
         if (!Array.isArray(player.equipPresets)) player.equipPresets = [null, null, null];
@@ -13247,6 +13251,79 @@
       if (fps < 22) { _fpsWarned = true; toast('🔋 畫面幀率偏低，可開啟右上「省電」模式降低發熱與卡頓', '#fde68a'); }
       _fpsSince = now; _fpsFrames = 0;
     }
+  }
+
+
+  // v3145 每日活躍寶箱：依今日討伐/BOSS/強化累積活躍度領寶箱
+  const ACTIVITY_TIERS = [
+    { id:'act30', need:30, gold:1500, faith:60 }, { id:'act80', need:80, gold:4500, faith:180 },
+    { id:'act150', need:150, gold:12000, faith:450 },
+  ];
+  function dailyActivityPoints() {
+    const d = (player.daily && player.daily.date === dailyToday()) ? player.daily : { kills:0, boss:0, enhance:0 };
+    return (d.kills || 0) + (d.boss || 0) * 10 + (d.enhance || 0) * 5;
+  }
+  function openActivityModal() {
+    const pts = dailyActivityPoints();
+    if (!player.daily || player.daily.date !== dailyToday()) { try { ensureDaily(); } catch (e) {} }
+    if (!Array.isArray(player.daily.actClaimed)) player.daily.actClaimed = [];
+    const rows = ACTIVITY_TIERS.map(t => {
+      const claimed = player.daily.actClaimed.includes(t.id), ready = pts >= t.need && !claimed;
+      return `<div class="list-row" style="${ready ? 'border-color:#15803d;' : claimed ? 'opacity:0.7;' : ''}"><div>
+        <div style="font-weight:800;color:#92400e;font-size:12px;">🎁 活躍寶箱・${t.need} 點（${Math.min(pts, t.need)}/${t.need}）</div>
+        <div style="font-size:10px;color:#5c4228;">獎勵 ${t.gold.toLocaleString()}G / ${t.faith} 信仰</div></div>
+        ${claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : `<button data-act="${t.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${ready ? '' : 'disabled'}>開啟</button>`}</div>`;
+    }).join('');
+    openModal('🎁 每日活躍', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">今日活躍度 <b>${pts}</b>（討伐 +1、BOSS +10、強化 +5；台北午夜重置）</div>` + rows
+      + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">📳 任務完成震動</div>
+         <div style="font-size:10px;color:#5c4228;">手機完成任務時震動提示</div></div>
+         <button data-vibrate-toggle="1" class="metal-btn" style="padding:6px 12px;font-size:11px;">${player.vibrateOn === false ? '已關閉' : '已開啟'}</button></div>`, (body) => {
+      body.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', () => {
+        const t = ACTIVITY_TIERS.find(x => x.id === btn.dataset.act);
+        if (!t || player.daily.actClaimed.includes(t.id) || dailyActivityPoints() < t.need) return;
+        player.daily.actClaimed.push(t.id); player.gold += t.gold; player.faithPts += t.faith;
+        try { AudioFX.coin(); } catch (e) {}
+        toast(`🎁 活躍寶箱【${t.need} 點】：+${t.gold.toLocaleString()}G、+${t.faith} 信仰`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openActivityModal();
+      }));
+      body.querySelectorAll('[data-vibrate-toggle]').forEach(btn => btn.addEventListener('click', () => { // v3146
+        player.vibrateOn = player.vibrateOn === false ? true : false;
+        if (currentAccount) saveCurrentAccount(true);
+        openActivityModal();
+      }));
+    });
+  }
+
+  // v3146 任務完成震動提示（手機）
+  function vibrateQuestDone() {
+    try { if (player.vibrateOn !== false && navigator.vibrate) navigator.vibrate([60, 40, 60]); } catch (e) {}
+  }
+
+  // v3147 遊戲截圖下載
+  function downloadScreenshot() {
+    try {
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = `aether-realms-${Date.now()}.png`;
+      a.click();
+      toast('📸 截圖已下載', '#fde047');
+    } catch (e) { toast('截圖失敗：瀏覽器不支援', '#fca5a5'); }
+  }
+
+  // v3148 角色存檔備份匯出（JSON 下載，防資料遺失）
+  function exportSaveBackup() {
+    try {
+      const data = (typeof captureSaveData === 'function') ? captureSaveData() : null;
+      if (!data) { toast('目前沒有可匯出的角色存檔', '#fca5a5'); return; }
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `aether-save-${player.name || 'hero'}-${Date.now()}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast('💾 存檔備份已下載，請妥善保存', '#fde047');
+    } catch (e) { toast('匯出失敗', '#fca5a5'); }
   }
 
   function dailyToday() {
@@ -13773,6 +13850,7 @@
       lockedUids: Array.isArray(player.lockedUids) ? player.lockedUids.slice() : [], // v3137
       equipPresets: Array.isArray(player.equipPresets) ? JSON.parse(JSON.stringify(player.equipPresets)) : [null, null, null], // v3138
       wbRemind: player.wbRemind !== false, // v3140
+      vibrateOn: player.vibrateOn !== false, // v3146
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -13905,6 +13983,7 @@
     player.lockedUids = Array.isArray(data.lockedUids) ? data.lockedUids.slice() : []; // v3137
     player.equipPresets = Array.isArray(data.equipPresets) ? data.equipPresets.slice(0, 3) : [null, null, null]; // v3138
     player.wbRemind = data.wbRemind !== false; // v3140
+    player.vibrateOn = data.vibrateOn !== false; // v3146
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -18808,6 +18887,12 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3150（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3149（2026-12-27）', '・換裝預設組顯示<b>總裝備評分</b>。') +
+        card('📰 v3148（2026-12-27）', '・新增<b>💾 存檔備份</b>（更多選單）：下載角色存檔 JSON。') +
+        card('📰 v3147（2026-12-27）', '・新增<b>🖼️ 截圖下載</b>（更多選單）。') +
+        card('📰 v3146（2026-12-27）', '・<b>任務完成震動</b>（手機，可於每日活躍開關）。') +
+        card('📰 v3145（2026-12-27）', '・新增<b>🎁 每日活躍</b>（更多選單）：討伐/BOSS/強化累積活躍度開寶箱。') +
         card('📰 v3144（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3143（2026-12-27）', '・<b>低幀率提醒</b>：畫面卡頓時提示開啟省電模式。') +
         card('📰 v3142（2026-12-27）', '・怪物圖鑑支援<b>名稱搜尋</b>過濾。') +
@@ -19313,7 +19398,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3144; // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3150; // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -20157,6 +20242,9 @@
     <button type="button" class="mm-item" data-mm="wheel"><span class="mm-ic">🎡</span><span>幸運轉盤</span></button>
     <button type="button" class="mm-item" data-mm="preset"><span class="mm-ic">👕</span><span>換裝預設</span></button>
     <button type="button" class="mm-item" data-mm="hidehud"><span class="mm-ic">📸</span><span>隱藏介面</span></button>
+    <button type="button" class="mm-item" data-mm="activity"><span class="mm-ic">🎁</span><span>每日活躍</span></button>
+    <button type="button" class="mm-item" data-mm="screenshot"><span class="mm-ic">🖼️</span><span>截圖下載</span></button>
+    <button type="button" class="mm-item" data-mm="backup"><span class="mm-ic">💾</span><span>存檔備份</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
