@@ -160,6 +160,10 @@ function createStore(dataDir) {
         const r = rows[0];
         return { id: r.id, username: r.username, salt: r.salt, hash: r.hash, createdAt: Number(r.created_at) };
       },
+      async updateUserPassword(userId, salt, hash) { // v3207 cloud change-password
+        const r = await pool.query('UPDATE users SET salt = $2, hash = $3 WHERE id = $1', [userId, salt, hash]);
+        return r.rowCount > 0;
+      },
       async createUser(user) {
         await pool.query(
           'INSERT INTO users (id, username, username_lower, salt, hash, created_at) VALUES ($1, $2, $3, $4, $5, $6)',
@@ -460,6 +464,13 @@ function createStore(dataDir) {
     async init() { ensureDir(); },
     async findUserByUsername(username) {
       return users[String(username || '').toLowerCase()] || null;
+    },
+    async updateUserPassword(userId, salt, hash) { // v3207
+      const u = Object.values(users).find(x => x && x.id === userId);
+      if (!u) return false;
+      u.salt = salt; u.hash = hash;
+      writeJsonAtomic(USERS_FILE, users);
+      return true;
     },
     async createUser(user) {
       const key = user.username.toLowerCase();

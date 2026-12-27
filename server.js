@@ -837,6 +837,26 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (reqUrl === '/api/auth/change-password' && req.method === 'POST') { // v3207
+    const auth = verifyToken(getBearerToken(req));
+    if (!auth) { sendJson(res, 401, { ok: false, error: '請先登入帳號' }); return; }
+    try {
+      const body = await readJsonBody(req);
+      const current = String(body.currentPassword || '');
+      const next = String(body.newPassword || '');
+      if (next.length < 4 || next.length > 64) { sendJson(res, 400, { ok: false, error: '新密碼長度需為 4～64 字' }); return; }
+      const user = await db.findUserByUsername(auth.un);
+      if (!user || user.id !== auth.uid || !verifyPassword(current, user.salt, user.hash)) {
+        sendJson(res, 401, { ok: false, error: '目前密碼不正確' }); return;
+      }
+      const salt = crypto.randomBytes(16).toString('hex');
+      const ok = await db.updateUserPassword(user.id, salt, hashPassword(next, salt));
+      if (!ok) { sendJson(res, 500, { ok: false, error: '改密碼失敗，請稍後再試' }); return; }
+      sendJson(res, 200, { ok: true });
+    } catch (e) { sendJson(res, e.message === 'PAYLOAD_TOO_LARGE' ? 413 : 500, { ok: false, error: '改密碼失敗，請稍後再試' }); }
+    return;
+  }
+
   if (reqUrl === '/api/character' && req.method === 'GET') {
     const auth = verifyToken(getBearerToken(req));
     if (!auth) { sendJson(res, 401, { ok: false, error: '請先登入帳號' }); return; }

@@ -317,7 +317,7 @@
 
     .hud-top-row {
       position: absolute;
-      top: 8px;
+      top: calc(8px + env(safe-area-inset-top, 0px)); /* v3208 clear of notch/status bar */
       left: 8px;
       right: 8px;
       display: flex;
@@ -11332,7 +11332,8 @@
   }
 
   function updateHud() {
-    document.getElementById('hudPortraitImg').src = PORTRAITS[player.classId];
+    const _hpImg = document.getElementById('hudPortraitImg'); // v3209 no flicker: only swap when changed
+    if (_hpImg && _hpImg.getAttribute('src') !== PORTRAITS[player.classId]) _hpImg.src = PORTRAITS[player.classId];
     document.getElementById('hudLevel').textContent = `Lv.${player.lv}`;
     document.getElementById('hudName').textContent = getJobTier() > 0 ? `${player.name} [${getJobName()}]` : player.name;
     if (player.gold >= 1000) advanceSideQuest('sq_rich');
@@ -15159,7 +15160,8 @@
             <div style="font-weight:800;font-size:12px;color:#78350f;margin-bottom:4px;">🔑 帳號與密碼管理</div>
             <div style="font-size:11px;color:#451a03;margin-bottom:5px;">登入帳號：<strong>${currentAccount}</strong>${db[currentAccount]?.passHash === simpleHash('guest_pass') ? '<br/><span style="color:#b45309;font-weight:700;">目前使用快速帳號預設密碼：guest_pass（建議改為自訂密碼）</span>' : ''}</div>
             <div style="display:flex;gap:6px;align-items:center;">
-              <input id="profNewPass" type="text" maxlength="24" placeholder="輸入新密碼（4-24 字元）" style="flex:1;padding:6px 8px;border-radius:7px;border:1.5px solid #c9a66b;background:#fff;color:#1e293b;font-size:12px;" />
+              <input id="profCurPass" type="password" maxlength="64" placeholder="目前密碼（快速帳號填 guest_pass）" autocomplete="current-password" style="flex:1;padding:6px 8px;border-radius:7px;border:1.5px solid #c9a66b;background:#fff;color:#1e293b;font-size:12px;" />
+              <input id="profNewPass" type="password" maxlength="24" placeholder="輸入新密碼（4-24 字元）" autocomplete="new-password" style="flex:1;padding:6px 8px;border-radius:7px;border:1.5px solid #c9a66b;background:#fff;color:#1e293b;font-size:12px;" />
               <button id="btnProfSetPass" type="button" class="mini-btn amber" style="padding:6px 10px;font-size:11.5px;white-space:nowrap;">修改密碼</button>
             </div>
           </div>
@@ -15196,9 +15198,24 @@
           };
           body.querySelector('#profRemember')?.addEventListener('change', syncRem);
           body.querySelector('#profAutoLogin')?.addEventListener('change', syncRem);
-          body.querySelector('#btnProfSetPass')?.addEventListener('click', () => {
+          body.querySelector('#btnProfSetPass')?.addEventListener('click', async () => {
             const np = (body.querySelector('#profNewPass')?.value || '').trim();
+            const cp = (body.querySelector('#profCurPass')?.value || '').trim();
             if (np.length < 4) { toast('新密碼至少需要 4 個字元', '#fca5a5'); return; }
+            if (!cp) { toast('請輸入目前密碼（快速帳號預設 guest_pass）', '#fca5a5'); return; }
+            // v3207: change the CLOUD password first; local-only change used
+            // to lock players out after logout.
+            if (hasCloudSession()) {
+              try {
+                const res = await cloudFetchWithTimeout(getCloudApiBase() + '/api/auth/change-password', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cloudSession.token },
+                  body: JSON.stringify({ currentPassword: cp, newPassword: np })
+                }, 30000);
+                const j = await res.json().catch(() => ({}));
+                if (!res.ok || !j.ok) { toast(j.error || '雲端改密碼失敗，密碼未變更', '#fca5a5'); return; }
+              } catch (e) { toast('無法連線雲端，密碼未變更，請稍後再試', '#fca5a5'); return; }
+            }
             const _db = AccountStore.readAll();
             if (!_db[currentAccount]) { toast('找不到此帳號紀錄', '#fca5a5'); return; }
             _db[currentAccount].passHash = simpleHash(np);
@@ -19428,7 +19445,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3206（2026-12-27）', '・更強裝備提醒上移至技能列上方並縮短顯示，不再擋快捷鍵。') + card('📰 v3205（2026-12-27）', '・區域橫幅手機版縮小下移、顯示更短，不再蓋任務／血條；寵物站位拉開、標籤錯層，不與角色名字重疊。') + card('📰 v3204（2026-12-27）', '・修復聊天／搜尋打字時快捷鍵誤觸（開背包、喝藥、空白攻擊）與切換視窗後移動鍵卡住。') + card('📰 v3203（2026-12-27）', '・世界王介面收合後改為<b>小膠囊</b>（王名＋血量%＋倒數＋展開），不再遮住任務面板；收合偏好會記住。') + card('📰 v3202（2026-12-27）', '・「更多」選單依<b>分類分組</b>：裝備養成／寵物坐騎／角色成長／每日每週／社交公會／生活／其他，搜尋保留。') + card('📰 v3201（2026-12-27）', '・修復更新後雲端等級低於本機<b>不能登入</b>：存檔衝突不再擋登入，自動保留進度較高的角色並同步回雲端，本機角色也會匯入空欄位。') + card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3209（2026-12-27）', '・HUD 頭像不再重複載入造成介面閃爍。') + card('📰 v3208（2026-12-27）', '・頂部 HUD 加上瀏海安全區間距，不再與手機系統列重疊。') + card('📰 v3207（2026-12-27）', '・修復<b>改密碼只改本機</b>：現在真的改雲端密碼（需輸入目前密碼，快速帳號預設 guest_pass），登出後用新密碼登入。') + card('📰 v3206（2026-12-27）', '・更強裝備提醒上移至技能列上方並縮短顯示，不再擋快捷鍵。') + card('📰 v3205（2026-12-27）', '・區域橫幅手機版縮小下移、顯示更短，不再蓋任務／血條；寵物站位拉開、標籤錯層，不與角色名字重疊。') + card('📰 v3204（2026-12-27）', '・修復聊天／搜尋打字時快捷鍵誤觸（開背包、喝藥、空白攻擊）與切換視窗後移動鍵卡住。') + card('📰 v3203（2026-12-27）', '・世界王介面收合後改為<b>小膠囊</b>（王名＋血量%＋倒數＋展開），不再遮住任務面板；收合偏好會記住。') + card('📰 v3202（2026-12-27）', '・「更多」選單依<b>分類分組</b>：裝備養成／寵物坐騎／角色成長／每日每週／社交公會／生活／其他，搜尋保留。') + card('📰 v3201（2026-12-27）', '・修復更新後雲端等級低於本機<b>不能登入</b>：存檔衝突不再擋登入，自動保留進度較高的角色並同步回雲端，本機角色也會匯入空欄位。') + card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3185（2026-12-27）', '・新增<b>🏰 公會捐獻</b>（更多選單，每日）。') +
         card('📰 v3184（2026-12-27）', '・新增<b>🐾 寵物心情</b>（更多選單，每日互動）。') +
         card('📰 v3183（2026-12-27）', '・新增<b>🐴 坐騎特訓</b>（更多選單，每日）。') +
@@ -19975,7 +19992,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3206; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3209; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
