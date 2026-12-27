@@ -316,7 +316,7 @@ function publicState(p) {
   return {
     id: p.id, name: p.name, cls: p.cls, lv: p.lv,
     channel: p.channel, mapId: p.mapId, gx: p.gx, gy: p.gy,
-    dir: p.dir, isMoving: p.isMoving, isRunning: p.isRunning,
+    dir: p.dir, dir8: p.dir8 || 's', // v3357 isMoving: p.isMoving, isRunning: p.isRunning,
     hairStyle: p.hairStyle, hairColor: p.hairColor,
     weaponIcon: p.weaponIcon || '', weaponRarity: p.weaponRarity || '', helmetRarity: p.helmetRarity || '', // v3247
     partyId: p.partyId || null, guildName: p.guildName || null, // v3198
@@ -1311,6 +1311,7 @@ wss.on('connection', (ws) => {
       } else { p.gx = _ngx; p.gy = _ngy; }
       p.lastMoveAt = _now;
       p.dir = cleanText(msg.dir || p.dir, 8);
+      if (['e','se','s','sw','w','nw','n','ne'].includes(msg.dir8)) p.dir8 = msg.dir8; // v3357
       p.isMoving = !!msg.isMoving; p.isRunning = !!msg.isRunning;
       if (msg.lv) p.lv = Math.max(1, Math.min(p.verifiedLv || 250, Number(msg.lv) || p.lv)); // v3293 display lv cannot exceed verified
       if (Number.isFinite(Number(msg.power))) p.power = Math.max(0, Math.round(Number(msg.power)));

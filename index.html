@@ -6261,7 +6261,7 @@
       }
     }
     if (typeof mmoStatus !== 'undefined' && mmoStatus === 'online') {
-      setTimeout(() => { try { if (typeof mmoSend === 'function') mmoSend({ type: 'move', channel: mmoCfg.channel, mapId: currentMapId, name: player.name || '星辰旅人', cls: player.classId || 'vanguard', lv: player.lv || 1, gx: Number(player.gx.toFixed(2)), gy: Number(player.gy.toFixed(2)), dir: player.facing || 'down', isMoving: false, isRunning: false }); } catch (e) {} }, 0);
+      setTimeout(() => { try { if (typeof mmoSend === 'function') mmoSend({ type: 'move', channel: mmoCfg.channel, mapId: currentMapId, name: player.name || '星辰旅人', cls: player.classId || 'vanguard', lv: player.lv || 1, gx: Number(player.gx.toFixed(2)), gy: Number(player.gy.toFixed(2)), dir: player.facing || 'down', dir8: player.facing8 || 's', isMoving: false, isRunning: false }); } catch (e) {} }, 0);
     }
     for (let i = 0; i < 24; i++) {
       petals.push({ x: (Math.random() - 0.5) * 1100, y: Math.random() * 640, vx: 12 + Math.random() * 16, vy: 8 + Math.random() * 12, r: 2.2 + Math.random() * 2, ph: Math.random() * 6 });
@@ -6344,6 +6344,15 @@
     if (Math.abs(sx) > Math.abs(sy)) return sx >= 0 ? 'right' : 'left';
     return sy >= 0 ? 'down' : 'up';
   }
+  // v3357 stage2: true 8-direction facing (screen-space sectors)
+  const DIR8 = ['e','se','s','sw','w','nw','n','ne'];
+  function getFacing8FromDelta(dx, dy) {
+    const sx = dx - dy, sy = (dx + dy) * 0.5;
+    if (Math.abs(sx) < 0.001 && Math.abs(sy) < 0.001) return player.facing8 || 's';
+    const idx = ((Math.round(Math.atan2(sy, sx) / (Math.PI / 4)) % 8) + 8) % 8;
+    return DIR8[idx];
+  }
+  function facing4From8(d8) { return { e:'right', ne:'right', se:'down', s:'down', sw:'down', w:'left', nw:'left', n:'up' }[d8] || 'down'; }
 
   const _mobHitQueue = new Map(); let _mobHitTimer = null;
   function queueMobHit(uid, dmg, isCrit) { // v3188 aggregate hits per mob, flush every 130ms (server limit 120ms)
@@ -7627,6 +7636,9 @@
     else openFaithModal();
   }
   function update(dt) {
+    { const _pdx = player.gx - (player._f8x ?? player.gx), _pdy = player.gy - (player._f8y ?? player.gy);
+      if (Math.hypot(_pdx, _pdy) > 0.004) { player.facing8 = getFacing8FromDelta(_pdx, _pdy); }
+      player._f8x = player.gx; player._f8y = player.gy; } // v3357
     globalTime += dt;
     if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - dt * 28);
     if (hitStopTimer > 0) {
@@ -8641,7 +8653,7 @@
         c.restore();
       }
 
-      c.translate(0, -bob - castLift);
+      c.translate(hurtAnim > 0 ? -Math.sin(Math.min(1, hurtAnim / 0.3) * Math.PI) * 4 : 0, -bob - castLift); // v3357 hurt recoil pose
 
       // Dynamic attack strike lunge / recoil
       const isRanged = clsId === 'ranger';
@@ -8724,7 +8736,8 @@
       const _atkKey = _sheetPrefix ? (_sheetPrefix + '_atk') : null;
       const _useVgSheet = !!(_walkKey && spriteReady(_walkKey));
       if (_useVgSheet) {
-        const _dirRow = facing === 'up' ? 2 : ((facing === 'left' || facing === 'right') ? 1 : 0);
+        const _d8 = (scale >= 1.2 && player.facing8) ? player.facing8 : null; // v3357 diagonal rows: front-diag=front row, back-diag=back row
+        const _dirRow = _d8 ? ((['n','nw','ne'].includes(_d8)) ? 2 : ((['e','w'].includes(_d8)) ? 1 : 0)) : (facing === 'up' ? 2 : ((facing === 'left' || facing === 'right') ? 1 : 0));
         if ((swP > 0 || csP > 0) && _atkKey && spriteReady(_atkKey)) {
           const _aIm = SPRITES[_atkKey];
           const _actP = swP > 0 ? swP : csP;
@@ -8747,8 +8760,9 @@
 
       // Paper-doll Hair Style / Dye Accessory + Helmet Crest + Weapon Aura
       if (scale >= 1.0) {
-        if (facing !== 'up') { // v3242 face layer: eyes in eyeColor + blush
-          const _fy = -drawH + 27, _fx = facing === 'left' ? -3 : facing === 'right' ? 3 : 0;
+        const _d8f = (scale >= 1.2 && player.facing8) ? player.facing8 : null; // v3357
+        if (facing !== 'up' && !['n','nw','ne'].includes(_d8f)) { // v3242 face layer: eyes in eyeColor + blush
+          const _fy = -drawH + 27, _fx = _d8f === 'sw' ? -5 : _d8f === 'se' ? 5 : facing === 'left' ? -3 : facing === 'right' ? 3 : 0;
           c.save(); c.fillStyle = player.eyeColor || '#38bdf8';
           c.beginPath(); c.ellipse(_fx - 4.5, _fy, 1.7, 2.4, 0, 0, Math.PI * 2); c.ellipse(_fx + 4.5, _fy, 1.7, 2.4, 0, 0, Math.PI * 2); c.fill();
           c.fillStyle = 'rgba(244,114,182,0.45)';
@@ -16669,7 +16683,7 @@
           const st = []; try { const _cur = player.equip[it.slot]; const _diff = Math.round(calcGearScore(it) - (_cur ? calcGearScore(_cur) : 0)); st.push(_diff > 0 ? `評分+${_diff}▲` : _diff < 0 ? `評分${_diff}▼` : '評分相同'); } catch (e) {} if (it.atk) st.push(`攻+${it.atk}`); if (it.def) st.push(`防+${it.def}`); if (it.hp) st.push(`HP+${it.hp}`); if (it.mp) st.push(`MP+${it.mp}`); // v3232 fix commented-out stats
           const rc = _rarLight(it.rarity);
           const sName = EQUIP_META[it.slot]?.name || '裝備';
-          return `<div class="asgard-bag-row" data-bag-name="${(sName + ' ' + (it.name||'')).toLowerCase()}" data-bag-slot="${it.slot}"><div style="display:flex;align-items:center;gap:8px;min-width:0;"><div class="asgard-bag-ic ${rarFrameClass(it)}" style="border:1.5px solid ${rc};">${getEquipIconSvg(it.slot, it, 28)}${enhBadgeHtml(it)}</div><div style="min-width:0;"><div style="font-weight:800;color:${rc};font-size:11.5px;text-shadow:0 1px 2px #000;">[${sName}] ${it.name}${it.risk === 'death-drop' ? ' <span style="color:#fca5a5;">⚠️失落</span>' : ''}</div><div style="font-size:10px;color:#cfc0a3;">${st.join(' / ')}${it.risk === 'death-drop' ? '・<span style="color:#fca5a5;">裝備中死亡會掉落</span>' : ''}</div></div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-eq="${it.uid}" class="mini-btn blue">裝備</button><button data-sell="${it.uid}" class="mini-btn amber">售${it.price}</button></div></div>`;
+          return `<div class="asgard-bag-row" data-bag-name="${(sName + ' ' + (it.name||'')).toLowerCase()}" data-bag-slot="${it.slot}"><div style="display:flex;align-items:center;gap:8px;min-width:0;"><div class="asgard-bag-ic ${rarFrameClass(it)}" style="border:1.5px solid ${rc};">${getEquipIconSvg(it.slot, it, 28)}${enhBadgeHtml(it)}</div><div style="min-width:0;"><div style="font-weight:800;color:${rc};font-size:11.5px;text-shadow:0 1px 2px #000;">[${sName}] ${it.name}${it.risk === 'death-drop' ? ' <span style="color:#fca5a5;">⚠️失落</span>' : ''}</div><div style="font-size:10px;color:#cfc0a3;">${st.join(' / ')}${it.risk === 'death-drop' ? '・<span style="color:#fca5a5;">裝備中死亡會掉落</span>' : ''}</div></div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-cmp="${it.uid}" class="mini-btn" title="與身上裝備比較">⚖️比較</button><button data-eq="${it.uid}" class="mini-btn blue">裝備</button><button data-sell="${it.uid}" class="mini-btn amber">售${it.price}</button></div></div>`;
         }).join('');
     const _statColHtml = `<div class="asgard-stat-col">
       <div class="asgard-stat-row"><span class="asgard-stat-k">ATK</span><span class="asgard-stat-v">${_d.atk}</span></div>
@@ -16708,6 +16722,12 @@
       ${bagTab === 'equip' ? `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">上方為裝備欄紙娃娃（左右欄位、強化值顯示於圖示角標），點裝備可卸下。裝備組合可存 3 套：</div><button id="btnBagPreset" class="metal-btn" style="width:100%;padding:8px;font-size:12px;margin-bottom:6px;">👕 換裝預設組（存兩套以上）</button>` : ''}
       <input id="bagSearch" type="search" placeholder="🔍 搜尋背包裝備名稱／部位…" style="width:100%;box-sizing:border-box;padding:8px 10px;margin:6px 0;border:1.5px solid #c8ab72;border-radius:8px;font-size:12px;">
       ${bagHtml}`, (body) => {
+      body.querySelectorAll('[data-cmp]').forEach(b => b.addEventListener('click', () => { // v3359 equip compare
+        const it = player.inventory.find(x => String(x.uid) === b.dataset.cmp); if (!it) return;
+        const cur = player.equip[it.slot];
+        const row = (lb, a, c2) => `<div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #d8c49a;"><span>${lb}</span><b>${c2 || 0} → ${a || 0} <span style="color:${(a||0)>(c2||0)?'#15803d':(a||0)<(c2||0)?'#dc2626':'#78716c'};">(${(a||0)-(c2||0)>=0?'+':''}${(a||0)-(c2||0)})</span></b></div>`;
+        openModal(`⚖️ 裝備比較：${EQUIP_META[it.slot]?.name || ''}`, `<div style="font-size:12px;line-height:1.5;"><div>身上：<b>${cur ? cur.name : '（空）'}</b>（評分 ${cur ? Math.round(calcGearScore(cur)) : 0}）</div><div style="margin-bottom:6px;">背包：<b>${it.name}</b>（評分 ${Math.round(calcGearScore(it))}）</div>${row('攻擊', it.atk, cur?.atk)}${row('防禦', it.def, cur?.def)}${row('生命', it.hp, cur?.hp)}${row('魔力', it.mp, cur?.mp)}${row('評分', Math.round(calcGearScore(it)), cur ? Math.round(calcGearScore(cur)) : 0)}</div>`, null, () => openInventoryModal(bagTab));
+      }));
       const _bs = body.querySelector('#bagSearch'); if (_bs) _bs.addEventListener('input', () => { const q = _bs.value.trim().toLowerCase(); body.querySelectorAll('[data-bag-name]').forEach(r => { r.style.display = (!q || r.dataset.bagName.includes(q)) ? '' : 'none'; }); }); // v3153
       body.querySelectorAll('[data-bag-tab]').forEach(b => b.addEventListener('click', () => openInventoryModal(b.dataset.bagTab))); // v3232
       body.querySelector('#btnBagSort')?.addEventListener('click', () => { const rar = { legend: 0, rare: 1, fine: 2, common: 3 }; player.inventory.sort((a, b) => (rar[a.rarity] ?? 9) - (rar[b.rarity] ?? 9) || String(a.slot).localeCompare(String(b.slot)) || (b.lv || 0) - (a.lv || 0)); if (currentAccount) saveCurrentAccount(true); openInventoryModal(bagTab); });
@@ -17326,7 +17346,14 @@
       }
       for (const m of entities) {
         if (Math.hypot(gx - m.gx, gy - m.gy) < m.r + 0.6) {
-          player.targetId = m.uid;
+          // v3358 stage3: lock and attack are separate - first click only locks
+          if (String(player.targetId) !== String(m.uid)) {
+            player.targetId = m.uid;
+            player.facing = getFacingFromDelta(m.gx - player.gx, m.gy - player.gy);
+            player.facing8 = getFacing8FromDelta(m.gx - player.gx, m.gy - player.gy);
+            toast(`🎯 鎖定【${m.name || '魔物'}】Lv.${m.lv || '?'}（再點一次或按空白鍵攻擊）`, '#fde047');
+            return;
+          }
           if (Math.hypot(player.gx - m.gx, player.gy - m.gy) <= CLASSES[player.classId].range + m.r + 0.25) {
             if (player.atkTimer <= 0) basicAttack(m);
           } else player.moveTarget = { gx: m.gx, gy: m.gy };
@@ -17396,8 +17423,10 @@
         interactNpc(MAPS[currentMapId].npcs.find(n => n.id === nid)); // v3353
       } else if (e.code === 'Space') {
         e.preventDefault();
-        const t = entities.find(en => en.uid === player.targetId) || findNearest(CLASSES[player.classId].range + 1);
-        if (t && player.atkTimer <= 0) { player.targetId = t.uid; basicAttack(t); }
+        const t = entities.find(en => String(en.uid) === String(player.targetId) && !en.dead && en.hp > 0); // v3358 attack only the locked target
+        if (!t) toast('🎯 尚未鎖定目標（Tab／R 或點選怪物鎖定）', '#cbd5e1');
+        else if (Math.hypot(player.gx - t.gx, player.gy - t.gy) > CLASSES[player.classId].range + t.r + 0.25) player.moveTarget = { gx: t.gx, gy: t.gy };
+        else if (player.atkTimer <= 0) basicAttack(t);
       }
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -18831,7 +18860,7 @@
           kills: getTotalKillsCount(),
           gx: player.gx,
           gy: player.gy,
-          dir: player.facing || 'down',
+          dir: player.facing || 'down', dir8: player.facing8 || 's',
           hairStyle: player.hairStyle || 'bow',
           hairColor: player.hairColor || '#f472b6',
                     token: cloudAuth.token || ''
@@ -19124,7 +19153,7 @@
         kills: getTotalKillsCount(),
         gx: Number(player.gx.toFixed(2)),
         gy: Number(player.gy.toFixed(2)),
-        dir: player.facing || 'down',
+        dir: player.facing || 'down', dir8: player.facing8 || 's',
         isMoving: !!player.isMoving,
         isRunning: !!player.isRunning,
         hairStyle: player.hairStyle || 'bow', hairColor: player.hairColor || '#f472b6', // v3247
@@ -21070,7 +21099,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3356; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3359; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
