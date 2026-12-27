@@ -4446,9 +4446,9 @@
 
 
   const MONSTER_TYPES = {
-    slime: { name: '果凍史萊姆', lv: 1, hp: 62, atk: 8, def: 2, exp: 28, gold: 12, faith: 2, spd: 1.45, r: 0.45, color: '#38bdf8', accent: '#bae6fd' },
-    shroom: { name: '跳跳蘑菇', lv: 2, hp: 96, atk: 12, def: 4, exp: 40, gold: 18, faith: 3, spd: 1.6, r: 0.48, color: '#f97316', accent: '#fed7aa' },
-    sprite: { name: '風之精靈', lv: 3, hp: 126, atk: 16, def: 5, exp: 58, gold: 28, faith: 4, spd: 1.9, r: 0.44, color: '#34d399', accent: '#d1fae5' },
+    slime: { name: '果凍史萊姆', lv: 1, hp: 34, atk: 8, def: 2, exp: 28, gold: 12, faith: 2, spd: 1.45, r: 0.45, color: '#38bdf8', accent: '#bae6fd' },
+    shroom: { name: '跳跳蘑菇', lv: 2, hp: 54, atk: 12, def: 4, exp: 40, gold: 18, faith: 3, spd: 1.6, r: 0.48, color: '#f97316', accent: '#fed7aa' },
+    sprite: { name: '風之精靈', lv: 3, hp: 76, atk: 16, def: 5, exp: 58, gold: 28, faith: 4, spd: 1.9, r: 0.44, color: '#34d399', accent: '#d1fae5' },
     darkslime: { name: '暗影史萊姆', lv: 5, hp: 220, atk: 24, def: 9, exp: 95, gold: 45, faith: 6, spd: 1.55, r: 0.48, color: '#8b5cf6', accent: '#ddd6fe' },
     skeleton: { name: '古墓劍士', lv: 6, hp: 280, atk: 30, def: 12, exp: 125, gold: 58, faith: 8, spd: 1.85, r: 0.5, color: '#cbd5e1', accent: '#f1f5f9' },
     golem: { name: '石碑守衛', lv: 7, hp: 440, atk: 38, def: 18, exp: 190, gold: 90, faith: 12, spd: 1.25, r: 0.62, color: '#64748b', accent: '#fbbf24' },
@@ -4973,7 +4973,7 @@
   }
   function drawMountIso(ctx, x, y, m, ev, t, moving, hueDeg, facing) {
     if (!m) return;
-    const bob = moving ? Math.abs(Math.sin(t * 11)) * -4.5 : Math.sin(t * 3.0) * -1.6;
+    const bob = moving ? Math.abs(Math.sin(t * 5.5)) * -1.8 : Math.sin(t * 2.1) * -0.6; // v3187
     const sc = (ev && ev.scale) || 1.0;
     const skey = 'mount_' + m.id;
     const hasSp = (typeof spriteReady === 'function') && spriteReady(skey);
@@ -5185,7 +5185,7 @@
     if (zs.topId === 'aries' || zs.topId === 'leo' || zs.topId === 'scorpio') {
       entities.forEach(em => {
         if (em && em.hp > 0 && Math.hypot(em.gx - player.gx, em.gy - player.gy) <= 3.8) {
-          em.hp -= Math.round(baseD * 0.85); em.hurtFlash = 0.14;
+          if (mmoStatus === 'online' && !em._localOnly) { em.hp = Math.max(1, em.hp - Math.round(baseD * 0.85)); queueMobHit(em.uid, Math.round(baseD * 0.85), false); } else em.hp -= Math.round(baseD * 0.85); em.hurtFlash = 0.14; // v3188
           spawnFloat(em.gx, em.gy - 0.4, `-${Math.round(baseD * 0.85)}`, pr.color, 12);
           if (zs.topId === 'leo') em.slow = Math.max(em.slow || 0, 1.8);
           if (em.hp <= 0) killMonster(em);
@@ -5227,7 +5227,7 @@
       const nearby = entities.filter(em => em && em.hp > 0 && Math.hypot(em.gx - player.gx, em.gy - player.gy) <= 5.5).slice(0, maxTargets);
       nearby.forEach(em => {
         const b = Math.round(baseD * 0.68);
-        em.hp -= b; em.hurtFlash = 0.12;
+        if (mmoStatus === 'online' && !em._localOnly) { em.hp = Math.max(1, em.hp - b); queueMobHit(em.uid, b, false); } else em.hp -= b; em.hurtFlash = 0.12; // v3188
         spawnBurst(em.gx, em.gy, pr.color, 5, 90);
         spawnFloat(em.gx, em.gy - 0.4, `-${b}`, pr.color, 11);
         if (em.hp <= 0) killMonster(em);
@@ -6151,6 +6151,14 @@
     return sy >= 0 ? 'down' : 'up';
   }
 
+  const _mobHitQueue = new Map(); let _mobHitTimer = null;
+  function queueMobHit(uid, dmg, isCrit) { // v3188 aggregate hits per mob, flush every 130ms (server limit 120ms)
+    const k = String(uid); const q = _mobHitQueue.get(k) || { dmg: 0, isCrit: false };
+    q.dmg += Math.max(1, Math.round(dmg) || 1); q.isCrit = q.isCrit || !!isCrit; _mobHitQueue.set(k, q);
+    if (!_mobHitTimer) _mobHitTimer = setTimeout(() => { _mobHitTimer = null;
+      for (const [u, v] of _mobHitQueue) mmoSend({ type: 'mob_hit', uid: u, dmg: v.dmg, isCrit: v.isCrit });
+      _mobHitQueue.clear(); }, 130);
+  }
   function dealDamage(m, rawDmg, isSkill = false, knock = 0) {
     if (!m || m.hp <= 0) return;
     const d = getDerivedStats();
@@ -6190,7 +6198,8 @@
       dmg -= absorbed;
       if (m.shield <= 0) spawnFloat(m.gx, m.gy - 0.5, '💥 破盾！', '#fde047', true);
     }
-    m.hp -= dmg; m.hurtFlash = 0.14;
+    const _onlineMob = (mmoStatus === 'online' && !m._localOnly); // v3188 server owns hp/death online
+    m.hp = _onlineMob ? Math.max(1, m.hp - dmg) : m.hp - dmg; m.hurtFlash = 0.14;
     if (m.isBoss && m.hp > 0) {
       const _hpPct = m.hp / m.maxHp;
       const _curMap = MAPS[currentMapId];
@@ -6258,8 +6267,8 @@
     spawnFloat(m.gx, m.gy, isCrit ? `暴擊 ${dmg}!` : `${dmg}`, isCrit ? '#fde047' : '#fffdf5', isCrit ? 19 : 14.5);
     spawnBurst(m.gx, m.gy, isCrit ? '#fde047' : (isSkill ? '#fef08a' : '#fff7e6'), isCrit ? 12 : (isSkill ? 8 : 5), isCrit ? 135 : 95, 'mix');
     AudioFX.hit(isCrit);
-    if (mmoStatus === 'online' && !m._localOnly) {
-      mmoSend({ type: 'mob_hit', uid: String(m.uid), dmg: Math.max(1, dmg), isCrit: !!isCrit });
+    if (_onlineMob) {
+      queueMobHit(m.uid, Math.max(1, dmg), !!isCrit); // v3188 coalesced, never dropped by rate limit
     } else if (m.hp <= 0) {
       killMonster(m);
     }
@@ -7084,6 +7093,12 @@
     }
     // Keep center spawn/fountain zone safe
     if (Math.hypot(gx - map.size / 2, gy - map.size / 2) < 3.5) return true;
+    // v3189 town plaza + cross roads are open ground in the art; mask must not block them
+    if (map.id === 'town') {
+      const pr = map.plazaRect;
+      if (pr && gx >= pr.x0 - 0.6 && gx <= pr.x1 + 0.6 && gy >= pr.y0 - 0.6 && gy <= pr.y1 + 0.6) return true;
+      if (Math.abs(gx - map.size / 2) <= 2.3 || Math.abs(gy - map.size / 2) <= 2.3) return true;
+    }
     const { bx, by, bgW, bgH } = getPreBgRect(map);
     const iso = gridToIso(gx, gy);
     const u = (iso.x - bx) / bgW;
@@ -7093,7 +7108,14 @@
     if (u < 0 || u >= 1 || v >= 1) return true;
     const mx = Math.max(0, Math.min(WALK_MASK_W - 1, Math.floor(u * WALK_MASK_W)));
     const my = Math.max(0, Math.min(WALK_MASK_H - 1, Math.floor(v * WALK_MASK_H)));
-    return maskStr[my * WALK_MASK_W + mx] === '1';
+    if (maskStr[my * WALK_MASK_W + mx] === '1') return true;
+    // v3189 fill single-cell mask pinholes surrounded by open ground
+    let _open = 0;
+    if (mx > 0 && maskStr[my * WALK_MASK_W + mx - 1] === '1') _open++;
+    if (mx < WALK_MASK_W - 1 && maskStr[my * WALK_MASK_W + mx + 1] === '1') _open++;
+    if (my > 0 && maskStr[(my - 1) * WALK_MASK_W + mx] === '1') _open++;
+    if (my < WALK_MASK_H - 1 && maskStr[(my + 1) * WALK_MASK_W + mx] === '1') _open++;
+    return _open >= 3;
   }
 
   const MAP_OBSTACLES = {
@@ -7290,10 +7312,20 @@
   }
 
   // Bounded A* navigation: no teleporting across map geometry.
-  function findGroundRoute(map, ax, ay, gx, gy, maxNodes = 320, goalRadius = 1.6) {
+  function findGroundRoute(map, ax, ay, gx, gy, maxNodes = 900, goalRadius = 1.6) { // v3189
     if (![ax, ay, gx, gy].every(Number.isFinite)) return null;
     const mn = getMapMin(map), mx = getMapMax(map);
     if (gx < mn || gx > mx || gy < mn || gy > mx) return null;
+    // v3189 clicking a masked cell routes to the nearest open ground instead of failing
+    if (!isWalkablePreBg(map, gx, gy)) {
+      let _found = false;
+      for (let _r = 0.4; _r <= 3.2 && !_found; _r += 0.4) {
+        for (let _a = 0; _a < 12; _a++) {
+          const _x = gx + Math.cos(_a / 12 * Math.PI * 2) * _r, _y = gy + Math.sin(_a / 12 * Math.PI * 2) * _r;
+          if (_x >= mn && _x <= mx && _y >= mn && _y <= mx && isWalkablePreBg(map, _x, _y)) { gx = _x; gy = _y; _found = true; break; }
+        }
+      }
+    }
     const startBlocked = !isWalkablePreBg(map, ax, ay);
     if (walkSegmentClear(map, ax, ay, gx, gy, startBlocked)) return [{ gx, gy }];
     const step = 0.8;
@@ -7331,7 +7363,7 @@
     return null;
   }
   let clickRoute = null;
-  function nextGroundWaypoint(map, target, maxNodes = 320, goalRadius = 1.6) {
+  function nextGroundWaypoint(map, target, maxNodes = 900, goalRadius = 1.6) { // v3189
     const blocked = !isWalkablePreBg(map,player.gx,player.gy);
     if (!clickRoute || clickRoute.map !== map || clickRoute.target !== target) {
       clickRoute = {map,target,points:findGroundRoute(map,player.gx,player.gy,target.gx,target.gy,maxNodes,goalRadius),replans:0};
@@ -8088,8 +8120,8 @@
       const _him = SPRITES[_hKey];
       const _hh = 64, _hw = (_him.naturalWidth / Math.max(1, _him.naturalHeight)) * _hh;
       const _isWalk = (walkAnim > 0.01);
-      const _bob = _isWalk ? -Math.abs(Math.sin(walkAnim * 8)) * 5 : Math.sin(globalTime * 2.8) * 1.4;
-      const _tilt = _isWalk ? Math.sin(walkAnim * 8) * 0.055 : 0;
+      const _bob = _isWalk ? -Math.abs(Math.sin(walkAnim)) * 1.6 : Math.sin(globalTime * 2.1) * 0.5; // v3187 calm bob
+      const _tilt = _isWalk ? Math.sin(walkAnim) * 0.02 : 0;
       const _lunge = swingAnim > 0 ? Math.sin(swingAnim * Math.PI) * (facing === 'left' ? -10 : 10) : 0;
       const _flipX = (facing === 'left') ? -1 : 1;
       c.save();
@@ -8149,8 +8181,8 @@
       const comboStep = player.comboStep || 0;
       const stepSin = Math.sin(walkAnim);
       // Classic Asgard calm idle breathing & steady little-step walk
-      const tiptoe = (!isMoving && (globalTime % 6.5) > 5.85) ? Math.sin(((globalTime % 6.5) - 5.85) / 0.65 * Math.PI) * 2.6 : 0;
-      const bob = isMoving ? Math.abs(stepSin) * 2.8 : (Math.sin(globalTime * 2.1) * 0.9 + tiptoe);
+      const tiptoe = 0; // v3187 standing must not hop periodically
+      const bob = isMoving ? Math.abs(stepSin) * 1.4 : (Math.sin(globalTime * 2.1) * 0.45 + tiptoe); // v3187
       const tilt = isMoving ? stepSin * 0.042 : Math.sin(globalTime * 1.25) * 0.018;
       // Clean subtle alternating foot shadows (no noisy dust puffs)
       if (isMoving) {
@@ -8951,7 +8983,7 @@
     c.save();
     c.translate(pos.x, pos.y);
     const hopSin = Math.abs(Math.sin(m.bob));
-    const bounce = hopSin * (m.isBoss ? 10 : 8.5);
+    const bounce = hopSin * (m.isBoss ? 5 : 3.2); // v3187 calmer monster hop
     const isWindup = (m.atkTimer > 0 && m.atkTimer < 0.36) || (m.telegraph > 0);
     // Elastic volume-conserving American-cartoon squash & stretch + idle wobble
     let sx = 1 + (0.35 - hopSin) * 0.24;
@@ -9558,10 +9590,11 @@
       };
       if (_curAtlas) {
         const _dirs = [
-          { k: 'e', gx: map.size,  gy: 0,         offX: _bgW * 0.72,  offY: _bgH * 0.28 },
-          { k: 'w', gx: -map.size, gy: 0,         offX: -_bgW * 0.72, offY: -_bgH * 0.28 },
-          { k: 's', gx: 0,         gy: map.size,  offX: -_bgW * 0.72, offY: _bgH * 0.28 },
-          { k: 'n', gx: 0,         gy: -map.size, offX: _bgW * 0.72,  offY: -_bgH * 0.28 }
+          // v3190 align neighbor centers by the true iso delta (size*TILE_W/2, size*TILE_H/2)
+          { k: 'e', gx: map.size,  gy: 0,         offX: map.size * TILE_W / 2,  offY: map.size * TILE_H / 2 },
+          { k: 'w', gx: -map.size, gy: 0,         offX: -map.size * TILE_W / 2, offY: -map.size * TILE_H / 2 },
+          { k: 's', gx: 0,         gy: map.size,  offX: -map.size * TILE_W / 2, offY: map.size * TILE_H / 2 },
+          { k: 'n', gx: 0,         gy: -map.size, offX: map.size * TILE_W / 2,  offY: -map.size * TILE_H / 2 }
         ];
         for (let _di = 0; _di < _dirs.length; _di++) {
           const _df = _dirs[_di];
@@ -9571,7 +9604,7 @@
           const _nx = _bx + _df.offX, _ny = _by + _df.offY;
           if (_nBg && _nBg.complete && _nBg.naturalWidth > 0) {
             ctx.save();
-            ctx.globalAlpha = 0.88;
+            ctx.globalAlpha = 1; // v3190
             ctx.drawImage(_nBg, _nx, _ny, _bgW, _bgH);
             ctx.restore();
           } else {
@@ -9605,10 +9638,10 @@
           _g.addColorStop(0.55, 'rgba(220,210,185,0.22)');
           _g.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = _g;
-          if (_bd.k === 'e') ctx.fillRect(_bx + _bgW - 190, _by, 200, _bgH);
-          else if (_bd.k === 'w') ctx.fillRect(_bx - 10, _by, 200, _bgH);
-          else if (_bd.k === 's') ctx.fillRect(_bx, _by + _bgH - 150, _bgW, 160);
-          else ctx.fillRect(_bx, _by - 10, _bgW, 160);
+          if (_bd.k === 'e') ctx.fillRect(_bx + _bgW - 330, _by, 340, _bgH);
+          else if (_bd.k === 'w') ctx.fillRect(_bx - 10, _by, 340, _bgH);
+          else if (_bd.k === 's') ctx.fillRect(_bx, _by + _bgH - 260, _bgW, 270);
+          else ctx.fillRect(_bx, _by - 10, _bgW, 270); // v3190 wider feather
           ctx.restore();
 
           // Soft border sign pill inside playable map edge
@@ -9632,10 +9665,25 @@
         }
       }
 
+      // v3190 ground road band continuing across each connected edge (portal lane)
+      if (_curAtlas) {
+        const _lanes = { e: [map.size - 4, map.size / 2, map.size + 4, map.size / 2], w: [4, map.size / 2, -4, map.size / 2],
+          s: [map.size / 2, map.size - 4, map.size / 2, map.size + 4], n: [map.size / 2, 4, map.size / 2, -4] };
+        for (const _k of Object.keys(_lanes)) {
+          if (!_curAtlas[_k]) continue;
+          const L = _lanes[_k], a = gridToIso(L[0], L[1]), b = gridToIso(L[2], L[3]);
+          ctx.save(); ctx.lineCap = 'round';
+          ctx.strokeStyle = 'rgba(196,178,140,0.55)'; ctx.lineWidth = 54;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          ctx.strokeStyle = 'rgba(226,210,175,0.5)'; ctx.lineWidth = 34;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          ctx.restore();
+        }
+      }
       // Soft natural frame vignette only at the extreme outer edge of the complete map
       const _edgeShade = ctx.createRadialGradient(_c.x, _c.y, Math.min(_bgW, _bgH) * 0.44, _c.x, _c.y, Math.max(_bgW, _bgH) * 0.62);
       _edgeShade.addColorStop(0, 'rgba(0,0,0,0)');
-      _edgeShade.addColorStop(1, 'rgba(20,16,12,0.34)');
+      _edgeShade.addColorStop(1, 'rgba(20,16,12,0.10)'); // v3190 no black band at map edge
       ctx.fillStyle = _edgeShade;
       ctx.fillRect(_bx, _by, _bgW, _bgH);
       ctx.restore();
@@ -10450,7 +10498,7 @@
             const _fi = _isAtk ? 3 : (_isWalk ? (1 + (Math.floor(globalTime * 7.5) % 2)) : 0);
             const _zh = _mRide.active ? 82 : 98;
             const _zw = _zh * (_cw / Math.max(1, _ch));
-            const _bob = _isWalk ? Math.abs(Math.sin(globalTime * 10)) * -3.5 : Math.sin(globalTime * 3.0) * 1.6;
+            const _bob = _isWalk ? Math.abs(Math.sin(globalTime * 5.5)) * -1.4 : Math.sin(globalTime * 2.1) * 0.6; // v3187
             const _breathe = (!_isWalk && !_isAtk) ? (1 + Math.sin(globalTime * 3.0) * 0.02) : 1;
             const _dirFlip = (player.facing === 'left') ? -1 : 1;
             ctx.save();
@@ -10467,8 +10515,8 @@
             const _zh = _mRide.active ? 76 : 90;
             const _zw = (_zim.naturalWidth / Math.max(1, _zim.naturalHeight)) * _zh;
             const _isWalk = player.walkAnim > 0.01;
-            const _bob = _isWalk ? Math.abs(Math.sin(globalTime * 11)) * -6.5 : Math.sin(globalTime * 3.0) * 2.5;
-            const _tilt = _isWalk ? Math.sin(globalTime * 11) * 0.055 : 0;
+            const _bob = _isWalk ? Math.abs(Math.sin(globalTime * 5.5)) * -1.8 : Math.sin(globalTime * 2.1) * 0.7; // v3187
+            const _tilt = _isWalk ? Math.sin(globalTime * 5.5) * 0.02 : 0;
             const _lunge = player.swingAnim > 0 ? Math.sin(player.swingAnim * Math.PI) * 10 : 0;
             const _dirFlip = (player.facing === 'left') ? -1 : 1;
             const _breathe = 1 + Math.sin(globalTime * 3.2) * 0.022;
@@ -17725,6 +17773,7 @@
           const mob = entities.find(e => String(e.uid) === String(msg.uid));
           if (mob) {
             mob.hp = Math.max(0, Number(msg.hp) || 0);
+            if (mob.hp <= 0) { entities = entities.filter(e => e !== mob); if (String(player.targetId) === String(msg.uid)) player.targetId = null; } // v3188
             mob.maxHp = Math.max(1, Number(msg.maxHp) || mob.maxHp);
             mob.shield = Number(msg.shield) || 0;
             mob.hurtFlash = 0.14;
@@ -19238,7 +19287,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3185（2026-12-27）', '・新增<b>🏰 公會捐獻</b>（更多選單，每日）。') +
         card('📰 v3184（2026-12-27）', '・新增<b>🐾 寵物心情</b>（更多選單，每日互動）。') +
         card('📰 v3183（2026-12-27）', '・新增<b>🐴 坐騎特訓</b>（更多選單，每日）。') +
@@ -19785,7 +19834,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3186; // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3190; // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
