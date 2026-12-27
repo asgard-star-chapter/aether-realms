@@ -7617,6 +7617,15 @@
   let _questStuck = { x: 0, y: 0, t: 0, fails: 0 }; // v3211 quest nav watchdog
   let _clickStuck = null; // v3320 click-move direct-steer watchdog
 
+  let _pendingNpcId = null; // v3356 outer scope: update() and bindEvents() both use it (v3353 inner-scope bug froze render)
+  function interactNpc(npc) { // v3353/v3356 single NPC dispatcher (click, F key, mobile prompt)
+    if (!npc) return;
+    if (npc.role === 'shop') openShopModal();
+    else if (npc.role === 'job') openJobNpcModal();
+    else if (npc.role === 'realm') openRealmNpcModal(npc.realmId || 'yggdrasil');
+    else if (npc.role === 'rank') { if (mmoStatus === 'online') mmoSend({ type: 'leaderboard_get' }); openLeaderboardModal(); }
+    else openFaithModal();
+  }
   function update(dt) {
     globalTime += dt;
     if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - dt * 28);
@@ -17266,15 +17275,6 @@
       try { new ResizeObserver(resize).observe(document.getElementById('app')); } catch (e) {}
     }
 
-    function interactNpc(npc) { // v3353 single NPC dispatcher (click, F key, mobile prompt)
-      if (!npc) return;
-      if (npc.role === 'shop') openShopModal();
-      else if (npc.role === 'job') openJobNpcModal();
-      else if (npc.role === 'realm') openRealmNpcModal(npc.realmId || 'yggdrasil');
-      else if (npc.role === 'rank') { if (mmoStatus === 'online') mmoSend({ type: 'leaderboard_get' }); openLeaderboardModal(); }
-      else openFaithModal();
-    }
-    let _pendingNpcId = null; // v3353 walk-to NPC then auto-open on arrival
     canvas.addEventListener('pointerdown', (e) => {
       if (wallEditMode && gameStarted && !modalOpen) {
         const rect = canvas.getBoundingClientRect();
@@ -17307,7 +17307,9 @@
       const map = MAPS[currentMapId];
 
       for (const n of map.npcs) {
-        if (Math.hypot(gx - n.gx, gy - n.gy) < 1.5) { // v3354 wider hit area (sprite body sits above grid point)
+        const _niso = gridToIso(n.gx, n.gy); // v3356 screen-space hit: body+nameplate above feet
+        const _nsx = (_niso.x - camera.x) * WORLD_ZOOM + viewW / 2, _nsy = (_niso.y - camera.y) * WORLD_ZOOM + viewH / 2 - 36;
+        if (Math.hypot((e.clientX - rect.left) - _nsx, (e.clientY - rect.top) - _nsy) < 64 || Math.hypot(gx - n.gx, gy - n.gy) < 1.5) {
           if (Math.hypot(player.gx - n.gx, player.gy - n.gy) < 2.2) interactNpc(n);
           else { _pendingNpcId = n.id; if (autoQuest) stopAutoQuest();
             const _dx = player.gx - n.gx, _dy = player.gy - n.gy, _dl = Math.hypot(_dx, _dy) || 1; // stand beside NPC, not on its blocked tile
@@ -21068,7 +21070,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3355; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3356; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
