@@ -1236,8 +1236,8 @@ wss.on('connection', (ws) => {
       if (!worldBoss || worldBoss.hp <= 0) return;
       if (!p.accountId) return; // authenticated accounts only, same as mob_hit
       const _wbNow = Date.now();
-      if (p.lastHitAt && _wbNow - p.lastHitAt < 120) return; // hit rate limit
-      p.lastHitAt = _wbNow;
+      if (p.lastWbHitAt && _wbNow - p.lastWbHitAt < 120) return; // v3350 worldboss timer separate
+      p.lastWbHitAt = _wbNow;
       const _wbCap = damageCapOf(p);
       const rawDmg = Math.max(1, Math.min(_wbCap, Math.round(Number(msg.dmg) || 0)));
       let dmg = rawDmg;
@@ -1357,14 +1357,17 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    if (msg.type === 'mob_hit') {
+    const handleMobHit = (hitMsg) => { // v3350 per-target limit, AoE-safe
       if (!p.accountId) return; // authenticated accounts only
       const _hitNow = Date.now();
-      if (p.lastHitAt && _hitNow - p.lastHitAt < 120) return; // hit rate limit
-      p.lastHitAt = _hitNow;
-      const uid = cleanText(String(msg.uid || ''), 32);
+      if (!p._hitAtByUid) p._hitAtByUid = new Map();
+      const _uidKey = cleanText(String(hitMsg.uid || ''), 32);
+      if (p._hitAtByUid.get(_uidKey) && _hitNow - p._hitAtByUid.get(_uidKey) < 100) return; // per-target limit
+      p._hitAtByUid.set(_uidKey, _hitNow);
+      if (p._hitAtByUid.size > 300) { for (const [k, t] of p._hitAtByUid) if (_hitNow - t > 5000) p._hitAtByUid.delete(k); }
+      const uid = cleanText(String(hitMsg.uid || ''), 32);
       const _dmgCap = damageCapOf(p);
-      const rawDmg = Math.max(1, Math.min(_dmgCap, Math.round(Number(msg.dmg) || 0)));
+      const rawDmg = Math.max(1, Math.min(_dmgCap, Math.round(Number(hitMsg.dmg) || 0)));
       if (!uid || rawDmg <= 0) return;
       const mobs = roomMobs.get(p.roomKey);
       const m = mobs ? mobs.get(uid) : null;
@@ -1376,7 +1379,7 @@ wss.on('connection', (ws) => {
       }
       // v3290: a mob that chased the player far from home is still hittable;
       // trust the reported position when it is near the attacker (map-clamped).
-      const _rgx = Number(msg.gx), _rgy = Number(msg.gy);
+      const _rgx = Number(hitMsg.gx), _rgy = Number(hitMsg.gy);
       if (Number.isFinite(_rgx) && Number.isFinite(_rgy) && Math.hypot(_rgx - p.gx, _rgy - p.gy) <= 10) {
         m.gx = Math.max(0, Math.min(40, _rgx)); m.gy = Math.max(0, Math.min(40, _rgy));
       }
@@ -1409,7 +1412,7 @@ wss.on('connection', (ws) => {
         broadcastRoom(p.roomKey, {
           type: 'mobUpdate', uid: m.uid, hp: m.hp, maxHp: m.maxHp,
           shield: m.shield || 0, enraged: !!m.enraged, shieldBroken, phaseShield, enragedNow, gx: m.gx, gy: m.gy, // v3255
-          byId: p.id, dmg: rawDmg, isCrit: !!msg.isCrit,
+          byId: p.id, dmg: rawDmg, isCrit: !!hitMsg.isCrit,
         });
       } else {
         m.hp = 0;
@@ -1463,8 +1466,12 @@ wss.on('connection', (ws) => {
         m.damageMap.clear();
       }
       return;
+    };
+    if (msg.type === 'mob_hit') { handleMobHit(msg); return; }
+    if (msg.type === 'mob_hits') { // v3350 AoE batch capped
+      if (Array.isArray(msg.hits)) for (const h of msg.hits.slice(0, 24)) if (h && typeof h === 'object') handleMobHit(h);
+      return;
     }
-
     if (msg.type && msg.type.startsWith('guild_')) { // v3199 expanded guild
       if (!p.accountId) { send(ws, { type: 'error', message: '請先登入帳號再使用公會' }); return; }
       const gname = cleanText(msg.name || '', 16);
