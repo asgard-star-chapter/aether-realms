@@ -7959,6 +7959,50 @@
     }
     c.restore();
   }
+
+  // v3133 紙娃娃裝備層：披風（背後）／頭盔羽飾／鎧甲紋章（正面），依稀有度變色，換裝即時可見
+  function equipRarityColor(it) {
+    const r = String(it?.rarity || 'common').toLowerCase();
+    return (r === 'legend' || r === 'mythic') ? '#facc15' : (r === 'rare' || r === 'epic') ? '#c084fc' : (r === 'fine' || r === 'uncommon') ? '#7dd3fc' : '#cbd5e1';
+  }
+  function drawCloakLayer(c, cloak) {
+    if (!cloak) return;
+    const col = equipRarityColor(cloak);
+    const sway = Math.sin((typeof globalTime !== 'undefined' ? globalTime : 0) * 3.2) * 3;
+    c.save(); c.globalAlpha = 0.88;
+    c.fillStyle = col; c.strokeStyle = 'rgba(30,20,10,0.45)'; c.lineWidth = 1.4;
+    c.beginPath();
+    c.moveTo(-13, -42); c.quadraticCurveTo(-24 + sway, -18, -17 + sway, 4);
+    c.quadraticCurveTo(-6, -2, 0, 5); c.quadraticCurveTo(6, -2, 17 + sway, 4);
+    c.quadraticCurveTo(24 + sway, -18, 13, -42); c.quadraticCurveTo(0, -36, -13, -42);
+    c.closePath(); c.fill(); c.stroke();
+    c.restore();
+  }
+  function drawHelmetArmorLayer(c, equip) {
+    if (!equip) return;
+    if (equip.helmet) {
+      const col = equipRarityColor(equip.helmet);
+      c.save();
+      c.fillStyle = col; c.strokeStyle = 'rgba(30,20,10,0.5)'; c.lineWidth = 1.3;
+      c.beginPath(); c.arc(0, -50, 13.5, Math.PI * 1.02, Math.PI * 1.98); c.quadraticCurveTo(0, -58, -13.5, -50); c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = col; c.lineWidth = 3; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(0, -63); c.quadraticCurveTo(4, -70, 9, -69); c.stroke();
+      c.fillStyle = '#fff7ed'; c.beginPath(); c.arc(0, -55, 2.6, 0, Math.PI * 2); c.fill();
+      c.restore();
+    }
+    if (equip.armor) {
+      const col = equipRarityColor(equip.armor);
+      c.save(); c.globalAlpha = 0.92;
+      c.fillStyle = col; c.strokeStyle = 'rgba(30,20,10,0.5)'; c.lineWidth = 1.2;
+      c.beginPath(); c.moveTo(0, -34); c.lineTo(6, -27); c.lineTo(0, -18); c.lineTo(-6, -27); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#fff7ed'; c.beginPath(); c.arc(0, -27, 2.2, 0, Math.PI * 2); c.fill();
+      c.restore();
+    }
+    if (equip.medal) {
+      c.save(); c.fillStyle = '#facc15'; c.strokeStyle = '#92400e'; c.lineWidth = 1;
+      c.beginPath(); c.arc(-9, -24, 3.4, 0, Math.PI * 2); c.fill(); c.stroke(); c.restore();
+    }
+  }
   function drawWeaponLayer(c, weapon, swingAnim) {
     if (!weapon) return;
     const name = String(weapon.name || '');
@@ -8058,7 +8102,9 @@
       }
       if (player.auraColor) { c.save(); c.strokeStyle = player.auraColor; c.globalAlpha = 0.75; c.lineWidth = 2.5; c.beginPath(); c.ellipse(0, 6, 26, 9, 0, 0, Math.PI * 2); c.stroke(); c.restore(); } // v3121
       if (scale >= 1.2) drawWingLayer(c, player.equip?.wing); // v3099
+      if (scale >= 1.2) drawCloakLayer(c, player.equip?.cloak); // v3133
       c.drawImage(_him, -_hw / 2, -_hh + 8, _hw, _hh);
+      if (scale >= 1.2) drawHelmetArmorLayer(c, player.equip); // v3133
       if (scale >= 1.2) drawWeaponLayer(c, player.equip?.weapon, swingAnim);
       if (hurtAnim > 0) c.filter = 'none';
       c.restore();
@@ -11336,6 +11382,7 @@
           lifecontest: typeof openLifeContestModal === 'function' ? openLifeContestModal : null, // v3130
           monthly: typeof openMonthlyCardModal === 'function' ? openMonthlyCardModal : null, // v3131
           wheel: typeof openWheelModal === 'function' ? openWheelModal : null, // v3132
+          preset: typeof openPresetModal === 'function' ? openPresetModal : null, // v3138
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -12189,13 +12236,15 @@
     const y = SALVAGE_YIELD[String(it.rarity || 'common').toLowerCase()] || SALVAGE_YIELD.common;
     return { gold: Math.max(5, Math.round((Number(it.price) || 50) * y.gold)), shards: y.shards };
   }
+  // v3137 裝備鎖定：鎖定裝備不可分解（防誤刪），隨存檔保存
+  function lockedUidSet() { if (!Array.isArray(player.lockedUids)) player.lockedUids = []; return new Set(player.lockedUids.map(String)); }
   function openSalvageModal() {
     const inv = Array.isArray(player.inventory) ? player.inventory : [];
     const rows = inv.length ? inv.map(it => {
       const y = salvageItem(it);
       return `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">${it.icon || '🎒'} ${it.name}</div>
         <div style="font-size:10px;color:#5c4228;">分解得 ${y.gold.toLocaleString()}G${y.shards ? ` / 寶石碎片 ×${y.shards}` : ''}</div></div>
-        <button data-salvage="${it.uid}" class="metal-btn" style="padding:6px 12px;font-size:11px;">分解</button></div>`;
+        <button data-lock="${it.uid}" class="metal-btn" style="padding:6px 8px;font-size:11px;">${lockedUidSet().has(String(it.uid)) ? '🔒' : '🔓'}</button><button data-salvage="${it.uid}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${lockedUidSet().has(String(it.uid)) ? 'disabled' : ''}>分解</button></div>`;
     }).join('') : '<div style="font-size:11px;color:#6b4f2f;">背包沒有可分解的裝備（已穿戴裝備不會出現在這裡）。</div>';
     const html = `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">持有寶石碎片 <b>${Number(player.gemShards) || 0}</b>｜分解不可復原，傳說裝備會再確認。</div>`
       + (inv.length ? `<button data-salvage-bulk="1" class="metal-btn" style="padding:6px 12px;font-size:11px;margin-bottom:6px;">♻️ 一鍵分解普通＋精良</button>` : '') + rows;
@@ -12211,14 +12260,21 @@
         if (currentAccount) saveCurrentAccount(true);
         updateHud(); openSalvageModal();
       };
+      body.querySelectorAll('[data-lock]').forEach(btn => btn.addEventListener('click', () => {
+        if (!Array.isArray(player.lockedUids)) player.lockedUids = [];
+        const id = String(btn.dataset.lock);
+        player.lockedUids = player.lockedUids.map(String).includes(id) ? player.lockedUids.filter(x => String(x) !== id) : [...player.lockedUids, id];
+        if (currentAccount) saveCurrentAccount(true);
+        openSalvageModal();
+      }));
       body.querySelectorAll('[data-salvage]').forEach(btn => btn.addEventListener('click', () => {
         const it = player.inventory.find(i => String(i.uid) === btn.dataset.salvage);
-        if (!it) return;
+        if (!it || lockedUidSet().has(String(it.uid))) return; // v3137
         if (String(it.rarity).toLowerCase() === 'legend' && !confirm(`確定分解傳說裝備【${it.name}】？此操作不可復原。`)) return;
         doSalvage([it]);
       }));
       body.querySelectorAll('[data-salvage-bulk]').forEach(btn => btn.addEventListener('click', () => {
-        const items = player.inventory.filter(i => ['common','fine'].includes(String(i.rarity || 'common').toLowerCase()));
+        const items = player.inventory.filter(i => ['common','fine'].includes(String(i.rarity || 'common').toLowerCase()) && !lockedUidSet().has(String(i.uid))); // v3137 鎖定不分解
         if (items.length) doSalvage(items); else toast('沒有普通／精良裝備可分解', '#fca5a5');
       }));
     });
@@ -13089,6 +13145,51 @@
     });
   }
 
+
+  // v3138 換裝預設組：3 組一鍵保存/套用目前穿戴（以 uid 對應，遺失件自動略過）
+  function openPresetModal() {
+    if (!Array.isArray(player.equipPresets)) player.equipPresets = [null, null, null];
+    const rows = [0, 1, 2].map(i => {
+      const pr = player.equipPresets[i];
+      const cnt = pr ? Object.values(pr).filter(Boolean).length : 0;
+      return `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">👕 預設組 ${i + 1}</div>
+        <div style="font-size:10px;color:#5c4228;">${pr ? `已保存 ${cnt} 件裝備` : '尚未保存'}</div></div>
+        <span><button data-preset-save="${i}" class="metal-btn" style="padding:6px 10px;font-size:11px;">保存目前</button>
+        <button data-preset-load="${i}" class="metal-btn" style="padding:6px 10px;font-size:11px;" ${pr ? '' : 'disabled'}>套用</button></span></div>`;
+    }).join('');
+    openModal('👕 換裝預設組', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">保存目前穿戴，之後一鍵換回（裝備需仍在身上或背包）。</div>` + rows, (body) => {
+      body.querySelectorAll('[data-preset-save]').forEach(btn => btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.presetSave);
+        if (!Array.isArray(player.equipPresets)) player.equipPresets = [null, null, null];
+        const pr = {}; EQUIP_SLOTS.forEach(sl => { pr[sl] = player.equip[sl]?.uid ?? null; });
+        player.equipPresets[i] = pr;
+        toast(`👕 已保存換裝預設組 ${i + 1}`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        openPresetModal();
+      }));
+      body.querySelectorAll('[data-preset-load]').forEach(btn => btn.addEventListener('click', () => {
+        const pr = (player.equipPresets || [])[Number(btn.dataset.presetLoad)];
+        if (!pr) return;
+        let applied = 0;
+        EQUIP_SLOTS.forEach(sl => {
+          const uid = pr[sl]; if (uid == null) return;
+          if (player.equip[sl]?.uid === uid) { applied++; return; }
+          const idx = player.inventory.findIndex(it => it.uid === uid);
+          if (idx < 0) return;
+          const cur = player.equip[sl];
+          player.equip[sl] = player.inventory[idx];
+          player.inventory.splice(idx, 1);
+          if (cur) player.inventory.push(cur);
+          applied++;
+        });
+        toast(`👕 已套用預設組（${applied} 件）`, '#fde047');
+        try { syncMaxStats(false); } catch (e) {}
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openPresetModal();
+      }));
+    });
+  }
+
   function dailyToday() {
     try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -13610,6 +13711,8 @@
       lifeContestClaimed: Array.isArray(player.lifeContestClaimed) ? player.lifeContestClaimed.slice() : [], // v3130
       monthlyCard: player.monthlyCard && typeof player.monthlyCard === 'object' ? JSON.parse(JSON.stringify(player.monthlyCard)) : null, // v3131
       wheel: player.wheel && typeof player.wheel === 'object' ? JSON.parse(JSON.stringify(player.wheel)) : null, // v3132
+      lockedUids: Array.isArray(player.lockedUids) ? player.lockedUids.slice() : [], // v3137
+      equipPresets: Array.isArray(player.equipPresets) ? JSON.parse(JSON.stringify(player.equipPresets)) : [null, null, null], // v3138
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -13666,12 +13769,25 @@
       questProg: questProg,
       sideQuests: SIDE_QUESTS.map(q => ({ id: q.id, prog: q.prog, done: q.done, claimed: q.claimed })),
       mapId: currentMapId || 'town',
+      saveVersion: 3136, // v3136
       updatedAt: Date.now()
     };
   }
 
+  // v3136 存檔遷移守門：舊版存檔缺欄位時補預設值，既有資料一律保留（更新不遺失帳號）
+  function migrateSaveData(data) {
+    if (!data || typeof data !== 'object') return data;
+    const arr = ['friends','blockedNames','guardians','bestiaryClaimed','bestiaryBingoClaimed','achClaimed','mailClaimed','inventory','ownedMounts','ownedPets','activePets','lifeContestClaimed'];
+    arr.forEach(k => { if (!Array.isArray(data[k])) data[k] = (k === 'ownedMounts' ? ['white_horse'] : k === 'ownedPets' || k === 'activePets' ? ['lumi'] : []); });
+    ['gold','diamonds','faithPts','gemShards','starCrystals','zodiacPity','bagExtraSlots'].forEach(k => { data[k] = Math.max(0, Number(data[k]) || 0); });
+    if (!data.equip || typeof data.equip !== 'object') data.equip = {};
+    if (!data.kills || typeof data.kills !== 'object') data.kills = {};
+    data.saveVersion = Math.max(Number(data.saveVersion) || 0, 3136);
+    return data;
+  }
   function applySaveData(data) {
     if (!data) return false;
+    data = migrateSaveData(data); // v3136
     selectedClassId = CLASSES[data.classId] ? data.classId : 'vanguard';
     player.classId = selectedClassId;
     player.name = data.name || '星辰旅人';
@@ -13726,6 +13842,8 @@
     player.lifeContestClaimed = Array.isArray(data.lifeContestClaimed) ? data.lifeContestClaimed.slice() : []; // v3130
     player.monthlyCard = data.monthlyCard && typeof data.monthlyCard === 'object' ? data.monthlyCard : null; // v3131
     player.wheel = data.wheel && typeof data.wheel === 'object' ? data.wheel : null; // v3132
+    player.lockedUids = Array.isArray(data.lockedUids) ? data.lockedUids.slice() : []; // v3137
+    player.equipPresets = Array.isArray(data.equipPresets) ? data.equipPresets.slice(0, 3) : [null, null, null]; // v3138
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -18620,9 +18738,16 @@
         card('📣 隊伍招募與 ⚠️ 失落武器', '・連線面板「<b>隊伍招募列表</b>」：組隊後可發布招募（標題＋最低等級，30 分鐘），其他玩家可直接一鍵加入；也可瀏覽別人的招募加入。<br/>・<b>失落武器</b>攻擊較高，但裝備中死亡會掉落在死亡地點；背包會標示 ⚠️失落，裝備前會跳警告，自動換裝不會擅自換上。') +
         card('⚙️ 自由快捷列與 🔥 武器合成', '・底部 4 個虛線框快捷格（鍵盤 <b>5–8</b>）點 ⚙️ 或長按設定，可放技能／奧義／寵技／藥水／自動狩獵，隨存檔保存。<br/>・裝備商・艾倫可合成<b>火焰武器</b>（Lv.81＋信仰 300＋結晶 ×5＋稀有武器 ×3＋50,000G）與<b>終極武器</b>（Lv.99＋信仰 800＋結晶 ×15＋稀有武器 ×5＋200,000G），皆為本職業專屬、保證成功。') +
         card('🏪 交易所・擺攤・📕 圖鑑・📅 簽到', '・交易所可上架／購買／擺攤（開攤命名、🏪 標示、離線自動收攤），金幣道具由伺服器原子扣帳。<br/>・怪物圖鑑（B）紀錄擊殺並領收集獎勵；每日簽到（L）連續領金幣／信仰／裝備。') +
+        card('🧭 每日／每週玩法總覽', '・更多選單（可用上方<b>搜尋框</b>快速找功能）：<b>懸賞任務、試煉之塔、週任務、每日答題、護送商隊、星塵挖寶、幸運轉盤</b>每日重置；<b>公會戰</b>每週一次；<b>世界事件</b>每 4 小時輪替。<br/>・成長系統：<b>成就、離線收益、競技場、星界副本、星辰轉生、怪物卡片冊、圖鑑連線</b>；生活系統：<b>釣魚採集、烹飪、家園種植、領地建設、生活競賽</b>。<br/>・裝備養成：<b>寶石鑲嵌、裝備附魔、裝備分解、倉庫、碎片兌換</b>；社交：<b>師徒、羈絆、公會任務、稱號收藏、幻化光環</b>。全部隨角色存檔保存，台北午夜重置每日次數。') +
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3138（2026-12-27）', '・新增<b>👕 換裝預設組</b>（更多選單）：3 組一鍵保存／套用穿戴。') +
+        card('📰 v3137（2026-12-27）', '・<b>裝備鎖定</b>：分解面板可 🔒 鎖定裝備，鎖定件不可分解（含一鍵分解）。') +
+        card('📰 v3136（2026-12-27）', '・<b>存檔遷移守門</b>：舊存檔自動補齊新欄位，更新不遺失角色。') +
+        card('📰 v3135（2026-12-27）', '・遊戲指南補<b>每日／每週玩法總覽</b>，涵蓋全部新系統入口。') +
+        card('📰 v3134（2026-12-27）', '・更多選單新增<b>搜尋框</b>，輸入關鍵字快速找功能。') +
+        card('📰 v3133（2026-12-27）', '・<b>紙娃娃裝備層</b>：披風／頭盔／鎧甲紋章／勳章依稀有度即時顯示於角色身上。') +
         card('📰 v3132（2026-12-27）', '・新增<b>🎡 幸運轉盤</b>（更多選單）：每日免費轉一次。') +
         card('📰 v3131（2026-12-27）', '・新增<b>🌙 星界月卡</b>（更多選單）：遊戲鑽石購買 30 天，每日領獎（無真實金流）。') +
         card('📰 v3130（2026-12-27）', '・新增<b>🎣 生活競賽</b>（更多選單）：釣魚採集累計里程碑獎勵。') +
@@ -19116,7 +19241,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3132; // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3138; // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -19910,6 +20035,7 @@
 
   <!-- v3081: Upward More Menu Popup -->
   <div id="moreMenuPopup" class="hidden" role="menu">
+    <div class="mm-search"><input id="mmSearchInput" type="search" placeholder="🔍 搜尋功能…" aria-label="搜尋功能" autocomplete="off"></div>
     <button type="button" class="mm-item" data-mm="quest"><span class="mm-ic">📜</span><span>任務指引</span></button>
     <button type="button" class="mm-item" data-mm="party"><span class="mm-ic">👥</span><span>隊伍組隊</span></button>
     <button type="button" class="mm-item" data-mm="friends"><span class="mm-ic">🤝</span><span>好友密語</span></button>
@@ -19957,6 +20083,7 @@
     <button type="button" class="mm-item" data-mm="lifecontest"><span class="mm-ic">🎣</span><span>生活競賽</span></button>
     <button type="button" class="mm-item" data-mm="monthly"><span class="mm-ic">🌙</span><span>星界月卡</span></button>
     <button type="button" class="mm-item" data-mm="wheel"><span class="mm-ic">🎡</span><span>幸運轉盤</span></button>
+    <button type="button" class="mm-item" data-mm="preset"><span class="mm-ic">👕</span><span>換裝預設</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
@@ -20014,6 +20141,7 @@
     syncDockVisibility();
 
     function closeMore() {
+      const si = document.getElementById('mmSearchInput'); if (si && si.value) { si.value = ''; popup?.querySelectorAll('.mm-item').forEach(b => { b.style.display = ''; }); } // v3134
       if (popup) popup.classList.add('hidden');
       if (btnMore) btnMore.classList.remove('active');
     }
@@ -20045,6 +20173,11 @@
       }
     });
 
+    // v3134 更多選單搜尋過濾
+    document.getElementById('mmSearchInput')?.addEventListener('input', (e) => {
+      const q = String(e.target.value || '').trim();
+      popup?.querySelectorAll('.mm-item').forEach(b => { b.style.display = (!q || b.textContent.includes(q)) ? '' : 'none'; });
+    });
     popup?.addEventListener('click', (e) => {
       const b = e.target.closest('.mm-item');
       if (!b) return;
