@@ -179,7 +179,67 @@ async function saveCharSafe(userId, data, expectedUpdatedAt) {
 const players = new Map();
 const roomMobs = new Map();
 const parties = new Map();
-const guilds = new Map(); // name -> {name, leader, members:Set<accountId>, notice}
+const guilds = new Map(); // name -> {name, leader, members:Set<accountId>, notice, extra}
+const pendingGuildInvites = new Map(); // v3198 accountId -> {guildName, fromName, expiresAt}
+// v3199 guild expansion helpers
+function normalizeGuild(g) {
+  if (!g.extra || typeof g.extra !== 'object') g.extra = {};
+  const e = g.extra;
+  if (!e.info || typeof e.info !== 'object') e.info = {};
+  if (!Array.isArray(e.applications)) e.applications = [];
+  if (!Array.isArray(e.warehouse)) e.warehouse = [];
+  e.exp = Math.max(0, Math.floor(Number(e.exp) || 0));
+  e.warehouseGold = Math.max(0, Math.floor(Number(e.warehouseGold) || 0));
+  return g;
+}
+function guildLevel(g) { normalizeGuild(g); return Math.min(20, 1 + Math.floor(Math.sqrt(g.extra.exp / 1000))); }
+function guildRoleOf(g, accountId) {
+  normalizeGuild(g);
+  const info = g.extra.info[accountId];
+  if (info && ['leader', 'officer', 'member'].includes(info.role)) return info.role;
+  return 'member';
+}
+function syncGuildMemberInfo(g, p) {
+  normalizeGuild(g);
+  const prev = g.extra.info[p.accountId] || {};
+  g.extra.info[p.accountId] = {
+    name: p.name, cls: p.cls, lv: p.lv,
+    role: prev.role || (p.name === g.leader ? 'leader' : 'member'),
+    contrib: Math.max(0, Math.floor(Number(prev.contrib) || 0)),
+    joinedAt: prev.joinedAt || Date.now(),
+  };
+}
+function addGuildMember(g, p) {
+  normalizeGuild(g);
+  g.members.add(p.accountId);
+  syncGuildMemberInfo(g, p);
+  g.extra.applications = g.extra.applications.filter(a => a.accountId !== p.accountId);
+  db.saveGuild(g).catch(() => {});
+}
+function guildStateMsg(g, p) {
+  if (!g) return { type: 'guildState', guild: null };
+  normalizeGuild(g);
+  if (p && p.accountId && g.members.has(p.accountId)) syncGuildMemberInfo(g, p);
+  const onlineIds = new Set([...players.values()].map(q => q.accountId).filter(Boolean));
+  const myRole = p && p.accountId ? guildRoleOf(g, p.accountId) : 'member';
+  const memberList = [...g.members].map(aid => {
+    const info = g.extra.info[aid] || {};
+    return { name: info.name || '成員', cls: info.cls || '', lv: Number(info.lv) || 1,
+      role: info.role || (info.name === g.leader ? 'leader' : 'member'),
+      contrib: Math.max(0, Math.floor(Number(info.contrib) || 0)), online: onlineIds.has(aid) };
+  }).sort((a, b) => (b.online - a.online) || (b.contrib - a.contrib));
+  return { type: 'guildState', guild: {
+    name: g.name, leader: g.leader, members: g.members.size, notice: g.notice || '',
+    level: guildLevel(g), exp: g.extra.exp, warehouseGold: g.extra.warehouseGold,
+    warehouse: g.extra.warehouse.slice(0, 30), memberList, myRole,
+    myContrib: p && p.accountId ? Math.max(0, Math.floor(Number(g.extra.info[p.accountId]?.contrib) || 0)) : 0,
+    applications: (myRole === 'leader' || myRole === 'officer')
+      ? g.extra.applications.map(a => ({ name: a.name, cls: a.cls, lv: a.lv })) : [],
+  } };
+}
+function notifyGuildMembers(g, exceptId) {
+  for (const q of players.values()) if (q.accountId && g.members.has(q.accountId) && q.id !== exceptId) send(q.ws, guildStateMsg(g, q));
+}
 const stalls = new Map(); // accountId -> {stallName, sellerName} online player stalls (v3074)
 const partyRecruits = new Map(); // partyId -> {partyId, leaderId, leaderName, title, minLv, mapId, channel, expiresAt} (v3076)
 function enrichListings(listings) {
@@ -229,7 +289,7 @@ function publicState(p) {
     channel: p.channel, mapId: p.mapId, gx: p.gx, gy: p.gy,
     dir: p.dir, isMoving: p.isMoving, isRunning: p.isRunning,
     hairStyle: p.hairStyle, hairColor: p.hairColor,
-    partyId: p.partyId || null,
+    partyId: p.partyId || null, guildName: p.guildName || null, // v3198
   };
 }
 function publicMob(m) {
@@ -1274,31 +1334,53 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    if (msg.type && msg.type.startsWith('guild_')) {
+    if (msg.type && msg.type.startsWith('guild_')) { // v3199 expanded guild
       if (!p.accountId) { send(ws, { type: 'error', message: '請先登入帳號再使用公會' }); return; }
       const gname = cleanText(msg.name || '', 16);
       const myGuild = [...guilds.values()].find(g => g.members.has(p.accountId));
-      const state = (g) => ({ type: 'guildState', guild: g ? { name: g.name, leader: g.leader, members: [...g.members].length, notice: g.notice || '' } : null });
+      if (myGuild) normalizeGuild(myGuild);
+      const myRole = myGuild ? guildRoleOf(myGuild, p.accountId) : null;
+      const isMgr = myRole === 'leader' || myRole === 'officer';
+      const findMemberByName = (g, nm) => [...g.members].find(aid => (g.extra.info[aid]?.name || '') === nm);
       if (msg.type === 'guild_create') {
         if (!gname) { send(ws, { type: 'error', message: '請輸入公會名稱' }); return; }
         if (myGuild) { send(ws, { type: 'error', message: '你已在公會中' }); return; }
         if (guilds.has(gname)) { send(ws, { type: 'error', message: '公會名稱已存在' }); return; }
-        const g = { name: gname, leader: p.name, members: new Set([p.accountId]), notice: '' };
-        guilds.set(gname, g); db.saveGuild(g).catch(()=>{}); p.guildName = gname; send(ws, state(g)); return;
+        const g = normalizeGuild({ name: gname, leader: p.name, members: new Set([p.accountId]), notice: '歡迎加入公會！', extra: {} });
+        guilds.set(gname, g); syncGuildMemberInfo(g, p); g.extra.info[p.accountId].role = 'leader';
+        db.saveGuild(g).catch(()=>{}); p.guildName = gname; send(ws, guildStateMsg(g, p)); return;
       }
-      if (msg.type === 'guild_join') {
+      if (msg.type === 'guild_join' || msg.type === 'guild_apply') {
         const g = guilds.get(gname);
         if (!g) { send(ws, { type: 'error', message: '找不到該公會' }); return; }
-        if (myGuild && myGuild !== g) { send(ws, { type: 'error', message: '請先離開目前公會' }); return; }
-        g.members.add(p.accountId); db.saveGuild(g).catch(()=>{}); p.guildName = g.name; send(ws, state(g)); return;
+        normalizeGuild(g);
+        if (myGuild) { send(ws, { type: 'error', message: myGuild === g ? '你已在本公會' : '請先離開目前公會' }); return; }
+        if (g.extra.applications.some(a => a.accountId === p.accountId)) { send(ws, { type: 'error', message: '已送出申請，等待審核' }); return; }
+        g.extra.applications.push({ accountId: p.accountId, name: p.name, cls: p.cls, lv: p.lv, at: Date.now() });
+        db.saveGuild(g).catch(()=>{});
+        send(ws, { type: 'error', message: `已申請加入公會【${g.name}】，等待會長／幹部審核` });
+        notifyGuildMembers(g, p.id);
+        return;
       }
       if (msg.type === 'guild_leave') {
-        if (myGuild) { myGuild.members.delete(p.accountId); if (!myGuild.members.size) { guilds.delete(myGuild.name); db.deleteGuild(myGuild.name).catch(()=>{}); } else db.saveGuild(myGuild).catch(()=>{}); }
-        p.guildName = null; send(ws, state(null)); return;
+        if (myGuild) {
+          const wasLeader = myRole === 'leader';
+          myGuild.members.delete(p.accountId);
+          delete myGuild.extra.info[p.accountId];
+          if (!myGuild.members.size) { guilds.delete(myGuild.name); db.deleteGuild(myGuild.name).catch(()=>{}); }
+          else {
+            if (wasLeader) { // auto-transfer to highest-contrib remaining member
+              const next = [...myGuild.members].sort((a, b) => (myGuild.extra.info[b]?.contrib || 0) - (myGuild.extra.info[a]?.contrib || 0))[0];
+              if (myGuild.extra.info[next]) { myGuild.extra.info[next].role = 'leader'; myGuild.leader = myGuild.extra.info[next].name; }
+            }
+            db.saveGuild(myGuild).catch(()=>{}); notifyGuildMembers(myGuild, p.id);
+          }
+        }
+        p.guildName = null; send(ws, guildStateMsg(null, p)); return;
       }
       if (msg.type === 'guild_list') {
-        send(ws, { type: 'guildList', guilds: [...guilds.values()].map(g => ({ name: g.name, leader: g.leader, members: g.members.size })) });
-        if (myGuild) send(ws, state(myGuild)); return;
+        send(ws, { type: 'guildList', guilds: [...guilds.values()].map(g => { normalizeGuild(g); return { name: g.name, leader: g.leader, members: g.members.size, level: guildLevel(g) }; }) });
+        if (myGuild) { p.guildName = myGuild.name; send(ws, guildStateMsg(myGuild, p)); } return;
       }
       if (msg.type === 'guild_chat') {
         if (!myGuild) { send(ws, { type: 'error', message: '尚未加入公會，輸入 /guild create 名稱 建立' }); return; }
@@ -1306,6 +1388,131 @@ wss.on('connection', (ws) => {
         for (const q of players.values()) if (q.accountId && myGuild.members.has(q.accountId)) send(q.ws, { type: 'chat', scope: 'guild', id: p.id, name: p.name, text });
         return;
       }
+      if (!myGuild) { send(ws, { type: 'error', message: '尚未加入公會' }); return; }
+      if (msg.type === 'guild_notice') {
+        if (!isMgr) { send(ws, { type: 'error', message: '只有會長／幹部可編輯公告' }); return; }
+        myGuild.notice = cleanText(msg.text || '', 120);
+        db.saveGuild(myGuild).catch(()=>{}); send(ws, guildStateMsg(myGuild, p)); notifyGuildMembers(myGuild, p.id); return;
+      }
+      if (msg.type === 'guild_apply_review') {
+        if (!isMgr) { send(ws, { type: 'error', message: '只有會長／幹部可審核申請' }); return; }
+        const idx = myGuild.extra.applications.findIndex(a => a.name === cleanText(msg.targetName || '', 16));
+        if (idx < 0) { send(ws, { type: 'error', message: '找不到該申請' }); return; }
+        const app = myGuild.extra.applications[idx];
+        myGuild.extra.applications.splice(idx, 1);
+        if (msg.approve) {
+          if ([...guilds.values()].some(g => g !== myGuild && g.members.has(app.accountId))) { send(ws, { type: 'error', message: '對方已加入其他公會' }); db.saveGuild(myGuild).catch(()=>{}); send(ws, guildStateMsg(myGuild, p)); return; }
+          myGuild.members.add(app.accountId);
+          myGuild.extra.info[app.accountId] = { name: app.name, cls: app.cls, lv: app.lv, role: 'member', contrib: 0, joinedAt: Date.now() };
+          for (const q of players.values()) if (q.accountId === app.accountId) { q.guildName = myGuild.name; send(q.ws, guildStateMsg(myGuild, q)); }
+        }
+        db.saveGuild(myGuild).catch(()=>{}); send(ws, guildStateMsg(myGuild, p)); notifyGuildMembers(myGuild, p.id); return;
+      }
+      if (msg.type === 'guild_kick' || msg.type === 'guild_promote' || msg.type === 'guild_transfer') {
+        const targetName = cleanText(msg.targetName || '', 16);
+        const targetId = findMemberByName(myGuild, targetName);
+        if (!targetId || targetId === p.accountId) { send(ws, { type: 'error', message: '找不到該成員' }); return; }
+        const targetRole = guildRoleOf(myGuild, targetId);
+        if (msg.type === 'guild_kick') {
+          if (!isMgr || targetRole === 'leader' || (myRole === 'officer' && targetRole === 'officer')) { send(ws, { type: 'error', message: '權限不足，無法踢出該成員' }); return; }
+          myGuild.members.delete(targetId); delete myGuild.extra.info[targetId];
+          for (const q of players.values()) if (q.accountId === targetId) { q.guildName = null; send(q.ws, guildStateMsg(null, q)); send(q.ws, { type: 'error', message: `你已被移出公會【${myGuild.name}】` }); }
+        } else if (msg.type === 'guild_promote') {
+          if (myRole !== 'leader') { send(ws, { type: 'error', message: '只有會長可任免幹部' }); return; }
+          if (myGuild.extra.info[targetId]) myGuild.extra.info[targetId].role = targetRole === 'officer' ? 'member' : 'officer';
+        } else {
+          if (myRole !== 'leader') { send(ws, { type: 'error', message: '只有會長可轉讓會長' }); return; }
+          if (myGuild.extra.info[p.accountId]) myGuild.extra.info[p.accountId].role = 'officer';
+          if (myGuild.extra.info[targetId]) myGuild.extra.info[targetId].role = 'leader';
+          myGuild.leader = targetName;
+        }
+        db.saveGuild(myGuild).catch(()=>{}); send(ws, guildStateMsg(myGuild, p)); notifyGuildMembers(myGuild, p.id); return;
+      }
+      if (msg.type === 'guild_donate') {
+        const amt = Math.max(0, Math.min(1000000, Math.floor(Number(msg.amount) || 0)));
+        if (!amt) return;
+        const nowD = Date.now();
+        if (nowD - (p.lastGuildDonateAt || 0) < 2000) { send(ws, { type: 'error', message: '捐獻太頻繁' }); return; }
+        p.lastGuildDonateAt = nowD;
+        syncGuildMemberInfo(myGuild, p);
+        myGuild.extra.info[p.accountId].contrib += amt;
+        myGuild.extra.exp += amt;
+        myGuild.extra.warehouseGold += amt;
+        db.saveGuild(myGuild).catch(()=>{}); send(ws, guildStateMsg(myGuild, p)); return;
+      }
+      if (msg.type === 'guild_warehouse_withdraw') {
+        if (!isMgr) { send(ws, { type: 'error', message: '只有會長／幹部可提領公會倉庫' }); return; }
+        const amt = Math.max(0, Math.min(myGuild.extra.warehouseGold, Math.floor(Number(msg.amount) || 0)));
+        if (!amt) { send(ws, { type: 'error', message: '倉庫金幣不足' }); return; }
+        myGuild.extra.warehouseGold -= amt;
+        db.saveGuild(myGuild).catch(()=>{});
+        send(ws, { type: 'guildWarehouseWithdraw', amount: amt });
+        send(ws, guildStateMsg(myGuild, p)); notifyGuildMembers(myGuild, p.id); return;
+      }
+      return;
+    }
+    // v3198 click-player invites: party / guild
+    if (msg.type === 'social_invite') {
+      const target = players.get(String(msg.targetId || ''));
+      if (!target || target.id === p.id) { send(ws, { type: 'error', message: '找不到該玩家' }); return; }
+      const nowI = Date.now();
+      if (nowI - (p.lastInviteAt || 0) < 3000) { send(ws, { type: 'error', message: '邀請太頻繁，請稍候再試' }); return; }
+      p.lastInviteAt = nowI;
+      if (msg.kind === 'party') {
+        if (!p.partyId) {
+          const pid = ('P' + p.id).toUpperCase().slice(0, 16);
+          if (!parties.has(pid)) parties.set(pid, new Set());
+          parties.get(pid).add(p.id); p.partyId = pid; sendPartyState(pid);
+        }
+        if ((parties.get(p.partyId)?.size || 0) >= 15) { send(ws, { type: 'error', message: '隊伍已達 15 人上限' }); return; }
+        send(target.ws, { type: 'socialInvite', kind: 'party', fromId: p.id, fromName: p.name, fromLv: p.lv, partyId: p.partyId });
+        return;
+      }
+      if (msg.kind === 'guild') {
+        if (!p.accountId || !target.accountId) { send(ws, { type: 'error', message: '雙方都需登入雲端帳號才能邀請公會' }); return; }
+        const myGuild = [...guilds.values()].find(g => g.members.has(p.accountId));
+        if (!myGuild) { send(ws, { type: 'error', message: '你尚未加入公會，無法邀請' }); return; }
+        const role = guildRoleOf(myGuild, p.accountId);
+        if (role !== 'leader' && role !== 'officer') { send(ws, { type: 'error', message: '只有會長／幹部可以邀請加入公會' }); return; }
+        if (myGuild.members.has(target.accountId)) { send(ws, { type: 'error', message: '對方已在本公會' }); return; }
+        if ([...guilds.values()].some(g => g.members.has(target.accountId))) { send(ws, { type: 'error', message: '對方已加入其他公會' }); return; }
+        pendingGuildInvites.set(target.accountId, { guildName: myGuild.name, fromName: p.name, expiresAt: nowI + 5 * 60 * 1000 });
+        send(target.ws, { type: 'socialInvite', kind: 'guild', fromId: p.id, fromName: p.name, fromLv: p.lv, guildName: myGuild.name });
+        return;
+      }
+      return;
+    }
+    if (msg.type === 'social_invite_accept') {
+      const from = players.get(String(msg.fromId || ''));
+      if (msg.kind === 'party') {
+        if (!from || !from.partyId || !parties.has(from.partyId)) { send(ws, { type: 'error', message: '邀請已失效' }); return; }
+        const pid = from.partyId;
+        if (p.partyId && p.partyId !== pid) leaveParty(p);
+        const set = parties.get(pid);
+        if (set.size >= 15 && !set.has(p.id)) { send(ws, { type: 'error', message: '隊伍已達 15 人上限' }); return; }
+        set.add(p.id); p.partyId = pid; sendPartyState(pid);
+        broadcastRoom(p.roomKey, { type: 'playerUpdate', player: publicState(p) }, id);
+        send(from.ws, { type: 'error', message: `${p.name} 已接受組隊邀請` });
+        return;
+      }
+      if (msg.kind === 'guild') {
+        if (!p.accountId) return;
+        const pend = pendingGuildInvites.get(p.accountId);
+        if (!pend || pend.expiresAt < Date.now()) { send(ws, { type: 'error', message: '公會邀請已失效' }); return; }
+        pendingGuildInvites.delete(p.accountId);
+        const g = guilds.get(pend.guildName);
+        if (!g) { send(ws, { type: 'error', message: '公會已不存在' }); return; }
+        if ([...guilds.values()].some(x => x.members.has(p.accountId))) { send(ws, { type: 'error', message: '你已加入公會' }); return; }
+        addGuildMember(g, p); p.guildName = g.name;
+        send(ws, guildStateMsg(g, p));
+        if (from) send(from.ws, { type: 'error', message: `${p.name} 已加入公會【${g.name}】` });
+        return;
+      }
+      return;
+    }
+    if (msg.type === 'social_invite_decline') {
+      const from = players.get(String(msg.fromId || ''));
+      if (from) send(from.ws, { type: 'error', message: `${p.name} 婉拒了你的${msg.kind === 'guild' ? '公會' : '組隊'}邀請` });
       return;
     }
     if (msg.type === 'party_join') {
@@ -1448,7 +1655,7 @@ server.on('close', () => {
 
 (async () => {
   await db.init();
-  try { for (const g of await db.loadGuilds()) guilds.set(g.name, { name: g.name, leader: g.leader, members: new Set(g.members), notice: g.notice || '' }); } catch (e) { console.error('guild load failed', e); }
+  try { for (const g of await db.loadGuilds()) guilds.set(g.name, normalizeGuild({ name: g.name, leader: g.leader, members: new Set(g.members), notice: g.notice || '', extra: g.extra || {} })); } catch (e) { console.error('guild load failed', e); }
   server.listen(PORT, () => {
     console.log(`[Aether Realms MMO v4.2] Listening on :${PORT} | storage=${db.mode} | ${CHANNELS} ch | nextWorldBoss=${new Date(nextWorldBossAt).toISOString()}`);
   });

@@ -142,6 +142,7 @@ function createStore(dataDir) {
             notice TEXT NOT NULL DEFAULT '',
             updated_at BIGINT NOT NULL
           );
+          ALTER TABLE guilds ADD COLUMN IF NOT EXISTS extra JSONB NOT NULL DEFAULT '{}'; -- v3199 guild roles/contrib/warehouse/applications
           CREATE TABLE IF NOT EXISTS seller_payouts (
             seller_id TEXT PRIMARY KEY,
             gold BIGINT NOT NULL DEFAULT 0,
@@ -377,13 +378,13 @@ function createStore(dataDir) {
         });
       },
       async loadGuilds() {
-        const { rows } = await pool.query('SELECT name, leader, members, notice FROM guilds');
-        return rows.map(r => ({ name: r.name, leader: r.leader, members: Array.isArray(r.members) ? r.members : [], notice: r.notice || '' }));
+        const { rows } = await pool.query('SELECT name, leader, members, notice, extra FROM guilds'); // v3199
+        return rows.map(r => ({ name: r.name, leader: r.leader, members: Array.isArray(r.members) ? r.members : [], notice: r.notice || '', extra: (r.extra && typeof r.extra === 'object') ? r.extra : {} })); // v3199
       },
       async saveGuild(g) {
-        await pool.query(`INSERT INTO guilds (name, leader, members, notice, updated_at) VALUES ($1,$2,$3::jsonb,$4,$5)
-          ON CONFLICT (name) DO UPDATE SET leader=EXCLUDED.leader, members=EXCLUDED.members, notice=EXCLUDED.notice, updated_at=EXCLUDED.updated_at`,
-          [g.name, g.leader, JSON.stringify([...g.members]), g.notice || '', Date.now()]);
+        await pool.query(`INSERT INTO guilds (name, leader, members, notice, extra, updated_at) VALUES ($1,$2,$3::jsonb,$4,$5::jsonb,$6)
+          ON CONFLICT (name) DO UPDATE SET leader=EXCLUDED.leader, members=EXCLUDED.members, notice=EXCLUDED.notice, extra=EXCLUDED.extra, updated_at=EXCLUDED.updated_at`,
+          [g.name, g.leader, JSON.stringify([...g.members]), g.notice || '', JSON.stringify(g.extra || {}), Date.now()]); // v3199
       },
       async deleteGuild(name) { await pool.query('DELETE FROM guilds WHERE name=$1', [name]); },
       async getLeaderboardCharacters(limit = 100) {
@@ -600,7 +601,7 @@ function createStore(dataDir) {
       return { gold: amt, revision: rec.updatedAt };
     },
     async loadGuilds() { return readJson(GUILDS_FILE, []); },
-    async saveGuild(g) { const all = readJson(GUILDS_FILE, []).filter(x => x.name !== g.name); all.push({ name: g.name, leader: g.leader, members: [...g.members], notice: g.notice || '' }); writeJsonAtomic(GUILDS_FILE, all); },
+    async saveGuild(g) { const all = readJson(GUILDS_FILE, []).filter(x => x.name !== g.name); all.push({ name: g.name, leader: g.leader, members: [...g.members], notice: g.notice || '', extra: g.extra || {} }); writeJsonAtomic(GUILDS_FILE, all); },
     async deleteGuild(name) { writeJsonAtomic(GUILDS_FILE, readJson(GUILDS_FILE, []).filter(x => x.name !== name)); },
     async getLeaderboardCharacters(limit = 100) {
       return Object.entries(characters)

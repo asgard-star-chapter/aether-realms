@@ -2637,7 +2637,7 @@
     <div class="ar-title-bottom">
       <div class="ar-srv-pill"><span class="ar-srv-dot"></span><span id="arTitleSrvTxt">CH1 晨曦星界・暢通</span></div>
       <button id="arBtnEnterGame" type="button" class="ar-enter-cta">點擊畫面進入遊戲</button>
-      <div id="arTitleHint" class="ar-title-hint">輕點畫面任意處可解鎖主題曲｜支援單機與多人連線</div>
+      <div id="arTitleHint" class="ar-title-hint">輕點畫面任意處可解鎖主題曲｜雲端連線遊玩</div>
     </div>
   </div>
     <!-- Modal -->
@@ -5348,7 +5348,7 @@
     lv: 1, exp: 0, nextExp: 180,
     hp: 150, maxHp: 150, mp: 60, maxMp: 60,
     gold: 120, diamonds: 0, faithPts: 0, guardian: 'none', guardianLevels: {}, kills: {}, bestiaryClaimed: [], bestiaryBingoClaimed: [], daily: null, lifeStats: null, achClaimed: [], // v3092/v3095/v3097
-    statPts: 0, stats: { str: 10, int: 4, dex: 6, vit: 10 },
+    statPts: 0, stats: { str: 10, int: 4, dex: 6, vit: 10, wis: 10, cha: 10 }, // v3196 six stats
     potHp: 6, potMp: 6,
     activePet: 'lumi', ownedPets: ['lumi'], petLevels: { lumi: 1, fox: 1, penguin: 1 }, petEvolve: {}, petAutoLoot: true, showHpBars: true, hideSkillFx: false, hideMobHpBars: false, hideGroundDrops: false, powerSaver: false,
     equip: createEmptyEquip(),
@@ -5723,8 +5723,8 @@
     let intel = player.stats.int + (Number(_bs.int) || 0);
     let dex = player.stats.dex + (Number(_bs.dex) || 0);
     let vit = player.stats.vit + (Number(_bs.con) || 0);
-    const _wisBonus = Number(_bs.wis) || 0;
-    const _chaBonus = Number(_bs.cha) || 0;
+    const wis = (Number(player.stats.wis) || 10) + (Number(_bs.wis) || 0); // v3196 spirit
+    const cha = (Number(player.stats.cha) || 10) + (Number(_bs.cha) || 0); // v3196 charm
     let eqAtk = 0, eqDef = 0, eqHp = 0, eqMp = 0;
     EQUIP_SLOTS.forEach(s => {
       const it = player.equip[s];
@@ -5754,7 +5754,7 @@
       else if (pid === 'tiger') { petAtkPct += ((14 + lv * 2) / 100) * em; petCrit += ((8 + lv) / 100) * em; }
     });
     const maxHp = Math.round((90 + vit * 12 + player.lv * 22 + eqHp) * (1 + (g.hpPct || 0) + petHpPct));
-    const maxMp = Math.round((45 + intel * 8 + player.lv * 10 + eqMp) * (1 + (g.mpPct || 0) + petMpPct));
+    const maxMp = Math.round((45 + intel * 8 + wis * 6 + player.lv * 10 + eqMp) * (1 + (g.mpPct || 0) + petMpPct)); // v3196 wis->MP
     atk *= (1 + petAtkPct);
     const jb = getJobBonus();
     atk *= jb.mult;
@@ -5785,18 +5785,20 @@
       atk: Math.round(atk), def: Math.round(def), maxHp: zMaxHp, maxMp: zMaxMp, crit, speed, atkSpd,
       cdr: Math.min(0.60, (g.cdr || 0) + jb.cdr + pb.cdr + (mb.cdr || 0) + (zs.cdr || 0)),
       dmgRed: Math.min(0.60, (mb.dmgRed || 0) + (zs.dmgRed || 0) + (g.dmgRed || 0) + (zs.elemRes || 0) * 0.5), // v3091 guardian stars
-      goldPct: mb.goldPct || 0,
+      goldPct: (mb.goldPct || 0) + Math.min(0.30, Math.max(0, cha - 10) * 0.004), // v3196 cha->gold
+      shopDiscount: Math.min(0.25, Math.max(0, cha - 10) * 0.003), // v3196 cha->shop
+      wis, cha,
       expPct: mb.expPct || 0,
       critDmg: mb.critDmg || 0,
       lifesteal: Math.min(0.15, (mb.lifesteal || 0) + (zs.lifesteal || 0) + (g.lifesteal || 0)), // v3091
       manasteal: Math.min(0.10, zs.manasteal || 0),
-      elemRes: zs.elemRes || 0,
+      elemRes: Math.min(0.50, (zs.elemRes || 0) + Math.max(0, wis - 10) * 0.004), // v3196 wis->resist
       matkPct: zs.matkPct || 0,
       aspdPct: zs.aspdPct || 0,
       movePct: zs.movePct || 0,
       hpRegen: mb.hpRegen || 0,
-      mpRegen: mb.mpRegen || 0,
-      dropPct: mb.dropPct || 0
+      mpRegen: (mb.mpRegen || 0) + Math.max(0, wis - 10) * 0.6, // v3196 wis->MP regen
+      dropPct: (mb.dropPct || 0) + Math.min(0.20, Math.max(0, cha - 10) * 0.002) // v3196 cha->drop
     };
   }
 
@@ -8051,7 +8053,7 @@
       else type='sword';
     }
     const glow = name.includes('火焰') ? '#f97316' : name.includes('失落') ? '#a855f7' : name.includes('終極') ? '#facc15' : '#bae6fd';
-    const sw = swingAnim > 0 ? Math.sin(Math.min(1, swingAnim / 0.24) * Math.PI) : 0;
+    const sw = (Number.isFinite(swingAnim) && swingAnim > 0) ? Math.sin(Math.min(1, swingAnim / 0.24) * Math.PI) : 0; // v3194
     c.save();
     c.translate(19, -27);
     c.rotate(-0.5 + sw * 1.5);
@@ -8063,7 +8065,7 @@
     else if (type==='spear') { c.strokeStyle='#92400e';c.lineWidth=3;c.beginPath();c.moveTo(0,14);c.lineTo(0,-34);c.stroke(); blade(18,3.5); }
     else if (type==='axe') { c.strokeStyle='#92400e';c.lineWidth=3.5;c.beginPath();c.moveTo(0,12);c.lineTo(0,-26);c.stroke(); c.fillStyle='#cbd5e1';c.strokeStyle='#64748b';c.beginPath();c.moveTo(0,-28);c.quadraticCurveTo(18,-24,15,-8);c.quadraticCurveTo(7,-13,0,-12);c.closePath();c.fill();c.stroke(); }
     else if (type==='mace') { c.strokeStyle='#92400e';c.lineWidth=3.5;c.beginPath();c.moveTo(0,12);c.lineTo(0,-18);c.stroke(); c.fillStyle='#f59e0b';c.beginPath();c.arc(0,-24,8,0,Math.PI*2);c.fill(); c.fillStyle='#fff7ed';c.beginPath();c.arc(-2,-27,2.5,0,Math.PI*2);c.fill(); }
-    else if (type==='staff') { c.strokeStyle='#65a30d';c.lineWidth=3.5;c.beginPath();c.moveTo(0,16);c.lineTo(0,-30);c.stroke(); c.fillStyle=glow;c.beginPath();c.arc(0,-35,6,0,Math.PI*2);c.fill(); }
+    else if (type==='staff') { c.strokeStyle='#65a30d';c.lineWidth=3.5;c.beginPath();c.moveTo(0,10);c.lineTo(0,-24);c.stroke(); c.fillStyle=glow;c.beginPath();c.arc(0,-28,6,0,Math.PI*2);c.fill(); } // v3194 shorter shaft, no long green line
     else if (type==='orb'||type==='eye') { c.fillStyle=glow;c.beginPath();c.arc(2,-14,9,0,Math.PI*2);c.fill(); c.fillStyle='#fff';c.beginPath();c.arc(2,-14,type==='eye'?4:3,0,Math.PI*2);c.fill(); if(type==='eye'){c.fillStyle='#1e293b';c.beginPath();c.arc(2,-14,2,0,Math.PI*2);c.fill();} }
     else if (type==='bow') { c.strokeStyle='#92400e';c.lineWidth=3;c.beginPath();c.arc(0,-8,20,-1.2,1.2);c.stroke(); c.strokeStyle='#e2e8f0';c.lineWidth=1.2;c.beginPath();c.moveTo(7,-27);c.lineTo(7,11);c.stroke(); }
     else if (type==='instrument') { c.strokeStyle='#f59e0b';c.lineWidth=3;c.beginPath();c.moveTo(-4,8);c.quadraticCurveTo(14,-6,4,-28);c.lineTo(-4,-20);c.closePath();c.stroke(); c.lineWidth=1;c.strokeStyle='#fef3c7';for(let i=0;i<3;i++){c.beginPath();c.moveTo(-2+i*3,4);c.lineTo(0+i*2,-22);c.stroke();} }
@@ -9582,37 +9584,23 @@
 
       ctx.save();
       ctx.imageSmoothingEnabled = true;
-      // v3064 Seamless Continent: Draw neighboring map backgrounds + feathered seams
+      // v3194 same-map mirrored extension: neighbor-map rects spliced other maps
+      // into view and uncovered areas were pure-color void. Mirror-tile THIS map
+      // around the center tile instead (edge-continuous, no foreign map, no void).
       const _curAtlas = SEAMLESS_ATLAS[map.id];
       const _edgeToneMap = {
         town: '#d4c49c', meadow: '#6a724e', ruins: '#1c1814',
         frost: '#a8b8c6', volcano: '#241b18', yggdrasil: '#4f5c3e'
       };
-      if (_curAtlas) {
-        const _dirs = [
-          // v3190 align neighbor centers by the true iso delta (size*TILE_W/2, size*TILE_H/2)
-          { k: 'e', gx: map.size,  gy: 0,         offX: map.size * TILE_W / 2,  offY: map.size * TILE_H / 2 },
-          { k: 'w', gx: -map.size, gy: 0,         offX: -map.size * TILE_W / 2, offY: -map.size * TILE_H / 2 },
-          { k: 's', gx: 0,         gy: map.size,  offX: -map.size * TILE_W / 2, offY: map.size * TILE_H / 2 },
-          { k: 'n', gx: 0,         gy: -map.size, offX: map.size * TILE_W / 2,  offY: -map.size * TILE_H / 2 }
-        ];
-        for (let _di = 0; _di < _dirs.length; _di++) {
-          const _df = _dirs[_di];
-          const _nId = _curAtlas[_df.k];
-          if (!_nId || !MAPS[_nId]) continue;
-          const _nBg = MAP_BGS[_nId];
-          const _nx = _bx + _df.offX, _ny = _by + _df.offY;
-          if (_nBg && _nBg.complete && _nBg.naturalWidth > 0) {
-            ctx.save();
-            ctx.globalAlpha = 1; // v3190
-            ctx.drawImage(_nBg, _nx, _ny, _bgW, _bgH);
-            ctx.restore();
-          } else {
-            ctx.save();
-            ctx.fillStyle = _edgeToneMap[_nId] || '#5a634c';
-            ctx.fillRect(_nx, _ny, _bgW, _bgH);
-            ctx.restore();
-          }
+      for (let _ty = -1; _ty <= 1; _ty++) {
+        for (let _tx = -1; _tx <= 1; _tx++) {
+          if (_tx === 0 && _ty === 0) continue;
+          ctx.save();
+          ctx.globalAlpha = 0.92;
+          ctx.translate(_bx + _tx * _bgW + (_tx !== 0 ? _bgW / 2 : 0), _by + _ty * _bgH + (_ty !== 0 ? _bgH / 2 : 0));
+          ctx.scale(_tx !== 0 ? -1 : 1, _ty !== 0 ? -1 : 1);
+          ctx.drawImage(_mapBg, -_bgW / 2, -_bgH / 2, _bgW, _bgH);
+          ctx.restore();
         }
       }
 
@@ -9632,17 +9620,7 @@
           const _nId = _curAtlas[_bd.k];
           if (!_nId || !MAPS[_nId]) continue;
           const _nCol = _edgeToneMap[_nId] || '#6b7a5e';
-          ctx.save();
-          const _g = ctx.createLinearGradient(_bd.ex, _bd.ey, _bd.tx, _bd.ty);
-          _g.addColorStop(0, _nCol);
-          _g.addColorStop(0.55, 'rgba(220,210,185,0.22)');
-          _g.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = _g;
-          if (_bd.k === 'e') ctx.fillRect(_bx + _bgW - 330, _by, 340, _bgH);
-          else if (_bd.k === 'w') ctx.fillRect(_bx - 10, _by, 340, _bgH);
-          else if (_bd.k === 's') ctx.fillRect(_bx, _by + _bgH - 260, _bgW, 270);
-          else ctx.fillRect(_bx, _by - 10, _bgW, 270); // v3190 wider feather
-          ctx.restore();
+          // v3194 no neighbor-color feather strip (was a visible splice band)
 
           // Soft border sign pill inside playable map edge
           const _sp = gridToIso(_bd.gx, _bd.gy);
@@ -13977,19 +13955,21 @@
   function openStatsModal() {
     const d = getDerivedStats();
     const base = CLASSES[player.classId].base;
-    const allocatedTotal = (['str', 'int', 'dex', 'vit']).reduce((acc, k) => acc + Math.max(0, player.stats[k] - base[k]), 0);
+    const allocatedTotal = (['str', 'int', 'dex', 'vit', 'wis', 'cha']).reduce((acc, k) => acc + Math.max(0, (player.stats[k] || 10) - (base[k] ?? 10)), 0); // v3196
 
     const rows = [
       { k: 'str', n: '力量 STR', desc: '提升近戰攻擊與防禦' },
       { k: 'int', n: '智力 INT', desc: '提升法術攻擊與最大魔力' },
       { k: 'dex', n: '敏捷 DEX', desc: '提升暴擊率與攻速' },
-      { k: 'vit', n: '體質 VIT', desc: '大幅提升生命與防禦' }
+      { k: 'vit', n: '體質 VIT', desc: '大幅提升生命與防禦' },
+      { k: 'wis', n: '精神 WIS', desc: '提升最大魔力、魔力回復與屬性抗性' },
+      { k: 'cha', n: '魅力 CHA', desc: '商店折扣、金幣與掉落加成' }
     ].map(r => {
-      const canSub = player.stats[r.k] > base[r.k];
+      const canSub = (player.stats[r.k] || 10) > (base[r.k] ?? 10); // v3196
       return `
       <div class="list-row">
         <div>
-          <div style="font-weight:800;color:#5c3208;">${r.n} <span style="font-size:9.5px;color:#7c5e3f;font-weight:600;">(基礎 ${base[r.k]})</span></div>
+          <div style="font-weight:800;color:#5c3208;">${r.n} <span style="font-size:9.5px;color:#7c5e3f;font-weight:600;">(基礎 ${base[r.k] ?? 10})</span></div>
           <div style="font-size:10.5px;color:#7c5e3f;">${r.desc}</div>
         </div>
         <div style="display:flex;align-items:center;gap:7px;">
@@ -14058,16 +14038,16 @@
       }));
       body.querySelectorAll('[data-stat-sub]').forEach(btn => btn.addEventListener('click', () => {
         const k = btn.dataset.statSub;
-        if (player.stats[k] <= base[k]) return;
+        if ((player.stats[k] || 10) <= (base[k] ?? 10)) return; // v3196
         player.stats[k]--;
         player.statPts++;
         syncMaxStats(false); updateHud(); openStatsModal();
       }));
       body.querySelector('#resetStatBtn')?.addEventListener('click', () => {
         let refunded = 0;
-        ['str', 'int', 'dex', 'vit'].forEach(k => {
-          const diff = Math.max(0, player.stats[k] - base[k]);
-          player.stats[k] = base[k];
+        ['str', 'int', 'dex', 'vit', 'wis', 'cha'].forEach(k => { // v3196
+          const diff = Math.max(0, (player.stats[k] || 10) - (base[k] ?? 10));
+          player.stats[k] = base[k] ?? 10;
           refunded += diff;
         });
         player.statPts += refunded;
@@ -14400,7 +14380,7 @@
     player.raidFragments = Math.max(0, Math.floor(Number(data.raidFragments) || 0));
     player.muteToasts = !!data.muteToasts;
     player.statPts = Math.max(0, Number(data.statPts) || 0);
-    player.stats = Object.assign({}, CLASSES[player.classId].base, data.stats || {});
+    player.stats = Object.assign({ wis: 10, cha: 10 }, CLASSES[player.classId].base, data.stats || {}); if (!Number.isFinite(player.stats.wis)) player.stats.wis = 10; if (!Number.isFinite(player.stats.cha)) player.stats.cha = 10; // v3196
     player.potHp = Math.max(0, Number(data.potHp) || 0);
     player.potMp = Math.max(0, Number(data.potMp) || 0);
     player.ownedPets = Array.isArray(data.ownedPets) && data.ownedPets.length ? data.ownedPets.slice() : ['lumi'];
@@ -14688,8 +14668,8 @@
       dex: (cls.base?.dex || 8) + (sv.stats?.dex ? sv.stats.dex - cls.base.dex : 0) + (Number(bs.dex) || 0),
       con: (cls.base?.vit || 8) + (sv.stats?.vit ? sv.stats.vit - cls.base.vit : 0) + (Number(bs.con) || 0),
       int: (cls.base?.int || 8) + (sv.stats?.int ? sv.stats.int - cls.base.int : 0) + (Number(bs.int) || 0),
-      wis: 10 + (Number(bs.wis) || 0),
-      cha: 10 + (Number(bs.cha) || 0)
+      wis: (Number(sv.stats?.wis) || 10) + (Number(bs.wis) || 0),
+      cha: (Number(sv.stats?.cha) || 10) + (Number(bs.cha) || 0) // v3196
     };
     const hp = Math.round(90 + s.con * 16 + lv * 18 + s.cha * 8);
     const mp = Math.round(45 + s.int * 10 + lv * 8 + s.wis * 12);
@@ -15477,17 +15457,17 @@
       ${togRow('togHideSkillFx', '✨ 隱藏技能特效', '隱藏光柱、圓環、施法陣與投射物（保留 BOSS 紅圈預警）', !!player.hideSkillFx)}
       ${togRow('togHideMobHp', '👾 隱藏怪物血條', '隱藏所有魔物頭頂血條與護盾條（保留目標與 BOSS 名稱）', !!player.hideMobHpBars)}
       ${togRow('togHideDrops', '💰 隱藏地板掉落道具', '僅隱藏地面圖示，自動撿取與寵物拾取仍正常運作', !!player.hideGroundDrops)}
-      ${togRow('togMuteToasts', '🔕 關閉系統提醒彈窗', '不再跳出提示彈窗（訊息仍保留在聊天系統頻道，維護／世界王公告不受影響）', !!player.muteToasts)}
+      ${togRow('togMuteToasts', '🔔 系統提醒彈窗', '開啟時跳出提示彈窗；關閉後訊息仍保留在聊天系統頻道（維護／世界王公告不受影響）', !player.muteToasts)}
     `, (body) => {
       const saveAndRefresh = () => { if (currentAccount) saveCurrentAccount(true); openAutoHuntModal(); };
       body.querySelector('#togEquipAlert')?.addEventListener('click', () => { const nv = !isEquipAlertOn(); setEquipAlertOn(nv); toast(nv ? '🔔 已開啟更強裝備提醒' : '🔕 已關閉更強裝備提醒', nv ? '#86efac' : '#cbd5e1'); openAutoHuntModal(); });
       body.querySelector('#togHideSkillFx')?.addEventListener('click', () => { toggleSkillFx(); openAutoHuntModal(); });
       body.querySelector('#togHideMobHp')?.addEventListener('click', () => { toggleMobHpBars(); openAutoHuntModal(); });
       body.querySelector('#togHideDrops')?.addEventListener('click', () => { toggleGroundDrops(); openAutoHuntModal(); });
+      body.querySelector('#togMuteToasts')?.addEventListener('click', () => { player.muteToasts = !player.muteToasts; if (currentAccount) saveCurrentAccount(true); openAutoHuntModal(); toast(player.muteToasts ? '🔕 已關閉系統提醒彈窗' : '🔔 已開啟系統提醒彈窗', '#cbd5e1'); }); // v3195 was nested inside pet-loot handler
       body.querySelector('#togAhPetLoot')?.addEventListener('click', () => {
         const curOn = (player.petAutoLoot !== false) && (autoHuntCfg.autoLootPet !== false);
         const nv = !curOn;
-      body.querySelector('#togMuteToasts')?.addEventListener('click', () => { player.muteToasts = !player.muteToasts; saveAndRefresh(); });
         player.petAutoLoot = nv;
         autoHuntCfg.autoLootPet = nv;
         toast(nv ? '🐾 已開啟寵物自動飛去撿道具' : '🐾 已關閉寵物自動撿道具', nv ? '#86efac' : '#cbd5e1');
@@ -16321,11 +16301,11 @@
   }
 
   function openShopModal() {
-    const boxCost = 60 + player.lv * 18;
+    const _chaDisc = (typeof getDerivedStats === 'function') ? (getDerivedStats().shopDiscount || 0) : 0; const _potCost = Math.max(1, Math.round(35 * (1 - _chaDisc))); const boxCost = Math.max(1, Math.round((60 + player.lv * 18) * (1 - _chaDisc))); // v3196 cha discount
     openModal('🏪 裝備商・艾倫', `
-      <div style="color:#8a4b06;font-weight:800;">持有金幣：💰 ${player.gold}</div>
-      <div class="list-row"><div><strong style="color:#be123c;">🧪 生命藥水 × 3</strong></div><button data-buy="hp" class="metal-btn" style="padding:5px 12px;font-size:11px;">35G</button></div>
-      <div class="list-row"><div><strong style="color:#0369a1;">💧 魔力藥水 × 3</strong></div><button data-buy="mp" class="metal-btn" style="padding:5px 12px;font-size:11px;">35G</button></div>
+      <div style="color:#8a4b06;font-weight:800;">持有金幣：💰 ${player.gold}${_chaDisc > 0 ? `（魅力折扣 -${Math.round(_chaDisc * 100)}%）` : ''}</div>
+      <div class="list-row"><div><strong style="color:#be123c;">🧪 生命藥水 × 3</strong></div><button data-buy="hp" class="metal-btn" style="padding:5px 12px;font-size:11px;">${_potCost}G</button></div>
+      <div class="list-row"><div><strong style="color:#0369a1;">💧 魔力藥水 × 3</strong></div><button data-buy="mp" class="metal-btn" style="padding:5px 12px;font-size:11px;">${_potCost}G</button></div>
       <div class="list-row"><div><strong style="color:#8a4b06;">🎁 神秘裝備寶箱</strong></div><button data-buy="box" class="metal-btn" style="padding:5px 12px;font-size:11px;">${boxCost}G</button></div>
       <div class="list-row"><div><strong style="color:#c2410c;">🔥 火焰武器合成（本職業專屬）</strong><div style="font-size:11px;color:#7c2d12;">需求：Lv.81＋信仰 300＋星神結晶 ×5＋稀有以上武器 ×3（背包，作熔鑄材料）＋ 50,000G；保證成功，成品攻擊 +15% 並附火焰標記。你的進度：Lv.${player.lv}／信仰 ${player.faithPts}／結晶 ${Number(player.starCrystals) || 0}／材料武器 ${flameForgeMaterials().length}</div></div><button data-buy="flame" class="metal-btn" style="padding:5px 12px;font-size:11px;">合成</button></div>
       <div class="list-row"><div><strong style="color:#6d28d9;">🧩 團本碎片保底兌換（本職業傳說武器）</strong><div style="font-size:11px;color:#5b21b6;">討伐世界王依名次得碎片（第1名×5、前3×4、前10×3、參與×2、未討伐×1）；集滿 ${RAID_FRAGMENT_COST} 枚保證兌換，不靠隨機。你的碎片：${Math.floor(Number(player.raidFragments) || 0)} 枚</div></div><button data-buy="raidfrag" class="metal-btn" style="padding:5px 12px;font-size:11px;">兌換</button></div>
@@ -16333,8 +16313,8 @@
     `, (body) => {
       body.querySelectorAll('[data-buy]').forEach(btn => btn.addEventListener('click', () => {
         const k = btn.dataset.buy;
-        if (k === 'hp' && player.gold >= 35) { player.gold -= 35; player.potHp += 3; toast('購買生命藥水 ×3', '#fda4af'); AudioFX.coin(); }
-        else if (k === 'mp' && player.gold >= 35) { player.gold -= 35; player.potMp += 3; toast('購買魔力藥水 ×3', '#7dd3fc'); AudioFX.coin(); }
+        if (k === 'hp' && player.gold >= _potCost) { player.gold -= _potCost; player.potHp += 3; toast('購買生命藥水 ×3', '#fda4af'); AudioFX.coin(); }
+        else if (k === 'mp' && player.gold >= _potCost) { player.gold -= _potCost; player.potMp += 3; toast('購買魔力藥水 ×3', '#7dd3fc'); AudioFX.coin(); }
         else if (k === 'box' && player.gold >= boxCost) {
           if (player.inventory.length >= getBagMax()) { toast('背包已滿！', '#fca5a5'); return; }
           player.gold -= boxCost;
@@ -16469,6 +16449,12 @@
       for (const n of map.npcs) {
         if (Math.hypot(gx - n.gx, gy - n.gy) < 0.9) { n.role === 'shop' ? openShopModal() : openFaithModal(); return; }
       }
+      // v3198 click another player -> interaction menu (party/guild/trade/whisper/friend)
+      if (typeof remotePlayers !== 'undefined') {
+        for (const rp of remotePlayers.values()) {
+          if (Math.hypot(gx - rp.gx, gy - rp.gy) < 0.95) { openPlayerMenu(rp); return; }
+        }
+      }
       for (const m of entities) {
         if (Math.hypot(gx - m.gx, gy - m.gy) < m.r + 0.6) {
           player.targetId = m.uid;
@@ -16524,6 +16510,12 @@
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
     document.getElementById('startGameBtn').addEventListener('click', () => {
+      // v3197 online-only: no offline/single-player entry
+      if (!/[?&]qa=1\b/.test(location.search || '') && !(typeof hasCloudSession === 'function' && hasCloudSession())) {
+        toast('🌐 本遊戲已取消單機版：請先登入雲端帳號連線遊玩（舊本機角色登入同名雲端帳號後會自動匯入雲端）', '#fca5a5');
+        if (typeof openMmoModal === 'function') openMmoModal();
+        return;
+      }
       if (!currentAccount) {
         updateTitleAccountUI();
         toast('請先創立或登入個人帳號後再創建角色！', '#fca5a5');
@@ -17223,7 +17215,7 @@
       <div style="font-size:12px;color:#3d2b18;">
         <div style="padding:5px 8px;border-radius:6px;background:#efe6d0;border:1px solid #c0a36b;margin-bottom:7px;font-size:11px;display:flex;justify-content:space-between;">
           <span>我的裝備總評分：<b style="color:#92400e;">⚔️ ${calcTotalGearScore().toLocaleString()}</b></span>
-          <span>${mmoStatus === 'online' ? '🌐 全服即時連線中' : '⚪ 單機預覽'}</span>
+          <span>${mmoStatus === 'online' ? '🌐 全服即時連線中' : '⚪ 未連線'}</span>
         </div>
         <div style="display:flex;gap:5px;margin-bottom:7px;">
           <button type="button" class="mini-btn lb-tab ${mmoLbTab === 'power' ? 'amber' : 'blue'}" data-t="power" style="flex:1;padding:5px;font-size:11px;">戰力</button>
@@ -17471,7 +17463,7 @@
     cloudAuth = { token: '', username: '', lastSaveAt: 0 };
     saveCloudAuth();
     if (cloudAutoTimer) { clearInterval(cloudAutoTimer); cloudAutoTimer = null; }
-    toast('已登出雲端帳號（單機存檔不受影響）', '#fde68a');
+    toast('已登出雲端帳號', '#fde68a');
   }
 
   async function cloudSaveNow(silent = false) {
@@ -17692,7 +17684,7 @@
       btn.textContent = mmoStatus === 'online' ? `🟢 ${mmoCfg.channel}線·${mmoOnline}人` : (mmoStatus === 'connecting' ? '⏳ 連線中' : '🌐 連線');
     }
     if (title) {
-      title.textContent = mmoStatus === 'online' ? `💬 ${mmoCfg.channel}線（${mmoOnline}人）` : '💬 聊天（單機）';
+      title.textContent = mmoStatus === 'online' ? `💬 ${mmoCfg.channel}線（${mmoOnline}人）` : '💬 聊天（未連線）';
     }
   }
 
@@ -17829,6 +17821,8 @@
           renderWorldBossBanner();
         } else if (msg.type === 'worldBossReward') {
           applyWorldBossReward(msg);
+        } else if (msg.type === 'socialInvite') { // v3198
+          openSocialInviteModal(msg);
         } else if (msg.type === 'tradeInvite') {
           pendingTradeInvite = msg;
           openTradeInviteModal();
@@ -17893,6 +17887,10 @@
           if (document.getElementById('modalTitle')?.textContent.includes('公會') && typeof window.openGuildModal === 'function') window.openGuildModal(true);
           appendMmoChat('[公會]', msg.guild ? `公會【${msg.guild.name}】會長 ${msg.guild.leader}，成員 ${msg.guild.members} 人` : '已離開公會', '#86efac');
           toast(msg.guild ? `🏰 公會【${msg.guild.name}】` : '已離開公會', '#86efac');
+        } else if (msg.type === 'guildWarehouseWithdraw') { // v3199
+          player.gold = (player.gold || 0) + (Number(msg.amount) || 0); updateHud();
+          if (currentAccount) saveCurrentAccount(true);
+          toast(`🏦 已從公會倉庫提領 ${(Number(msg.amount) || 0).toLocaleString()}G`, '#86efac');
         } else if (msg.type === 'guildList') {
           window.__guildListCache = Array.isArray(msg.guilds) ? msg.guilds : [];
           if (document.getElementById('modalTitle')?.textContent.includes('公會') && typeof window.openGuildModal === 'function') window.openGuildModal(true);
@@ -17948,7 +17946,13 @@
         mmoOnline = 0;
         remotePlayers.clear();
         updateMmoUi();
-        if (wasOnline) appendMmoChat('[系統]', '已與伺服器斷開連線', '#fde68a');
+        if (wasOnline) appendMmoChat('[系統]', '已與伺服器斷開連線，自動重連中…', '#fde68a');
+        // v3197 online-only: auto-reconnect instead of falling back to offline play
+        if (gameStarted && !window.__mmoReconnectTimer) {
+          autoHunt = false; if (typeof updateAutoBtn === 'function') updateAutoBtn();
+          toast('⚠️ 與伺服器斷線（維護或網路問題），自動重連中…', '#fca5a5');
+          window.__mmoReconnectTimer = setTimeout(() => { window.__mmoReconnectTimer = null; if (gameStarted && mmoStatus === 'offline') connectMmo(mmoCfg.url, mmoCfg.channel || 1); }, 3000);
+        }
       };
     } catch (e) {
       mmoStatus = 'offline';
@@ -17967,7 +17971,7 @@
       ex.isRunning = !!data.isRunning;
       ex.lv = Number(data.lv) || ex.lv;
       ex.cls = data.cls || ex.cls;
-      ex.name = data.name || ex.name;
+        ex.name = data.name || ex.name; ex.guildName = data.guildName || ''; // v3198
     } else {
       remotePlayers.set(data.id, {
         id: data.id,
@@ -18093,7 +18097,7 @@
   function openMmoModal() {
     const statusText = mmoStatus === 'online'
       ? `🟢 已連線至第 ${mmoCfg.channel} 線（總在線：${mmoOnline} 人）`
-      : (mmoStatus === 'connecting' ? '⏳ 連線中...' : '⚪ 目前為單機離線模式');
+      : (mmoStatus === 'connecting' ? '⏳ 連線中...' : '⚪ 尚未連線（連線後才能遊玩）');
     const chCount = Math.max(3, mmoChannelCount || 3);
     const chButtons = Array.from({ length: chCount }, (_, i) => {
       const c = i + 1;
@@ -18166,7 +18170,7 @@
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:7px;">${chButtons}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px;">
           <button id="mmoConnectBtn" class="mini-btn blue" style="flex:1;padding:7px;">${mmoStatus === 'online' ? '🔄 重新連線' : '🚀 立即連線'}</button>
-          ${mmoStatus === 'online' ? '<button id="mmoDisconnectBtn" class="mini-btn amber" style="padding:7px 14px;">斷線</button>' : ''}
+          <!-- v3197 online-only: no disconnect-to-offline -->
         </div>
         <label style="display:block;font-weight:800;font-size:11.5px;margin-bottom:2px;">☁️ 帳號登入與雲端存檔（第四階段）</label>
         ${cloudHtml}
@@ -18196,7 +18200,7 @@
         ${recruitHtml}
         <div style="margin-top:8px;font-size:10.5px;color:#6b4f2f;line-height:1.45;">
           ・登入後每 60 秒自動備份角色至雲端，換手機／電腦登入即可一鍵還原。<br/>
-          ・離線時自動維持完整單機體驗，本機存檔不受影響。
+          ・斷線時會自動重連；角色存檔保存在雲端。
         </div>
       </div>
     `);
@@ -18211,11 +18215,6 @@
     document.getElementById('mmoConnectBtn')?.addEventListener('click', () => {
       const u = document.getElementById('mmoUrlInp')?.value || '';
       connectMmo(u, mmoCfg.channel || 1);
-      closeModal();
-    });
-    document.getElementById('mmoDisconnectBtn')?.addEventListener('click', () => {
-      disconnectMmo();
-      toast('已切回單機模式', '#fde68a');
       closeModal();
     });
     document.getElementById('mmoPartyJoinBtn')?.addEventListener('click', () => {
@@ -18383,7 +18382,7 @@
       `職業等級：${clsName} Lv.${player.lv || 1}`,
       `裝備評分：${calcTotalGearScore().toLocaleString()}`,
       `所在地圖：${mapName}（${chLabel}）`,
-      `連線狀態：${typeof mmoStatus !== 'undefined' && mmoStatus === 'online' ? '線上' : '單機離線'}`,
+      `連線狀態：${typeof mmoStatus !== 'undefined' && mmoStatus === 'online' ? '線上' : '未連線'}`,
       `問題描述：（請簡述遇到的狀況與發生時間）`
     ].join('\n');
 
@@ -18960,41 +18959,135 @@
   }
   window.openFriendsModal = openFriendsModal;
 
-  function openGuildModal(skipFetch) {
+  function openPlayerMenu(rp) { // v3198
+    if (!rp) return;
+    const clsName = (CLASSES[rp.cls] || {}).name || rp.cls || '';
+    const btn = (id, label) => `<button type="button" id="${id}" class="metal-btn" style="padding:8px 10px;font-size:12px;text-align:left;">${label}</button>`;
+    openModal(`👤 ${escapeMmoHtml(rp.name)}（Lv.${rp.lv} ${escapeMmoHtml(clsName)}）`,
+      `<div style="display:flex;flex-direction:column;gap:6px;">
+        ${rp.guildName ? `<div style="font-size:11px;color:#6b4f2f;">🏰 公會【${escapeMmoHtml(rp.guildName)}】</div>` : ''}
+        ${btn('pmParty', '👥 邀請組隊')}
+        ${btn('pmGuild', '🏰 邀請加入公會')}
+        ${btn('pmTrade', '🤝 邀請交易')}
+        ${btn('pmWhisper', '💬 密語')}
+        ${btn('pmFriend', '⭐ 加好友')}
+      </div>`, (body) => {
+      const send = (kind) => { mmoSend({ type: 'social_invite', kind, targetId: rp.id }); toast('邀請已送出，等待對方回應…', '#7dd3fc'); closeModal(); };
+      body.querySelector('#pmParty')?.addEventListener('click', () => send('party'));
+      body.querySelector('#pmGuild')?.addEventListener('click', () => send('guild'));
+      body.querySelector('#pmTrade')?.addEventListener('click', () => { mmoSend({ type: 'trade_request', targetId: rp.id }); toast('已送出交易邀請！', '#7dd3fc'); closeModal(); });
+      body.querySelector('#pmWhisper')?.addEventListener('click', () => {
+        closeModal();
+        const box = document.getElementById('mmoChatBox'); box?.classList.remove('collapsed');
+        const inp = document.getElementById('mmoChatInput');
+        if (inp) { inp.value = `/w ${rp.name} `; inp.focus(); }
+      });
+      body.querySelector('#pmFriend')?.addEventListener('click', () => { if (window.__friendAction) window.__friendAction('add', rp.name); closeModal(); });
+    });
+  }
+  window.openPlayerMenu = openPlayerMenu;
+
+  function openSocialInviteModal(msg) { // v3198
+    const kindLabel = msg.kind === 'guild' ? `邀請你加入公會【${escapeMmoHtml(msg.guildName || '')}】` : '邀請你加入隊伍';
+    openModal('✉️ 邀請', `<div style="font-size:12.5px;color:#3d2b18;">Lv.${msg.fromLv || 1} <b>${escapeMmoHtml(msg.fromName || '玩家')}</b> ${kindLabel}，是否接受？</div>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button type="button" id="siAccept" class="metal-btn" style="flex:1;padding:8px;">✅ 接受</button>
+        <button type="button" id="siDecline" class="mini-btn" style="flex:1;padding:8px;">婉拒</button>
+      </div>`, (body) => {
+      body.querySelector('#siAccept')?.addEventListener('click', () => { mmoSend({ type: 'social_invite_accept', kind: msg.kind, fromId: msg.fromId }); closeModal(); });
+      body.querySelector('#siDecline')?.addEventListener('click', () => { mmoSend({ type: 'social_invite_decline', kind: msg.kind, fromId: msg.fromId }); closeModal(); });
+    });
+  }
+
+  function openGuildModal(skipFetch) { // v3199 expanded guild panel
     const online = mmoStatus === 'online';
     if (online && !skipFetch) mmoSend({ type: 'guild_list' });
     const mine = window.__guildInfo || (player.guildName ? { name: player.guildName, leader: '', members: 0 } : null);
     const list = Array.isArray(window.__guildListCache) ? window.__guildListCache : [];
+    const roleLabel = { leader: '👑會長', officer: '🛡️幹部', member: '成員' };
+    const isMgr = mine && (mine.myRole === 'leader' || mine.myRole === 'officer');
+    const memberRows = mine && Array.isArray(mine.memberList) ? mine.memberList.map(m => {
+      const acts = [];
+      if (mine.myRole === 'leader' && m.role !== 'leader') {
+        acts.push(`<button type="button" class="mini-btn" data-guild-promote="${escapeMmoHtml(m.name)}" style="padding:2px 7px;font-size:10px;">${m.role === 'officer' ? '降為成員' : '升幹部'}</button>`);
+        acts.push(`<button type="button" class="mini-btn" data-guild-transfer="${escapeMmoHtml(m.name)}" style="padding:2px 7px;font-size:10px;">轉讓會長</button>`);
+      }
+      if (isMgr && m.role !== 'leader' && !(mine.myRole === 'officer' && m.role === 'officer')) {
+        acts.push(`<button type="button" class="mini-btn" data-guild-kick="${escapeMmoHtml(m.name)}" style="padding:2px 7px;font-size:10px;color:#b91c1c;">踢出</button>`);
+      }
+      return `<div style="display:flex;align-items:center;gap:5px;padding:4px 7px;border-radius:6px;background:#f7f1e1;border:1px solid #c8ab72;font-size:11px;flex-wrap:wrap;">
+        <span>${m.online ? '🟢' : '⚪'}</span><b>${escapeMmoHtml(m.name)}</b>
+        <span style="color:#6b4f2f;">Lv.${m.lv} ${escapeMmoHtml((CLASSES[m.cls] || {}).name || '')}・${roleLabel[m.role] || '成員'}・貢獻 ${Number(m.contrib || 0).toLocaleString()}</span>
+        <span style="margin-left:auto;display:flex;gap:4px;">${acts.join('')}</span></div>`;
+    }).join('') : '';
+    const appRows = mine && Array.isArray(mine.applications) && mine.applications.length ? mine.applications.map(a =>
+      `<div style="display:flex;align-items:center;gap:5px;padding:4px 7px;border-radius:6px;background:#fff7e0;border:1px solid #d9b45c;font-size:11px;">
+        <b>${escapeMmoHtml(a.name)}</b><span style="color:#6b4f2f;">Lv.${a.lv} ${escapeMmoHtml((CLASSES[a.cls] || {}).name || '')} 申請加入</span>
+        <span style="margin-left:auto;display:flex;gap:4px;">
+          <button type="button" class="mini-btn green" data-guild-approve="${escapeMmoHtml(a.name)}" style="padding:2px 8px;font-size:10px;">批准</button>
+          <button type="button" class="mini-btn" data-guild-reject="${escapeMmoHtml(a.name)}" style="padding:2px 8px;font-size:10px;">拒絕</button>
+        </span></div>`).join('') : '';
     const rows = list.length ? list.map(g => `<div style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:7px;background:#f7f1e1;border:1px solid #c8ab72;font-size:11.5px;">
-        <b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🏰 ${escapeMmoHtml(g.name)}</b>
+        <b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🏰 ${escapeMmoHtml(g.name)}${g.level ? ` Lv.${g.level}` : ''}</b>
         <span style="font-size:10px;color:#6b4f2f;">會長 ${escapeMmoHtml(g.leader || '')}・${Number(g.members) || 0} 人</span>
-        ${mine && mine.name === g.name ? '<span style="font-size:10.5px;font-weight:900;color:#15803d;">已加入</span>' : `<button type="button" class="mini-btn amber" data-guild-join="${escapeMmoHtml(g.name)}" style="padding:4px 10px;font-size:10.5px;">加入</button>`}
+        ${mine && mine.name === g.name ? '<span style="font-size:10.5px;font-weight:900;color:#15803d;">已加入</span>' : (mine ? '' : `<button type="button" class="mini-btn amber" data-guild-join="${escapeMmoHtml(g.name)}" style="padding:4px 10px;font-size:10.5px;">申請加入</button>`)}
       </div>`).join('') : '<div style="color:#7c5e3f;">尚無公會，建立第一個吧！</div>';
-    const html = `<div style="font-size:11.5px;color:#3d2b18;display:flex;flex-direction:column;gap:7px;">
-      ${online ? '' : '<div style="color:#b91c1c;font-weight:800;">⚠ 公會需先連線並登入雲端帳號（🌐 連線）</div>'}
+    const html = `<div style="font-size:11.5px;color:#3d2b18;display:flex;flex-direction:column;gap:7px;max-height:62vh;overflow-y:auto;">
+      ${online ? '' : '<div style="color:#b91c1c;font-weight:800;">⚠ 公會需連線並登入雲端帳號</div>'}
       ${mine ? `<div style="padding:8px 10px;border-radius:7px;background:#efe6d2;border:1.5px solid #bfa065;">
-          <div style="font-weight:900;font-size:13px;">🏰 ${escapeMmoHtml(mine.name)}</div>
-          <div style="font-size:10.5px;color:#6b4f2f;">會長 ${escapeMmoHtml(mine.leader || '—')}・成員 ${Number(mine.members) || '—'} 人・聊天切到「公會」分頁即可公會聊天</div>
-          <button type="button" id="guildLeaveBtn" class="mini-btn" style="margin-top:6px;padding:4px 12px;font-size:10.5px;">離開公會</button>
-        </div>`
+          <div style="font-weight:900;font-size:13px;">🏰 ${escapeMmoHtml(mine.name)} <span style="font-size:11px;color:#92400e;">公會 Lv.${mine.level || 1}</span></div>
+          <div style="font-size:10.5px;color:#6b4f2f;">會長 ${escapeMmoHtml(mine.leader || '—')}・成員 ${Number(mine.members) || '—'} 人・我的身分 ${roleLabel[mine.myRole] || '成員'}・我的貢獻 ${Number(mine.myContrib || 0).toLocaleString()}</div>
+          <div style="font-size:11px;margin-top:4px;">📢 ${escapeMmoHtml(mine.notice || '（尚無公告）')}</div>
+          ${isMgr ? `<div style="display:flex;gap:5px;margin-top:5px;"><input id="guildNoticeInput" maxlength="120" placeholder="編輯公會公告" value="${escapeMmoHtml(mine.notice || '')}" style="flex:1;padding:5px 7px;border-radius:6px;border:1px solid #bfa065;font-size:11px;" /><button type="button" id="guildNoticeBtn" class="mini-btn amber" style="padding:4px 10px;font-size:10.5px;">發布公告</button></div>` : ''}
+          <div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap;">
+            <button type="button" id="guildDonate1k" class="mini-btn amber" style="padding:4px 10px;font-size:10.5px;">捐獻 1,000G</button>
+            <button type="button" id="guildDonate10k" class="mini-btn amber" style="padding:4px 10px;font-size:10.5px;">捐獻 10,000G</button>
+            <button type="button" id="guildQuestBtn" class="mini-btn" style="padding:4px 10px;font-size:10.5px;">📜 公會任務</button>
+            <button type="button" id="guildWarBtn" class="mini-btn" style="padding:4px 10px;font-size:10.5px;">⚔️ 公會戰</button>
+            <button type="button" id="guildLeaveBtn" class="mini-btn" style="padding:4px 10px;font-size:10.5px;">離開公會</button>
+          </div>
+          <div style="font-size:10.5px;color:#6b4f2f;margin-top:5px;">🏦 公會倉庫金幣：${Number(mine.warehouseGold || 0).toLocaleString()}G（捐獻累積公會經驗與個人貢獻）${isMgr ? ' <button type="button" id="guildWithdrawBtn" class="mini-btn" style="padding:2px 8px;font-size:10px;">提領 1,000G</button>' : ''}</div>
+        </div>
+        ${appRows ? `<div style="font-weight:900;">入會申請</div>${appRows}` : ''}
+        ${memberRows ? `<div style="font-weight:900;">成員名單（${mine.memberList.length}）</div>${memberRows}` : ''}`
       : `<div style="display:flex;gap:6px;"><input id="guildNameInput" maxlength="16" placeholder="輸入公會名稱（最多16字）" style="flex:1;padding:7px 9px;border-radius:7px;border:1px solid #bfa065;font-size:12px;" />
-        <button type="button" id="guildCreateBtn" class="metal-btn" style="padding:6px 12px;font-size:11.5px;">🏰 建立公會</button></div>`}
+        <button type="button" id="guildCreateBtn" class="metal-btn" style="padding:6px 12px;font-size:11.5px;">🏰 建立公會</button></div>
+        <div style="font-size:10.5px;color:#6b4f2f;">點選地圖上的其他玩家，可直接邀請組隊／加入公會／交易。</div>`}
       <div style="font-weight:900;">公會列表（${list.length}）</div>
       ${rows}
-      <div style="font-size:10px;color:#6b4f2f;">聊天指令亦可：/guild create 名稱、/guild join 名稱、/guild leave、/guild list</div>
     </div>`;
     openModal('🏰 公會', html, (body) => {
-      const needOnline = () => { if (mmoStatus !== 'online') { toast('公會需先連線（🌐 連線）', '#fca5a5'); return true; } return false; };
+      const needOnline = () => { if (mmoStatus !== 'online') { toast('公會需先連線', '#fca5a5'); return true; } return false; };
       body.querySelector('#guildCreateBtn')?.addEventListener('click', () => {
         if (needOnline()) return;
         const v = (body.querySelector('#guildNameInput')?.value || '').trim();
         if (!v) { toast('請輸入公會名稱', '#fde68a'); return; }
         mmoSend({ type: 'guild_create', name: v });
       });
-      body.querySelector('#guildLeaveBtn')?.addEventListener('click', () => { if (!needOnline()) mmoSend({ type: 'guild_leave' }); });
+      body.querySelector('#guildLeaveBtn')?.addEventListener('click', () => { if (!needOnline() && confirm('確定要離開公會嗎？')) mmoSend({ type: 'guild_leave' }); });
       body.querySelectorAll('[data-guild-join]').forEach(b => b.addEventListener('click', () => {
-        if (!needOnline()) mmoSend({ type: 'guild_join', name: b.dataset.guildJoin });
+        if (!needOnline()) mmoSend({ type: 'guild_apply', name: b.dataset.guildJoin });
       }));
+      body.querySelector('#guildNoticeBtn')?.addEventListener('click', () => {
+        if (!needOnline()) mmoSend({ type: 'guild_notice', text: (body.querySelector('#guildNoticeInput')?.value || '').trim() });
+      });
+      const donate = (amt) => {
+        if (needOnline()) return;
+        if ((player.gold || 0) < amt) { toast('金幣不足！', '#fca5a5'); return; }
+        player.gold -= amt; updateHud(); if (currentAccount) saveCurrentAccount(true);
+        mmoSend({ type: 'guild_donate', amount: amt });
+        toast(`🏰 已捐獻 ${amt.toLocaleString()}G 至公會倉庫`, '#86efac');
+      };
+      body.querySelector('#guildDonate1k')?.addEventListener('click', () => donate(1000));
+      body.querySelector('#guildDonate10k')?.addEventListener('click', () => donate(10000));
+      body.querySelector('#guildWithdrawBtn')?.addEventListener('click', () => { if (!needOnline()) mmoSend({ type: 'guild_warehouse_withdraw', amount: 1000 }); });
+      body.querySelector('#guildQuestBtn')?.addEventListener('click', () => openGuildQuestModal());
+      body.querySelector('#guildWarBtn')?.addEventListener('click', () => openGuildWarModal());
+      body.querySelectorAll('[data-guild-approve]').forEach(b => b.addEventListener('click', () => mmoSend({ type: 'guild_apply_review', targetName: b.dataset.guildApprove, approve: true })));
+      body.querySelectorAll('[data-guild-reject]').forEach(b => b.addEventListener('click', () => mmoSend({ type: 'guild_apply_review', targetName: b.dataset.guildReject, approve: false })));
+      body.querySelectorAll('[data-guild-kick]').forEach(b => b.addEventListener('click', () => { if (confirm(`確定踢出 ${b.dataset.guildKick}？`)) mmoSend({ type: 'guild_kick', targetName: b.dataset.guildKick }); }));
+      body.querySelectorAll('[data-guild-promote]').forEach(b => b.addEventListener('click', () => mmoSend({ type: 'guild_promote', targetName: b.dataset.guildPromote })));
+      body.querySelectorAll('[data-guild-transfer]').forEach(b => b.addEventListener('click', () => { if (confirm(`確定把會長轉讓給 ${b.dataset.guildTransfer}？`)) mmoSend({ type: 'guild_transfer', targetName: b.dataset.guildTransfer }); }));
     });
   }
   window.openGuildModal = openGuildModal;
@@ -19261,7 +19354,7 @@
         card('🎮 操作與移動', '・電腦支援 <b>WASD／方向鍵</b> 移動、點擊畫面移動／鎖定目標、快捷鍵施放技能與喝水。<br/>・手機可使用左下角<b>虛擬搖桿</b>與右側技能鍵；點擊右上角<b>任務框</b>可自動尋路。') +
         card('🧑‍🎤 職業與成長', '・內建 <b>9 大職業</b>（先鋒、法師、遊俠、牧師、刺客、槍騎、狂戰、吟遊、德魯伊），各有專屬武器與 30 種魔法技能。<br/>・等級上限 <b>Lv.250</b>，升級可獲得能力點數，於「<b>📊 配點</b>」自由強化。') +
         card('🗺️ 主城與地圖等級限制', `・<b>晨曦廣場</b>為安全區，靠近中央聖泉自動回血；全遊戲共 <b>28 張 36×36 等角地圖</b>。<br/>・每張野外地圖皆有<b>最低進入等級</b>（依地圖最低一般怪物等級自動判定，主城與翠綠原野為 Lv.1）。你目前為 <b>Lv.${curLv}</b>，未達門檻時傳送陣會跳出提示。`) +
-        card('💾 存檔與離線遊玩', '・無須連線也可完整單機遊玩；登入「<b>🌐 連線</b>」內的雲端帳號後，系統每 <b>60 秒</b> 自動備份角色至雲端。');
+        card('💾 雲端存檔', '・本遊戲為<b>雲端連線遊玩</b>（已取消單機版）；登入雲端帳號後系統每 <b>60 秒</b> 自動備份角色至雲端，斷線會自動重連。');
     } else if (tab === 'gear') {
       body =
         card('🛡️ 14 部位手繪裝備（含翅膀）與稀有度', '・涵蓋武器、副手、頭盔、鎧甲、披風、腰帶、護腿、脛甲、戰靴、項鍊、耳環、戒指、🎖️ 覺醒勳章，<b>13/13 部位皆為手繪圖示</b>。<br/>・稀有度分為：普通（1.0×）、精良（1.35×）、稀有（1.8×）、傳說（2.45×）、神話（2.8×），裝備外框會顯示對應光澤。') +
@@ -19275,7 +19368,7 @@
         card('🐾 寵物、守護神與 15 人組隊', '・最多同時召喚 <b>4 隻寵物</b>出戰並自動飛去撿取戰利品；包含新登場的 <b>🐯 熾金猛虎・哮天</b>（專屬技能「猛虎咆哮」可暈眩敵人並增攻）。<br/>・支援 <b>5 階寵物進化</b>（寵物等級／玩家等級／金幣／信仰門檻）：★ 覺醒（寵Lv.10・3,000G）→ ★★ 聖獸（寵Lv.20・12,000G）→ ★★★ 靈皇（寵Lv.30・45,000G，成功率 70%）→ ★★★★ 星神（寵Lv.45・120,000G，50%）→ ★★★★★ 創世（寵Lv.60・280,000G，35%）；高階失敗累積祝福值保底必成，被動最高 4.1×、技傷 4.4×，並解鎖體型放大與進化光環。<br/>・於「<b>✨ 信仰</b>」祈福解鎖 <b>9 大守護神</b>；於「<b>👥 組隊</b>」可召集 AI 隊友共享經驗加成（免費 4 名，更多名額以鑽石逐格解鎖至 14 名；真人組隊上限 15 人）。');
     } else if (tab === 'mmo') {
       body =
-        card('🌐 分流頻道與雲端帳號', '・支援 <b>CH1 / CH2 / CH3</b> 三條分流頻道（每線最高 80 人），可隨時切換。<br/>・註冊登入後支援跨裝置同步角色，斷線時會自動切回單機模式不影響存檔。') +
+        card('🌐 分流頻道與雲端帳號', '・支援 <b>CH1 / CH2 / CH3</b> 三條分流頻道（每線最高 80 人），可隨時切換。<br/>・註冊登入後支援跨裝置同步角色，斷線時會自動重連，存檔保存在雲端。') +
         card('🤝 雙人安全交易（防複製）', '・於「<b>🌐 連線</b>」面板點擊同地圖玩家即可發出交易邀請，交易視窗為<b>可拖曳小浮窗</b>，變更道具或金幣會自動解除雙方鎖定，確保交易安全。') +
         card('🐉 24 小時定時世界王', '・每 <b>2 小時</b> 輪流降臨 4 大世界王（開啟前 5 分鐘預告、持續 30 分鐘），上方血條橫幅可隨時<b>收合／展開</b>並查看 <b>Top 10 傷害排行榜</b>。') +
         card('🤝 好友・密語・黑名單', '・更多選單「<b>🤝 好友密語</b>」可加好友、看在線狀態、從附近玩家加入；好友名單隨角色存檔保存。<br/>・聊天指令：<b>/w 角色名 訊息</b> 密語、<b>/r 訊息</b> 回覆上一位密語者、<b>/friend add|remove|block|unblock 角色名</b> 管理名單。<br/>・封鎖後不再收到對方任何頻道訊息；官方人員絕不會索取密碼或要求私下轉帳。') +
@@ -19287,7 +19380,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3185（2026-12-27）', '・新增<b>🏰 公會捐獻</b>（更多選單，每日）。') +
         card('📰 v3184（2026-12-27）', '・新增<b>🐾 寵物心情</b>（更多選單，每日互動）。') +
         card('📰 v3183（2026-12-27）', '・新增<b>🐴 坐騎特訓</b>（更多選單，每日）。') +
@@ -19412,7 +19505,7 @@
         card('📰 更早版本', '・公會建立／加入／聊天、職業專用武器與外觀層、浮動搖桿、任務 A* 尋路、伺服器權威第一階段、快速登入雲端帳號。');
     } else {
       body =
-        card('Q1：不連線可以玩嗎？', '可以！本遊戲預設支援完整單機離線遊玩，所有地圖、裝備、寵物、強化與自動狩獵都能正常使用。') +
+        card('Q1：不連線可以玩嗎？', '不可以，本遊戲已取消單機版，需登入雲端帳號連線遊玩；舊本機角色登入同名雲端帳號後會自動匯入雲端。') +
         card('Q2：為什麼有些地圖進不去？', '為了避免誤入高等級區域秒躺，各野外地圖設有最低進入等級（會依該地圖怪物等級自動判定）。提升等級後即可進入。') +
         card('Q3：換手機或電腦怎麼保留角色進度？', '請先在「<b>🌐 連線</b>」面板登入雲端帳號並手動點擊一次「存檔」（平常每 60 秒也會自動備份），在新裝置登入同一組帳號後按「讀取」即可還原。') +
         card('Q4：遇到 BUG、帳號或交易異常怎麼辦？', `歡迎透過官方 LINE 線上客服聯繫我們（ID：<b>${escapeMmoHtml(OFFICIAL_LINE_CONFIG.lineId)}</b>），客服視窗可一鍵生成帶入角色資訊的回報範本。<div style="margin-top:6px;"><button id="guideOpenSupportBtn" type="button" class="mini-btn" style="padding:4px 10px;font-size:10.5px;background:#06c755;color:#fff;border-color:#048b3b;">💬 開啟官方 LINE 線上客服</button></div>`);
@@ -19806,7 +19899,7 @@
 
   <div id="mmoChatBox" class="collapsed">
     <div id="mmoChatHead">
-      <span id="mmoChatTitle">💬 聊天（單機）</span>
+      <span id="mmoChatTitle">💬 聊天（未連線）</span>
       <span style="display:flex;align-items:center;gap:3px;">
         <button id="mmoScopeMap" class="mmo-scope-btn active" type="button">地圖</button>
         <button id="mmoScopeWorld" class="mmo-scope-btn" type="button">世界</button>
@@ -19834,7 +19927,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3193; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3200; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
