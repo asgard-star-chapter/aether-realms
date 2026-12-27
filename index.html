@@ -8056,6 +8056,7 @@
       if (hurtAnim > 0) {
         c.filter = 'brightness(1.85) saturate(0.45)';
       }
+      if (player.auraColor) { c.save(); c.strokeStyle = player.auraColor; c.globalAlpha = 0.75; c.lineWidth = 2.5; c.beginPath(); c.ellipse(0, 6, 26, 9, 0, 0, Math.PI * 2); c.stroke(); c.restore(); } // v3121
       if (scale >= 1.2) drawWingLayer(c, player.equip?.wing); // v3099
       c.drawImage(_him, -_hw / 2, -_hh + 8, _hw, _hh);
       if (scale >= 1.2) drawWeaponLayer(c, player.equip?.weapon, swingAnim);
@@ -11323,6 +11324,12 @@
           treasure: typeof openTreasureModal === 'function' ? openTreasureModal : null, // v3118
           quiz: typeof openQuizModal === 'function' ? openQuizModal : null, // v3119
           escort: typeof openEscortModal === 'function' ? openEscortModal : null, // v3120
+          aura: typeof openAuraModal === 'function' ? openAuraModal : null, // v3121
+          dungeon: typeof openDungeonModal === 'function' ? openDungeonModal : null, // v3122
+          bond: typeof openBondModal === 'function' ? openBondModal : null, // v3123
+          territory: typeof openTerritoryModal === 'function' ? openTerritoryModal : null, // v3124
+          garden: typeof openGardenModal === 'function' ? openGardenModal : null, // v3125
+          titles: typeof openTitleModal === 'function' ? openTitleModal : null, // v3126
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -12697,6 +12704,206 @@
     });
   }
 
+
+  // v3121 幻化光環：選擇角色腳下光環顏色（原創外觀），隨存檔保存並實際繪製
+  const AURAS = [
+    { id:'none', name:'無光環', color:'' }, { id:'gold', name:'晨曦金', color:'#facc15' },
+    { id:'sky', name:'蒼穹藍', color:'#38bdf8' }, { id:'rose', name:'櫻霞粉', color:'#f472b6' },
+    { id:'violet', name:'星雲紫', color:'#a78bfa' }, { id:'jade', name:'翡翠綠', color:'#34d399' },
+  ];
+  function openAuraModal() {
+    const cur = player.auraId || 'none';
+    const rows = AURAS.map(a => `<div class="list-row" style="${cur === a.id ? 'border-color:#15803d;' : ''}"><div>
+      <div style="font-weight:800;color:#92400e;font-size:12px;">${a.color ? `<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${a.color};vertical-align:-1px;"></span>` : '⭕'} ${a.name}</div>
+      <div style="font-size:10px;color:#5c4228;">角色腳下光環外觀，不影響屬性</div></div>
+      ${cur === a.id ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">使用中</span>' : `<button data-aura="${a.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;">套用</button>`}</div>`).join('');
+    openModal('✨ 幻化光環', '<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">選擇喜歡的光環顏色，進世界後角色腳下即時顯示。</div>' + rows, (body) => {
+      body.querySelectorAll('[data-aura]').forEach(btn => btn.addEventListener('click', () => {
+        const a = AURAS.find(x => x.id === btn.dataset.aura); if (!a) return;
+        player.auraId = a.id; player.auraColor = a.color;
+        toast(`✨ 已套用光環【${a.name}】`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openAuraModal();
+      }));
+    });
+  }
+
+  // v3122 星界副本：每日 2 次挑戰副本首領（依戰力模擬，獎勵碎片/信仰）
+  function ensureDungeon() {
+    const today = dailyToday();
+    if (!player.dungeon || player.dungeon.date !== today) player.dungeon = { date: today, used: 0, clears: player.dungeon?.clears || 0 };
+    return player.dungeon;
+  }
+  function openDungeonModal(resultText) {
+    const dg = ensureDungeon(); const left = Math.max(0, 2 - dg.used);
+    const d = getDerivedStats(); const power = Math.round(d.atk + d.def * 1.5 + d.maxHp * 0.05);
+    const tiers = [
+      { id:'d1', name:'霜燈迴廊', need:300, gold:2000, faith:80, shards:2 },
+      { id:'d2', name:'星塵深淵', need:2000, gold:8000, faith:260, shards:6 },
+      { id:'d3', name:'蒼穹王座', need:8000, gold:24000, faith:700, shards:15 },
+    ];
+    const rows = tiers.map(t => {
+      const rate = Math.min(95, Math.max(15, Math.round(power / t.need * 55)));
+      return `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🌀 ${t.name}</div>
+        <div style="font-size:10px;color:#5c4228;">建議戰力 ${t.need.toLocaleString()}（你 ${power.toLocaleString()}，通關率約 ${rate}%）｜通關 +${t.gold.toLocaleString()}G / ${t.faith} 信仰 / 寶石碎片 ×${t.shards}</div></div>
+        <button data-dungeon="${t.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${left <= 0 ? 'disabled' : ''}>挑戰</button></div>`;
+    }).join('');
+    openModal('🌀 星界副本', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">今日剩餘 <b>${left}</b> 次（台北午夜重置）｜累計通關 ${dg.clears || 0} 次</div>`
+      + (resultText ? `<div style="font-size:11px;background:rgba(20,62,40,0.12);border:1px solid #15803d;border-radius:8px;padding:6px 8px;margin-bottom:6px;">${resultText}</div>` : '') + rows, (body) => {
+      body.querySelectorAll('[data-dungeon]').forEach(btn => btn.addEventListener('click', () => {
+        const ee = ensureDungeon(); if (ee.used >= 2) return;
+        const t = tiers.find(x => x.id === btn.dataset.dungeon); if (!t) return;
+        ee.used++;
+        const dd = getDerivedStats(); const pw = dd.atk + dd.def * 1.5 + dd.maxHp * 0.05;
+        const rate = Math.min(0.95, Math.max(0.15, pw / t.need * 0.55));
+        let text;
+        if (Math.random() < rate) { ee.clears = (ee.clears || 0) + 1; player.gold += t.gold; player.faithPts += t.faith; player.gemShards = (Number(player.gemShards) || 0) + t.shards; text = `🌀 副本【${t.name}】通關：+${t.gold.toLocaleString()}G、+${t.faith} 信仰、寶石碎片 ×${t.shards}。`; try { AudioFX.levelUp(); } catch (e) {} }
+        else { const g = Math.round(t.gold * 0.15); player.gold += g; text = `⚔️ 副本【${t.name}】挑戰失敗，帶回戰利品 +${g.toLocaleString()}G。提升裝備/附魔/寶石再來！`; }
+        toast(text, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openDungeonModal(text);
+      }));
+    });
+  }
+
+  // v3123 羈絆：與原創 NPC 每日互動提升羈絆等級領獎
+  const BONDS = [
+    { id:'vera', icon:'📜', name:'榮耀錄事・薇拉', desc:'聽她講述星界傳說' },
+    { id:'allen', icon:'⚒️', name:'裝備商・艾倫', desc:'聊聊武器保養心得' },
+    { id:'mira', icon:'🌿', name:'藥草師・米菈', desc:'幫忙整理藥草' },
+  ];
+  function ensureBonds() {
+    if (!player.bonds || typeof player.bonds !== 'object') player.bonds = {};
+    return player.bonds;
+  }
+  function openBondModal() {
+    const bonds = ensureBonds(); const today = dailyToday();
+    const rows = BONDS.map(b => {
+      const st = bonds[b.id] || { lv: 0, pts: 0, lastDate: '' };
+      const doneToday = st.lastDate === today;
+      return `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">${b.icon} ${b.name}（羈絆 Lv.${st.lv}）</div>
+        <div style="font-size:10px;color:#5c4228;">${b.desc}｜好感 ${st.pts}/5 升一級｜每日互動 +1 好感與小獎勵</div></div>
+        <button data-bond="${b.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${doneToday ? 'disabled' : ''}>${doneToday ? '今日已互動' : '互動'}</button></div>`;
+    }).join('');
+    openModal('💞 羈絆', '<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">每天與每位夥伴互動一次，提升羈絆等級。</div>' + rows, (body) => {
+      body.querySelectorAll('[data-bond]').forEach(btn => btn.addEventListener('click', () => {
+        const bb = ensureBonds(); const today2 = dailyToday();
+        const st = bb[btn.dataset.bond] || { lv: 0, pts: 0, lastDate: '' };
+        if (st.lastDate === today2) return;
+        st.lastDate = today2; st.pts++;
+        let extra = '';
+        if (st.pts >= 5) { st.pts = 0; st.lv++; const g = 1000 * st.lv; player.gold += g; extra = ` 羈絆提升至 Lv.${st.lv}，+${g.toLocaleString()}G！`; try { AudioFX.levelUp(); } catch (e) {} }
+        bb[btn.dataset.bond] = st;
+        player.faithPts += 30;
+        toast(`💞 互動完成，+30 信仰。${extra}`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openBondModal();
+      }));
+    });
+  }
+
+  // v3124 領地建設：升級領地建築，每日領取領地收益
+  function ensureTerritory() {
+    if (!player.territory || typeof player.territory !== 'object') player.territory = { lv: 0, lastClaim: '' };
+    return player.territory;
+  }
+  function openTerritoryModal() {
+    const tr = ensureTerritory(); const today = dailyToday();
+    const upCost = 3000 * (tr.lv + 1); const income = 500 + tr.lv * 700;
+    const canClaim = tr.lv > 0 && tr.lastClaim !== today;
+    openModal('🏯 領地建設', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">領地 Lv.${tr.lv}｜每日收益 ${tr.lv > 0 ? income.toLocaleString() + 'G / ' + (20 + tr.lv * 15) + ' 信仰' : '先建設領地'}｜金幣 ${player.gold.toLocaleString()}G</div>
+      <div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🏯 ${tr.lv === 0 ? '建立領地' : '升級領地'}至 Lv.${tr.lv + 1}</div>
+      <div style="font-size:10px;color:#5c4228;">需 ${upCost.toLocaleString()}G，升級後每日收益提升</div></div>
+      <button data-terr-up="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${player.gold < upCost ? 'disabled' : ''}>建設</button></div>
+      <div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">💰 領取今日領地收益</div>
+      <div style="font-size:10px;color:#5c4228;">${tr.lv === 0 ? '尚未建立領地' : tr.lastClaim === today ? '今日已領取，台北午夜重置' : `可領 ${income.toLocaleString()}G`}</div></div>
+      <button data-terr-claim="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${canClaim ? '' : 'disabled'}>領取</button></div>`, (body) => {
+      body.querySelectorAll('[data-terr-up]').forEach(btn => btn.addEventListener('click', () => {
+        const ee = ensureTerritory(); const cost = 3000 * (ee.lv + 1);
+        if (player.gold < cost) return;
+        player.gold -= cost; ee.lv++;
+        try { AudioFX.levelUp(); } catch (e) {}
+        toast(`🏯 領地建設完成 Lv.${ee.lv}`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openTerritoryModal();
+      }));
+      body.querySelectorAll('[data-terr-claim]').forEach(btn => btn.addEventListener('click', () => {
+        const ee = ensureTerritory(); const t = dailyToday();
+        if (ee.lv <= 0 || ee.lastClaim === t) return;
+        ee.lastClaim = t;
+        const g = 500 + ee.lv * 700, f = 20 + ee.lv * 15;
+        player.gold += g; player.faithPts += f;
+        try { AudioFX.coin(); } catch (e) {}
+        toast(`🏯 領地收益：+${g.toLocaleString()}G、+${f} 信仰`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openTerritoryModal();
+      }));
+    });
+  }
+
+  // v3125 家園種植：種下星塵種子，4 小時後收穫
+  function ensureGarden() {
+    if (!player.garden || typeof player.garden !== 'object') player.garden = { plantedAt: 0, harvests: 0 };
+    return player.garden;
+  }
+  function openGardenModal() {
+    const gd = ensureGarden(); const now = Date.now();
+    const readyAt = gd.plantedAt ? gd.plantedAt + 4 * 3600000 : 0;
+    const ready = gd.plantedAt && now >= readyAt;
+    const leftMin = gd.plantedAt && !ready ? Math.ceil((readyAt - now) / 60000) : 0;
+    openModal('🌱 家園種植', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">累計收穫 ${gd.harvests || 0} 次｜種子 300G，4 小時後收穫金幣/信仰/藥水。</div>
+      <div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🌱 ${!gd.plantedAt ? '種下星塵種子' : ready ? '星塵作物成熟了！' : '星塵作物生長中…'}</div>
+      <div style="font-size:10px;color:#5c4228;">${!gd.plantedAt ? '需 300G' : ready ? '點收穫領取獎勵' : `約 ${leftMin} 分鐘後成熟`}</div></div>
+      ${!gd.plantedAt ? `<button data-garden-plant="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${player.gold < 300 ? 'disabled' : ''}>種植</button>`
+        : `<button data-garden-harvest="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${ready ? '' : 'disabled'}>收穫</button>`}</div>`, (body) => {
+      body.querySelectorAll('[data-garden-plant]').forEach(btn => btn.addEventListener('click', () => {
+        const ee = ensureGarden(); if (ee.plantedAt || player.gold < 300) return;
+        player.gold -= 300; ee.plantedAt = Date.now();
+        toast('🌱 已種下星塵種子，4 小時後可收穫', '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openGardenModal();
+      }));
+      body.querySelectorAll('[data-garden-harvest]').forEach(btn => btn.addEventListener('click', () => {
+        const ee = ensureGarden(); if (!ee.plantedAt || Date.now() < ee.plantedAt + 4 * 3600000) return;
+        ee.plantedAt = 0; ee.harvests = (ee.harvests || 0) + 1;
+        const g = 900 + player.lv * 30, f = 60;
+        player.gold += g; player.faithPts += f; player.potHp = (Number(player.potHp) || 0) + 4;
+        try { AudioFX.coin(); } catch (e) {}
+        toast(`🌱 收穫完成：+${g.toLocaleString()}G、+${f} 信仰、生命藥水 ×4`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openGardenModal();
+      }));
+    });
+  }
+
+  // v3126 稱號收藏：依等級/討伐解鎖稱號，裝備後顯示於名牌上方
+  const TITLES = [
+    { id:'t_lv10', name:'初入星界', need:() => player.lv >= 10, hint:'達到 Lv.10' },
+    { id:'t_lv50', name:'星塵勇者', need:() => player.lv >= 50, hint:'達到 Lv.50' },
+    { id:'t_lv100', name:'蒼穹守望者', need:() => player.lv >= 100, hint:'達到 Lv.100' },
+    { id:'t_kill500', name:'魔物獵手', need:() => Object.values(player.kills || {}).reduce((a, b) => a + (Number(b) || 0), 0) >= 500, hint:'累計討伐 500 隻' },
+    { id:'t_rb1', name:'轉生之人', need:() => (Number(player.rebirth) || 0) >= 1, hint:'完成 1 次星辰轉生' },
+  ];
+  function openTitleModal() {
+    const rows = TITLES.map(t => {
+      const unlocked = t.need(); const equipped = player.festTitle === t.name;
+      return `<div class="list-row" style="${equipped ? 'border-color:#15803d;' : unlocked ? '' : 'opacity:0.7;'}"><div>
+        <div style="font-weight:800;color:#92400e;font-size:12px;">👑 ${t.name}</div>
+        <div style="font-size:10px;color:#5c4228;">解鎖條件：${t.hint}${unlocked ? '' : '（未達成）'}</div></div>
+        ${equipped ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">裝備中</span>' : `<button data-title="${t.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${unlocked ? '' : 'disabled'}>裝備</button>`}</div>`;
+    }).join('');
+    openModal('👑 稱號收藏', '<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">裝備稱號後顯示於角色名牌上方，隨存檔保存。</div>' + rows, (body) => {
+      body.querySelectorAll('[data-title]').forEach(btn => btn.addEventListener('click', () => {
+        const t = TITLES.find(x => x.id === btn.dataset.title);
+        if (!t || !t.need()) return;
+        player.festTitle = t.name;
+        toast(`👑 已裝備稱號【${t.name}】`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openTitleModal();
+      }));
+    });
+  }
+
   function dailyToday() {
     try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -13208,6 +13415,11 @@
       treasure: player.treasure && typeof player.treasure === 'object' ? JSON.parse(JSON.stringify(player.treasure)) : null, // v3118
       quiz: player.quiz && typeof player.quiz === 'object' ? JSON.parse(JSON.stringify(player.quiz)) : null, // v3119
       escort: player.escort && typeof player.escort === 'object' ? JSON.parse(JSON.stringify(player.escort)) : null, // v3120
+      auraId: player.auraId || 'none', auraColor: player.auraColor || '', // v3121
+      dungeon: player.dungeon && typeof player.dungeon === 'object' ? JSON.parse(JSON.stringify(player.dungeon)) : null, // v3122
+      bonds: player.bonds && typeof player.bonds === 'object' ? JSON.parse(JSON.stringify(player.bonds)) : null, // v3123
+      territory: player.territory && typeof player.territory === 'object' ? JSON.parse(JSON.stringify(player.territory)) : null, // v3124
+      garden: player.garden && typeof player.garden === 'object' ? JSON.parse(JSON.stringify(player.garden)) : null, // v3125
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -13314,6 +13526,11 @@
     player.treasure = data.treasure && typeof data.treasure === 'object' ? data.treasure : null; // v3118
     player.quiz = data.quiz && typeof data.quiz === 'object' ? data.quiz : null; // v3119
     player.escort = data.escort && typeof data.escort === 'object' ? data.escort : null; // v3120
+    player.auraId = typeof data.auraId === 'string' ? data.auraId : 'none'; player.auraColor = typeof data.auraColor === 'string' ? data.auraColor.slice(0, 16) : ''; // v3121
+    player.dungeon = data.dungeon && typeof data.dungeon === 'object' ? data.dungeon : null; // v3122
+    player.bonds = data.bonds && typeof data.bonds === 'object' ? data.bonds : null; // v3123
+    player.territory = data.territory && typeof data.territory === 'object' ? data.territory : null; // v3124
+    player.garden = data.garden && typeof data.garden === 'object' ? data.garden : null; // v3125
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -18211,6 +18428,12 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3126（2026-12-27）', '・新增<b>👑 稱號收藏</b>（更多選單）：依等級/討伐/轉生解鎖稱號並顯示於名牌。') +
+        card('📰 v3125（2026-12-27）', '・新增<b>🌱 家園種植</b>（更多選單）：種星塵種子 4 小時後收穫。') +
+        card('📰 v3124（2026-12-27）', '・新增<b>🏯 領地建設</b>（更多選單）：升級領地並每日領取收益。') +
+        card('📰 v3123（2026-12-27）', '・新增<b>💞 羈絆</b>（更多選單）：每日與夥伴互動提升羈絆等級。') +
+        card('📰 v3122（2026-12-27）', '・新增<b>🌀 星界副本</b>（更多選單）：每日 2 次挑戰三階副本。') +
+        card('📰 v3121（2026-12-27）', '・新增<b>✨ 幻化光環</b>（更多選單）：選擇角色腳下光環顏色。') +
         card('📰 v3120（2026-12-27）', '・新增<b>🐎 護送商隊</b>（更多選單）：每日 2 次依戰力護送商隊領獎。') +
         card('📰 v3119（2026-12-27）', '・新增<b>❓ 每日答題</b>（更多選單）：每日 3 題星界常識，答對領獎。') +
         card('📰 v3118（2026-12-27）', '・新增<b>⛏️ 星塵挖寶</b>（更多選單）：每日 3 次挖掘寶藏。') +
@@ -18692,7 +18915,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3120; // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3126; // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -19521,6 +19744,12 @@
     <button type="button" class="mm-item" data-mm="treasure"><span class="mm-ic">⛏️</span><span>星塵挖寶</span></button>
     <button type="button" class="mm-item" data-mm="quiz"><span class="mm-ic">❓</span><span>每日答題</span></button>
     <button type="button" class="mm-item" data-mm="escort"><span class="mm-ic">🐎</span><span>護送商隊</span></button>
+    <button type="button" class="mm-item" data-mm="aura"><span class="mm-ic">✨</span><span>幻化光環</span></button>
+    <button type="button" class="mm-item" data-mm="dungeon"><span class="mm-ic">🌀</span><span>星界副本</span></button>
+    <button type="button" class="mm-item" data-mm="bond"><span class="mm-ic">💞</span><span>羈絆</span></button>
+    <button type="button" class="mm-item" data-mm="territory"><span class="mm-ic">🏯</span><span>領地建設</span></button>
+    <button type="button" class="mm-item" data-mm="garden"><span class="mm-ic">🌱</span><span>家園種植</span></button>
+    <button type="button" class="mm-item" data-mm="titles"><span class="mm-ic">👑</span><span>稱號收藏</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
