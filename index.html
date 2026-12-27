@@ -2694,6 +2694,7 @@
             <label class="auth-check"><input id="gateRemember" type="checkbox" checked /> 記住帳號密碼</label>
             <label class="auth-check"><input id="gateAutoLogin" type="checkbox" checked /> 下次自動登入</label>
           </div>
+          <div id="gatePrivateHint" style="display:none;font-size:11.5px;font-weight:700;color:#7c2d12;background:rgba(253,224,171,.85);border:1px solid #b45309;border-radius:8px;padding:7px 9px;margin-bottom:6px;text-align:left;line-height:1.5;">🕶️ 偵測到私密瀏覽／儲存受限：記住的帳號不會出現在這裡，關閉分頁後也不會保留。但你仍可直接登入或按「快速試玩」進入遊戲；想找回記住的帳號，請改用一般（非私密）分頁開啟本頁。</div>
           <div id="gateMsg" style="font-size:12px;font-weight:700;color:#b91c1c;min-height:18px;margin-bottom:6px;text-align:left;"></div>
           <button id="gateSubmitBtn" type="button" class="metal-btn" style="width:100%;padding:10px;font-size:14px;touch-action:manipulation;">✦ 創立帳號並前往創角</button>
           <button id="gateQuickBtn" type="button" class="metal-chip" style="width:100%;margin-top:7px;padding:8px;font-size:12.5px;font-weight:800;touch-action:manipulation;">⚡ 快速試玩（免填帳密直接進入）</button>
@@ -2973,6 +2974,52 @@
     <!-- Modal moved to body root for guaranteed top stacking -->
   </div>
 
+<script>
+// v3273 safe storage: Safari private browsing / blocked cookies can make
+// storage writes throw (QuotaExceeded/SecurityError). Every game access goes
+// through __arStore, which mirrors to memory and never throws, so login and
+// quick-play keep working in private mode (data just won't persist).
+(function () {
+  var mem = Object.create(null);
+  var real = null, persistent = false;
+  try {
+    real = window.localStorage;
+    var k = '__ar_probe__';
+    real.setItem(k, '1'); real.removeItem(k);
+    persistent = true;
+  } catch (e) { real = null; persistent = false; }
+  window.__arStoragePersistent = persistent;
+  window.__arStore = {
+    getItem: function (key) {
+      key = String(key);
+      if (real) { try { var v = real.getItem(key); if (v !== null && v !== undefined) return v; } catch (e) {} }
+      return Object.prototype.hasOwnProperty.call(mem, key) ? mem[key] : null;
+    },
+    setItem: function (key, value) {
+      key = String(key); value = String(value);
+      mem[key] = value;
+      if (real) { try { real.setItem(key, value); return true; } catch (e) { window.__arStoragePersistent = false; } }
+      return false;
+    },
+    removeItem: function (key) {
+      key = String(key); delete mem[key];
+      if (real) { try { real.removeItem(key); } catch (e) {} }
+    },
+    clear: function () {
+      mem = Object.create(null);
+      if (real) { try { real.clear(); } catch (e) {} }
+    }
+  };
+  function showPrivateHint() {
+    if (window.__arStoragePersistent) return;
+    var hint = document.getElementById('gatePrivateHint');
+    if (hint) hint.style.display = 'block';
+  }
+  window.__arShowPrivateHint = showPrivateHint;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showPrivateHint);
+  else showPrivateHint();
+})();
+</script>
 <script>
 (() => {
   'use strict';
@@ -7289,13 +7336,13 @@
   // =========================================================================
   const WALL_STORE_KEY = 'aether_custom_walls_v1';
   let customWallsByMap = {};
-  try { customWallsByMap = JSON.parse(localStorage.getItem(WALL_STORE_KEY) || '{}') || {}; } catch (e) { customWallsByMap = {}; }
+  try { customWallsByMap = JSON.parse(__arStore.getItem(WALL_STORE_KEY) || '{}') || {}; } catch (e) { customWallsByMap = {}; }
   let wallEditMode = false;
   let wallDraftStart = null;
   let wallBrushR = 0.28;
 
   function saveCustomWalls() {
-    try { localStorage.setItem(WALL_STORE_KEY, JSON.stringify(customWallsByMap)); } catch (e) {}
+    try { __arStore.setItem(WALL_STORE_KEY, JSON.stringify(customWallsByMap)); } catch (e) {}
   }
   function getCustomWalls(mapId) {
     if (!Array.isArray(customWallsByMap[mapId])) customWallsByMap[mapId] = [];
@@ -14532,7 +14579,7 @@
     readAll() {
       let disk = {};
       try {
-        const raw = window.localStorage && (localStorage.getItem(ACCT_KEY) || localStorage.getItem(ACCT_KEY + '_backup'));
+        const raw = window.__arStore && (__arStore.getItem(ACCT_KEY) || __arStore.getItem(ACCT_KEY + '_backup'));
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object') disk = parsed;
@@ -14543,7 +14590,7 @@
     writeAll(db) {
       memAccounts = Object.assign({}, db);
       try {
-        if (window.localStorage) { const raw = JSON.stringify(memAccounts); localStorage.setItem(ACCT_KEY, raw); try { localStorage.setItem(ACCT_KEY + '_backup', raw); } catch (e) {} }
+        if (window.__arStore) { const raw = JSON.stringify(memAccounts); __arStore.setItem(ACCT_KEY, raw); try { __arStore.setItem(ACCT_KEY + '_backup', raw); } catch (e) {} }
         return true;
       } catch (e) {
         return false;
@@ -14552,27 +14599,27 @@
     setLast(user) {
       memLast = user || null;
       try {
-        if (!window.localStorage) return;
-        if (user) localStorage.setItem(LAST_ACCT_KEY, user);
-        else localStorage.removeItem(LAST_ACCT_KEY);
+        if (!window.__arStore) return;
+        if (user) __arStore.setItem(LAST_ACCT_KEY, user);
+        else __arStore.removeItem(LAST_ACCT_KEY);
       } catch (e) {}
     },
     getLast() {
       if (memLast) return memLast;
-      try { return (window.localStorage && localStorage.getItem(LAST_ACCT_KEY)) || null; } catch (e) { return null; }
+      try { return (window.__arStore && __arStore.getItem(LAST_ACCT_KEY)) || null; } catch (e) { return null; }
     },
     setRemember(data) {
       memRemember = data ? Object.assign({}, data) : null;
       try {
-        if (!window.localStorage) return;
-        if (data) localStorage.setItem('aether_realms_remember_v1', JSON.stringify(data));
-        else localStorage.removeItem('aether_realms_remember_v1');
+        if (!window.__arStore) return;
+        if (data) __arStore.setItem('aether_realms_remember_v1', JSON.stringify(data));
+        else __arStore.removeItem('aether_realms_remember_v1');
       } catch (e) {}
     },
     getRemember() {
       if (memRemember) return Object.assign({}, memRemember);
       try {
-        const raw = window.localStorage && localStorage.getItem('aether_realms_remember_v1');
+        const raw = window.__arStore && __arStore.getItem('aether_realms_remember_v1');
         if (!raw) return null;
         return JSON.parse(raw);
       } catch (e) { return null; }
@@ -17125,7 +17172,7 @@
     };
     let gatePending = false;
     const submitGate = async () => {
-      if (gatePending) return;
+      if (gatePending) { const gm0 = document.getElementById('gateMsg'); if (gm0) { gm0.style.color = '#92400e'; gm0.textContent = '⏳ 正在處理中（伺服器喚醒可能需 30–60 秒），請稍候，不要重複點擊…'; } return; }
       try {
         const user = (document.getElementById('gateUser')?.value || '').trim();
         const pass = (document.getElementById('gatePass')?.value || '').trim();
@@ -17199,7 +17246,7 @@
         } finally { gatePending = false; }
       } catch (e) {
         const gm = document.getElementById('gateMsg');
-        if (gm) gm.textContent = '登入異常：' + (e.message || '請重試');
+        if (gm) { gm.style.color = '#b91c1c'; gm.textContent = '❌ 登入異常：' + (e.message || '請重試') + '（也可按下方「快速試玩」直接進入）'; }
         console.error(e);
       }
     };
@@ -17214,7 +17261,8 @@
     });
     document.getElementById('gateSubmitBtn')?.addEventListener('click', submitGate);
     document.getElementById('gateQuickBtn')?.addEventListener('click', async () => {
-      if (gatePending || currentAccount) return;
+      try {
+      if (gatePending || currentAccount) { const gm0 = document.getElementById('gateMsg'); if (gm0) { gm0.style.color = '#92400e'; gm0.textContent = currentAccount ? '✅ 已登入，請往下創建或選擇角色。' : '⏳ 正在處理中，請稍候…'; } return; }
       // Quick accounts must be real cloud accounts; local-only guests vanish
       // when the domain/browser storage changes and cannot be recovered.
       const guestUser = 'Guest' + Date.now().toString(36).slice(-7) + Math.floor(Math.random() * 90 + 10);
@@ -17230,11 +17278,17 @@
       setGateMode('register');
       await submitGate();
       if (currentAccount === guestUser) toast(`⚡ 快速雲端帳號：${guestUser}｜預設密碼：guest_pass（請截圖保存，建議改密碼）`, '#fde047');
+      } catch (e) {
+        const gm = document.getElementById('gateMsg');
+        if (gm) { gm.style.color = '#b91c1c'; gm.textContent = '❌ 快速試玩異常：' + (e.message || '請再按一次'); }
+        console.error(e);
+      }
     });
     // v3246 login recovery: prefill from remember -> last account -> any local
     // account (old single-player / pre-remember logins), Guest default pass,
     // one-click recovery list, and actually execute auto-login.
     try {
+      if (typeof window.__arShowPrivateHint === 'function') window.__arShowPrivateHint(); // v3273
       const rem0 = AccountStore.getRemember();
       const db0 = AccountStore.readAll();
       const knownPass = (u) => {
@@ -17519,12 +17573,12 @@
   const MMO_KEY = 'aether_mmo_cfg_v1';
   let mmoCfg = { url: DEFAULT_MMO_URL, channel: 1 };
   try {
-    const _saved = JSON.parse(localStorage.getItem(MMO_KEY) || 'null');
+    const _saved = JSON.parse(__arStore.getItem(MMO_KEY) || 'null');
     if (_saved && typeof _saved === 'object') {
       const _su = String(_saved.url || '').trim();
       const _legacy = /^(?:wss?|https?):\/\/(?:aether-mmo-server|aether-realms-v2)\.onrender\.com\/?$/i.test(_su);
       mmoCfg = { url: _legacy ? DEFAULT_MMO_URL : (_su || DEFAULT_MMO_URL), channel: Number(_saved.channel) || 1 };
-      if (_legacy) localStorage.setItem(MMO_KEY, JSON.stringify(mmoCfg));
+      if (_legacy) __arStore.setItem(MMO_KEY, JSON.stringify(mmoCfg));
     }
   } catch (e) {}
   let mmoWs = null;
@@ -18060,7 +18114,7 @@
   // Persisted tokens are not restored; login must pull the current roster first.
 
   function saveCloudAuth() {
-    try { localStorage.setItem(CLOUD_AUTH_KEY, JSON.stringify(cloudAuth)); } catch (e) {}
+    try { __arStore.setItem(CLOUD_AUTH_KEY, JSON.stringify(cloudAuth)); } catch (e) {}
   }
 
   function getMmoHttpBase() {
@@ -18277,7 +18331,7 @@
   }
 
   function saveMmoCfg() {
-    try { localStorage.setItem(MMO_KEY, JSON.stringify(mmoCfg)); } catch (e) {}
+    try { __arStore.setItem(MMO_KEY, JSON.stringify(mmoCfg)); } catch (e) {}
   }
 
   function escapeMmoHtml(s) {
@@ -18965,11 +19019,11 @@
       b.classList.toggle('minimized');
       const mb = document.getElementById('wbMinToggle');
       if (mb) mb.textContent = b.classList.contains('minimized') ? '展開' : '收合';
-      try { localStorage.setItem('ar_wb_min', b.classList.contains('minimized') ? '1' : '0'); } catch (e) {} // v3203
+      try { __arStore.setItem('ar_wb_min', b.classList.contains('minimized') ? '1' : '0'); } catch (e) {} // v3203
       renderWorldBossBanner();
     });
     try { // v3203 restore capsule preference
-      if (localStorage.getItem('ar_wb_min') === '1') {
+      if (__arStore.getItem('ar_wb_min') === '1') {
         document.getElementById('wbBanner')?.classList.add('minimized');
         const mb = document.getElementById('wbMinToggle'); if (mb) mb.textContent = '展開';
       }
@@ -20577,7 +20631,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3272; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3275; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -20621,10 +20675,10 @@
   }
 
   async function runAutoUpdateCheck(manual = false) {
-    let savedVer = Number(localStorage.getItem(VERSION_KEY) || 0);
+    let savedVer = Number(__arStore.getItem(VERSION_KEY) || 0);
     if (!savedVer || savedVer < APP_RES_VERSION) {
       savedVer = APP_RES_VERSION;
-      try { localStorage.setItem(VERSION_KEY, String(APP_RES_VERSION)); } catch (e) {}
+      try { __arStore.setItem(VERSION_KEY, String(APP_RES_VERSION)); } catch (e) {}
     }
 
     const canFetch = (location.protocol === 'https:' || location.protocol === 'http:') && location.hostname;
@@ -20703,7 +20757,7 @@
         await cache.put('./index.html', cacheResp.clone());
         await cache.put('./', cacheResp);
       }
-      try { localStorage.setItem(VERSION_KEY, String(remoteVer)); } catch (e) {}
+      try { __arStore.setItem(VERSION_KEY, String(remoteVer)); } catch (e) {}
       setUpdUI({ local: remoteVer, remote: remoteVer, sizeText: fmtMB(loaded) + ' / ' + fmtMB(loaded), pct: 100, status: '更新完成，正在重新進入遊戲...' });
       setTimeout(() => { location.replace('./index.html?v=' + remoteVer); }, 550);
     } catch (e) {
@@ -21946,7 +22000,7 @@
       const hud = document.getElementById('gameHud');
       if (!hud || hud.classList.contains('hidden')) return;
       try {
-        if (localStorage.getItem(NOTICE_KEY) === getTodayStr()) {
+        if (__arStore.getItem(NOTICE_KEY) === getTodayStr()) {
           noticeShownThisSession = true;
           return;
         }
@@ -21957,7 +22011,7 @@
     document.getElementById('noticeConfirmBtn')?.addEventListener('click', () => {
       try {
         if (document.getElementById('noticeSkipToday')?.checked) {
-          localStorage.setItem(NOTICE_KEY, getTodayStr());
+          __arStore.setItem(NOTICE_KEY, getTodayStr());
         }
       } catch (e) {}
       noticeModal.classList.add('hidden');
@@ -21973,7 +22027,7 @@
 <script>
 (function antiScamNotice() {
   var KEY = 'ar_antiscam_ack_v1';
-  try { if (localStorage.getItem(KEY)) return; } catch (e) {}
+  try { if (__arStore.getItem(KEY)) return; } catch (e) {}
   if (/[?&]qa=1\b/.test(location.search || '')) return;
   function show() {
     if (document.getElementById('antiScamOverlay')) return;
@@ -21992,7 +22046,7 @@
     chk.addEventListener('change', function () { ok.disabled = !chk.checked; ok.style.opacity = chk.checked ? '1' : '.45'; });
     ok.addEventListener('click', function () {
       if (!chk.checked) return;
-      try { localStorage.setItem(KEY, new Date().toISOString()); } catch (e) {}
+      try { __arStore.setItem(KEY, new Date().toISOString()); } catch (e) {}
       ov.remove();
     });
   }
@@ -22003,6 +22057,91 @@
   }
   var iv = setInterval(function () { if (maybeShow()) clearInterval(iv); }, 800);
   setTimeout(function () { clearInterval(iv); }, 120000);
+})();
+</script>
+<script>
+// v3275 gate rescue: if the main script crashed before binding the login
+// buttons (the "button does nothing" failure), bind a minimal cloud
+// login/register/quick-play directly so the gate always responds.
+(function () {
+  function gateMsg(text, color) {
+    var gm = document.getElementById('gateMsg');
+    if (gm) { gm.style.color = color || '#b91c1c'; gm.textContent = text; }
+  }
+  window.addEventListener('error', function (ev) {
+    try {
+      var gate = document.getElementById('authGateBox');
+      var gm = document.getElementById('gateMsg');
+      if (gate && !gate.classList.contains('hidden') && gm && !gm.textContent) {
+        gateMsg('⚠️ 載入異常：' + (ev.message || '未知錯誤') + '。仍可填帳密登入，或按「快速試玩」直接進入。', '#b91c1c');
+      }
+    } catch (e) {}
+  });
+  function bindRescue() {
+    if (window.__arGate) return; // main binding alive
+    var mode = 'register', pending = false;
+    function setMode(m) {
+      mode = m;
+      var isReg = m === 'register';
+      var p2w = document.getElementById('gatePass2Wrap');
+      if (p2w) p2w.style.display = isReg ? 'flex' : 'none';
+      var sub = document.getElementById('gateSubmitBtn');
+      if (sub) sub.textContent = isReg ? '✦ 創立帳號並前往創角' : '✦ 登入並載入角色';
+      var tr = document.getElementById('gateTabReg'), tl = document.getElementById('gateTabLogin');
+      if (tr) tr.classList.toggle('active', isReg);
+      if (tl) tl.classList.toggle('active', !isReg);
+    }
+    function enc(p) { try { return btoa(unescape(encodeURIComponent(p))); } catch (e) { return ''; } }
+    async function submit() {
+      if (pending) { gateMsg('⏳ 正在處理中，請稍候…', '#92400e'); return; }
+      try {
+        var user = (document.getElementById('gateUser').value || '').trim();
+        var pass = (document.getElementById('gatePass').value || '').trim();
+        var pass2 = (document.getElementById('gatePass2').value || '').trim();
+        if (user.length < 3 || user.length > 16) { gateMsg('帳號長度需為 3–16 字元'); return; }
+        if (pass.length < 4) { gateMsg('密碼長度至少需 4 字元'); return; }
+        if (mode === 'register' && pass !== pass2) { gateMsg('兩次輸入的密碼不一致'); return; }
+        pending = true;
+        gateMsg('☁️ 正在驗證雲端帳號（伺服器喚醒可能需 30–60 秒）...', '#92400e');
+        var res = await fetch('/api/auth/' + (mode === 'register' ? 'register' : 'login'), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: user, password: pass })
+        });
+        var j = await res.json().catch(function () { return {}; });
+        if (!res.ok || !j.ok || !j.token) {
+          gateMsg('❌ ' + (j.error || (res.status === 401 ? '帳號或密碼錯誤（快速帳號預設 guest_pass）' : '登入失敗，請稍後再試')) + (res.status === 409 ? '（請切換「登入帳號」分頁）' : ''));
+          return;
+        }
+        try {
+          window.__arStore.setItem('aether_realms_remember_v1', JSON.stringify({ user: user, passEnc: enc(pass), remember: true, autoLogin: true }));
+          window.__arStore.setItem('aether_realms_last_acct_v1', user);
+        } catch (e) {}
+        gateMsg('✅ 登入成功，正在重新載入進入遊戲…（帳號 ' + user + '）', '#166534');
+        setTimeout(function () { location.reload(); }, 900);
+      } catch (e) {
+        gateMsg('❌ 連不上伺服器（可能正在喚醒），請等幾秒再按一次：' + (e.message || ''));
+      } finally { pending = false; }
+    }
+    var sub = document.getElementById('gateSubmitBtn');
+    var quick = document.getElementById('gateQuickBtn');
+    var tr = document.getElementById('gateTabReg'), tl = document.getElementById('gateTabLogin');
+    if (tr) tr.addEventListener('click', function () { setMode('register'); });
+    if (tl) tl.addEventListener('click', function () { setMode('login'); });
+    if (sub) sub.addEventListener('click', submit);
+    if (quick) quick.addEventListener('click', function () {
+      try {
+        var guest = 'Guest' + Date.now().toString(36).slice(-7) + Math.floor(Math.random() * 90 + 10);
+        document.getElementById('gateUser').value = guest;
+        document.getElementById('gatePass').value = 'guest_pass';
+        document.getElementById('gatePass2').value = 'guest_pass';
+        setMode('register');
+        gateMsg('⚡ 快速帳號 ' + guest + '（密碼 guest_pass，請截圖保存），建立中…', '#92400e');
+        submit();
+      } catch (e) { gateMsg('❌ 快速試玩異常：' + (e.message || '請再按一次')); }
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(bindRescue, 2000); });
+  else setTimeout(bindRescue, 2000);
 })();
 </script>
 </body>
