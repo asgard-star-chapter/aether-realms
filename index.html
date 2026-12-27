@@ -5629,7 +5629,7 @@
     const dmg = Math.round(d.atk * (sk.mult + pLv * 0.14) * pEvo.skillMult);
     entities.forEach(m => {
       if (Math.hypot(m.gx - cx, m.gy - cy) <= 3.1) {
-        dealDamage(m, dmg, true, 0.3);
+        dealDamage(m, dmg, true, 0.3, 'pet'); // v3437 pet skill
         if (sk.stun && !m.isBoss) m.stun = Math.max(m.stun || 0, sk.stun);
       }
     });
@@ -6458,7 +6458,14 @@
       if (_hits.length === 1) mmoSend({ type: 'mob_hit', ..._hits[0] }); else if (_hits.length) mmoSend({ type: 'mob_hits', hits: _hits }); // v3350 AoE batch: every target syncs, none dropped by shared rate limit
       _mobHitQueue.clear(); }, 130);
   }
-  function dealDamage(m, rawDmg, isSkill = false, knock = 0) {
+  function recordDamageSource(source, dmg) { // v3437 player/pet/AI damage tracked separately
+    if (!Number.isFinite(dmg) || dmg <= 0) return;
+    if (!player.dmgStats || typeof player.dmgStats !== 'object') player.dmgStats = { player: 0, pet: 0, ai: 0, playerHits: 0, petHits: 0, aiHits: 0 };
+    const k = source === 'pet' ? 'pet' : source === 'ai' ? 'ai' : 'player';
+    player.dmgStats[k] = (Number(player.dmgStats[k]) || 0) + Math.round(dmg);
+    player.dmgStats[k + 'Hits'] = (Number(player.dmgStats[k + 'Hits']) || 0) + 1;
+  }
+  function dealDamage(m, rawDmg, isSkill = false, knock = 0, source = 'player') { // v3437 source attribution
     if (!m || m.hp <= 0) return;
     const d = getDerivedStats();
     const isCrit = Math.random() < d.crit;
@@ -6498,6 +6505,7 @@
       dmg -= absorbed;
       if (m.shield <= 0) spawnFloat(m.gx, m.gy - 0.5, '💥 破盾！', '#fde047', true);
     }
+    recordDamageSource(source, Math.max(0, dmg)); // v3437
     m.hp = _onlineMob ? Math.max(1, m.hp - dmg) : m.hp - dmg; m.hurtFlash = 0.14;
     if (!_onlineMob && m.isBoss && m.hp > 0) { // v3290 online phase via mobUpdate only
       const _hpPct = m.hp / m.maxHp;
@@ -8160,7 +8168,7 @@
         const dx = nm.gx - pet.gx, dy = nm.gy - pet.gy;
         const dist = Math.hypot(dx, dy) || 1;
         const mult = player.activePet === 'fox' ? 0.55 + pLv * 0.06 : 0.34 + pLv * 0.04;
-        projectiles.push({ gx: pet.gx, gy: pet.gy, vx: (dx / dist) * 7.8, vy: (dy / dist) * 7.8, r: 0.34, color: pd.color, dmg: Math.max(5, Math.round(d.atk * mult)), life: 0.95 });
+        projectiles.push({ gx: pet.gx, gy: pet.gy, vx: (dx / dist) * 7.8, vy: (dy / dist) * 7.8, r: 0.34, color: pd.color, dmg: Math.max(5, Math.round(d.atk * mult)), life: 0.95, source: 'pet' }); // v3437
         if (player.activePet === 'lumi' && player.hp < player.maxHp && Math.random() < 0.45) {
           const h = Math.round(player.maxHp * (0.04 + pLv * 0.006));
           player.hp = Math.min(player.maxHp, player.hp + h);
@@ -8338,7 +8346,7 @@
       if (!rem) {
         for (const m of entities) {
           if (Math.hypot(m.gx - pr.gx, m.gy - pr.gy) < m.r + pr.r) {
-            dealDamage(m, pr.dmg, !!pr.pierce);
+            dealDamage(m, pr.dmg, !!pr.pierce, 0, pr.source || 'player'); // v3437
             if (!pr.pierce) { rem = true; break; } else pr.life = Math.min(pr.life, 0.14);
           }
         }
@@ -8595,6 +8603,8 @@
   function drawVanguardRig(c, dir8, action, frame, opts) {
     const _cls = (opts && opts.clsId) || 'vanguard'; // v3412 mage / v3413 ranger share the 8-dir frame tables
     const _mage = _cls === 'mage', _ranger = _cls === 'ranger';
+    // v3431-v3436 all 9 classes share the 8-dir per-frame rig; theme per class
+    const _TH = { vanguard:['#2563eb','#1e3a8a','#e2e8f0','#93c5fd','#3b82f6','#60a5fa'], mage:['#7c3aed','#3b1470','#a78bfa','#7c3aed','#4c1d95','#7c3aed'], ranger:['#3f6212','#1a2e05','#d6c48f','#65a30d','#365314','#4d7c0f'], cleric:['#f59e0b','#92400e','#fffbeb','#fde68a','#f59e0b','#fbbf24'], assassin:['#312e81','#0f0a2e','#64748b','#312e81','#1e1b4b','#4338ca'], lancer:['#b91c1c','#450a0a','#fee2e2','#f87171','#991b1b','#dc2626'], berserker:['#7c2d12','#431407','#d6a05a','#92400e','#78350f','#b45309'], bard:['#0f766e','#042f2e','#ccfbf1','#2dd4bf','#0f766e','#14b8a6'], druid:['#365314','#1a2e05','#fef3c7','#84cc16','#3f6212','#65a30d'] }[_cls] || ['#2563eb','#1e3a8a','#e2e8f0','#93c5fd','#3b82f6','#60a5fa'];
     const D = VG_DIR8[dir8] || VG_DIR8.s;
     const P = vgPose(action, frame);
     const o = opts || {};
@@ -8612,7 +8622,7 @@
     const drawCape = (over) => {
       c.save();
       const g = c.createLinearGradient(0, -40, 0, 2);
-      if (_mage) { g.addColorStop(0, '#7c3aed'); g.addColorStop(1, '#3b1470'); } else if (_ranger) { g.addColorStop(0, '#3f6212'); g.addColorStop(1, '#1a2e05'); } else { g.addColorStop(0, '#2563eb'); g.addColorStop(1, '#1e3a8a'); } // v3412 v3413 cape theme
+      g.addColorStop(0, _TH[0]); g.addColorStop(1, _TH[1]); // v3431 cape theme per class
       c.fillStyle = g; c.strokeStyle = outline; c.lineWidth = 1.2;
       const w = over ? 15.5 : 14, cx = D.capeX;
       c.beginPath();
@@ -8650,7 +8660,7 @@
     const breath = P.breath || 0;
     c.save();
     const tg = c.createLinearGradient(-13, -40, 13, -16);
-    if (_mage) { tg.addColorStop(0, '#a78bfa'); tg.addColorStop(0.45, '#7c3aed'); tg.addColorStop(1, '#4c1d95'); } else if (_ranger) { tg.addColorStop(0, '#d6c48f'); tg.addColorStop(0.45, '#65a30d'); tg.addColorStop(1, '#365314'); } else { tg.addColorStop(0, '#e2e8f0'); tg.addColorStop(0.45, '#93c5fd'); tg.addColorStop(1, '#3b82f6'); } // v3412 v3413 torso theme
+    tg.addColorStop(0, _TH[2]); tg.addColorStop(0.45, _TH[3]); tg.addColorStop(1, _TH[4]); // v3431 torso theme per class
     c.fillStyle = tg; c.strokeStyle = outline; c.lineWidth = 1.3;
     const tw = D.shoulder + breath * 0.5;
     c.beginPath();
@@ -8660,7 +8670,7 @@
     // tassets + belt
     c.fillStyle = '#64748b';
     for (const tx of [-8, 0, 8]) { c.beginPath(); c.moveTo(tx - 4.5, -19); c.lineTo(tx + 4.5, -19); c.lineTo(tx + 3, -13); c.lineTo(tx - 3, -13); c.closePath(); c.fill(); c.stroke(); }
-    if (_mage) { c.fillStyle = '#5b21b6'; c.beginPath(); c.moveTo(-tw + 1, -20); c.lineTo(tw - 1, -20); c.lineTo(tw + 3, -3); c.quadraticCurveTo(0, 0.5, -(tw + 3), -3); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#fde047'; for (const _sx of [-7, 0, 7]) { c.beginPath(); c.arc(_sx, -9 - Math.abs(_sx) * 0.3, 1.4, 0, Math.PI * 2); c.fill(); } } // v3412 mage robe skirt + stars
+    if (_mage || _cls === 'cleric' || _cls === 'bard' || _cls === 'druid') { c.fillStyle = _TH[4]; // v3431 robe skirt c.beginPath(); c.moveTo(-tw + 1, -20); c.lineTo(tw - 1, -20); c.lineTo(tw + 3, -3); c.quadraticCurveTo(0, 0.5, -(tw + 3), -3); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#fde047'; for (const _sx of [-7, 0, 7]) { c.beginPath(); c.arc(_sx, -9 - Math.abs(_sx) * 0.3, 1.4, 0, Math.PI * 2); c.fill(); } } // v3412 mage robe skirt + stars
     c.fillStyle = '#92400e'; c.fillRect(-tw + 2, -21.5, (tw - 2) * 2, 3.4);
     c.fillStyle = trim; c.beginPath(); c.arc(0, -19.8, 2.4, 0, Math.PI * 2); c.fill();
     if (!D.back) { // chest emblem: gold diamond + cross (original)
@@ -8678,7 +8688,7 @@
     const swordHand = { x: D.swordX + (D.swordX >= 0 ? 2.5 : -2.5), y: -25 - armSwing * 0.4 + (action === 'attack' ? -3 : 0) }; // v3397 grip clear of torso
     const arm = (sx, hand) => {
       c.save(); c.lineCap = 'round';
-      c.strokeStyle = _mage ? '#7c3aed' : _ranger ? '#4d7c0f' : '#60a5fa'; c.lineWidth = 6; // v3412 v3413 sleeve theme
+      c.strokeStyle = _TH[5]; c.lineWidth = 6; // v3431 sleeve theme per class
       c.beginPath(); c.moveTo(sx, -36); c.quadraticCurveTo((sx + hand.x) / 2, -30, hand.x, hand.y); c.stroke();
       c.fillStyle = '#cbd5e1'; c.strokeStyle = outline; c.lineWidth = 1;
       c.beginPath(); c.arc(sx, -37, 5.2, 0, Math.PI * 2); c.fill(); c.stroke(); // pauldron
@@ -8691,7 +8701,7 @@
     // sword in sword hand, angle from frame table
     const _hasWeapon = o.hasWeapon !== false; // v3430 unequipped = empty hand
     if (!_hasWeapon) { /* v3430 no weapon layer at all */ }
-    else if (_mage || _ranger) { // v3412 star staff / v3413 bow, gripped in sword hand, angle from frame table
+    else if (_cls !== 'vanguard') { // v3412 star staff / v3413 bow / v3431-v3436 class weapons, gripped in sword hand
       c.save(); c.translate(swordHand.x, swordHand.y);
       c.rotate(side * 0.5 + (P.swordA || 0) * side);
       if (_mage) {
@@ -8704,13 +8714,54 @@
         og.addColorStop(0, '#f5d0fe'); og.addColorStop(1, '#9333ea');
         c.fillStyle = og; c.beginPath(); c.arc(0, -34, 5.6, 0, Math.PI * 2); c.fill(); c.shadowBlur = 0;
         c.fillStyle = '#fff7ed'; c.beginPath(); c.arc(0, -34, 1.8, 0, Math.PI * 2); c.fill();
-      } else {
+      } else if (_ranger) {
         c.strokeStyle = '#92400e'; c.lineWidth = 3; c.lineCap = 'round';
         c.beginPath(); c.arc(-side * 7, -12, 21, -Math.PI * 0.42, Math.PI * 0.42); c.stroke(); // bow limb
         const _pull = action === 'attack' && frame <= 1 ? -7 : action === 'attack' && frame === 2 ? -3 : 0; // v3429
         c.strokeStyle = 'rgba(254,243,199,0.9)'; c.lineWidth = 1.2;
         c.beginPath(); c.moveTo(side * 5.5, -28.5); c.lineTo(_pull, -12); c.lineTo(side * 5.5, 4.5); c.stroke(); // string
         if (action === 'attack' && frame <= 2) { c.strokeStyle = '#e7e5e4'; c.lineWidth = 2; c.beginPath(); c.moveTo(_pull, -12); c.lineTo(side * 16, -12); c.stroke(); c.fillStyle = '#f8fafc'; c.beginPath(); c.moveTo(side * 20, -12); c.lineTo(side * 14.5, -14.5); c.lineTo(side * 14.5, -9.5); c.closePath(); c.fill(); } // nocked arrow
+      }
+      } else if (_cls === 'cleric') { // v3431 holy mace: gold head + cross
+        c.strokeStyle = '#92400e'; c.lineWidth = 3.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 8); c.lineTo(0, -22); c.stroke();
+        c.shadowColor = '#fde047'; c.shadowBlur = action === 'cast' || action === 'attack' ? 12 : 5;
+        c.fillStyle = '#f59e0b'; c.strokeStyle = outline; c.lineWidth = 1.1; c.beginPath(); c.ellipse(0, -28, 7, 8.5, 0, 0, Math.PI * 2); c.fill(); c.stroke(); c.shadowBlur = 0;
+        c.fillStyle = '#fff7ed'; c.fillRect(-1.3, -34, 2.6, 12); c.fillRect(-4.2, -30, 8.4, 2.6);
+      } else if (_cls === 'assassin') { // v3432 twin dagger (main hand, reverse grip on attack)
+        c.fillStyle = '#e2e8f0'; c.strokeStyle = '#475569'; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(0, -2); c.lineTo(3, -20); c.lineTo(0, -27); c.lineTo(-3, -20); c.closePath(); c.fill(); c.stroke();
+        c.strokeStyle = '#312e81'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, -1); c.lineTo(0, 6); c.stroke();
+        c.strokeStyle = '#c084fc'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(-4.5, -1); c.lineTo(4.5, -1); c.stroke();
+        if (action === 'attack' && (frame === 3 || frame === 4)) { c.save(); c.globalAlpha = 0.6; c.strokeStyle = '#c084fc'; c.lineWidth = 2.6; c.beginPath(); c.arc(0, -12, 20, -1.9, -0.4); c.stroke(); c.restore(); }
+      } else if (_cls === 'lancer') { // v3433 dragon spear: long shaft + leaf blade + pennant
+        c.strokeStyle = '#7f1d1d'; c.lineWidth = 3.2; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 14); c.lineTo(0, -34); c.stroke();
+        c.fillStyle = '#e0f2fe'; c.strokeStyle = '#0369a1'; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(0, -34); c.quadraticCurveTo(5, -42, 0, -50); c.quadraticCurveTo(-5, -42, 0, -34); c.closePath(); c.fill(); c.stroke();
+        c.fillStyle = '#dc2626'; c.beginPath(); c.moveTo(0, -32); c.quadraticCurveTo(side * 11, -30, side * 13, -24); c.quadraticCurveTo(side * 6, -25, 0, -26); c.closePath(); c.fill();
+        c.fillStyle = '#38bdf8'; c.beginPath(); c.arc(0, -33, 2.4, 0, Math.PI * 2); c.fill();
+      } else if (_cls === 'berserker') { // v3434 war axe: broad crescent head
+        c.strokeStyle = '#78350f'; c.lineWidth = 3.8; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 10); c.lineTo(0, -26); c.stroke();
+        c.fillStyle = '#cbd5e1'; c.strokeStyle = '#475569'; c.lineWidth = 1.1;
+        c.beginPath(); c.moveTo(0, -30); c.quadraticCurveTo(side * 16, -34, side * 17, -20); c.quadraticCurveTo(side * 10, -24, 0, -22); c.closePath(); c.fill(); c.stroke();
+        c.fillStyle = '#ef4444'; c.beginPath(); c.arc(0, -26, 2.6, 0, Math.PI * 2); c.fill();
+        if (action === 'attack' && (frame === 3 || frame === 4)) { c.save(); c.globalAlpha = 0.5; c.strokeStyle = '#fca5a5'; c.lineWidth = 3.4; c.beginPath(); c.arc(0, -14, 27, -1.9, -0.4); c.stroke(); c.restore(); }
+      } else if (_cls === 'bard') { // v3435 lute: round body + neck + strings
+        c.save(); c.rotate(side * 0.35);
+        c.fillStyle = '#b45309'; c.strokeStyle = outline; c.lineWidth = 1.1;
+        c.beginPath(); c.ellipse(0, 2, 9.5, 11, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.fillStyle = '#451a03'; c.beginPath(); c.arc(0, 0, 3.4, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = '#78350f'; c.lineWidth = 3.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, -7); c.lineTo(side * 4, -26); c.stroke();
+        c.strokeStyle = 'rgba(254,243,199,0.9)'; c.lineWidth = 0.9; for (const _sx of [-2, 0, 2]) { c.beginPath(); c.moveTo(_sx, 10); c.lineTo(side * 4 + _sx * 0.4, -25); c.stroke(); }
+        c.restore();
+        if (action === 'cast' || action === 'attack') { c.fillStyle = '#5eead4'; c.font = 'bold 11px sans-serif'; c.fillText('♪', side * 10, -22); }
+      } else if (_cls === 'druid') { // v3436 antler staff + leaf
+        c.strokeStyle = '#365314'; c.lineWidth = 3.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 10); c.lineTo(0, -28); c.stroke();
+        c.strokeStyle = '#a16207'; c.lineWidth = 2.4;
+        c.beginPath(); c.moveTo(0, -28); c.quadraticCurveTo(-8, -34, -10, -42); c.moveTo(-5, -33); c.lineTo(-11, -36); c.stroke();
+        c.beginPath(); c.moveTo(0, -28); c.quadraticCurveTo(8, -34, 10, -42); c.moveTo(5, -33); c.lineTo(11, -36); c.stroke();
+        c.shadowColor = '#4ade80'; c.shadowBlur = action === 'cast' || action === 'attack' ? 12 : 5;
+        c.fillStyle = '#4ade80'; c.beginPath(); c.arc(0, -31, 4.2, 0, Math.PI * 2); c.fill(); c.shadowBlur = 0;
+        c.fillStyle = '#65a30d'; c.beginPath(); c.moveTo(2, -18); c.quadraticCurveTo(11, -20, 10, -12); c.quadraticCurveTo(4, -12, 2, -18); c.closePath(); c.fill();
       }
       c.fillStyle = '#ffe3c2'; c.strokeStyle = outline; c.lineWidth = 1; c.beginPath(); c.ellipse(0, 2.5, 3.9, 4.4, 0, 0, Math.PI * 2); c.fill(); c.stroke();
       c.strokeStyle = '#b45309'; c.lineWidth = 1.3; for (const fy of [-0.2, 1.5, 3.2, 4.8]) { c.beginPath(); c.arc(0, fy, 3.1, Math.PI * 0.08, Math.PI * 0.92); c.stroke(); }
@@ -8740,23 +8791,42 @@
     c.restore();
     }
     // kite shield on shield arm (front-most layer)
-    if (_mage || _ranger) { // v3412 floating spellbook / v3413 quiver on off hand
+    if (_cls !== 'vanguard') { // v3412 spellbook / v3413 quiver / v3431-v3436 offhand per class
       c.save();
       c.translate(shieldHand.x + (P.shieldPush || 0) * (D.shieldX < 0 ? -0.6 : 0.6), shieldHand.y + 1);
-      if (_mage) {
+      if (_mage || _cls === 'cleric' || _cls === 'bard') { // spellbook / prayer book / songbook
         c.rotate((D.shieldX < 0 ? -1 : 1) * 0.18);
-        c.fillStyle = '#4c1d95'; c.strokeStyle = '#fde047'; c.lineWidth = 1.4;
+        c.fillStyle = _cls === 'cleric' ? '#fffbeb' : _cls === 'bard' ? '#0f766e' : '#4c1d95'; c.strokeStyle = '#fde047'; c.lineWidth = 1.4; // v3431 book cover per class
         c.beginPath(); c.moveTo(-8, -7); c.quadraticCurveTo(0, -10, 8, -7); c.lineTo(8, 7); c.quadraticCurveTo(0, 4, -8, 7); c.closePath(); c.fill(); c.stroke();
         c.fillStyle = '#fef9c3'; c.beginPath(); c.moveTo(-6, -5.5); c.quadraticCurveTo(0, -8, 6, -5.5); c.lineTo(6, 5.5); c.quadraticCurveTo(0, 3, -6, 5.5); c.closePath(); c.fill();
         c.strokeStyle = '#7c3aed'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, -7); c.lineTo(0, 4.5); c.stroke();
         c.fillStyle = '#f59e0b'; c.beginPath(); c.arc(0, -2, 1.8, 0, Math.PI * 2); c.fill();
-      } else {
+      } else if (_ranger) {
         c.rotate((D.shieldX < 0 ? -1 : 1) * 0.35);
         c.fillStyle = '#78350f'; c.strokeStyle = outline; c.lineWidth = 1.2;
         c.beginPath(); c.moveTo(-4.5, -8); c.lineTo(4.5, -8); c.lineTo(3.5, 10); c.lineTo(-3.5, 10); c.closePath(); c.fill(); c.stroke();
         c.strokeStyle = '#d6d3d1'; c.lineWidth = 1.8; c.lineCap = 'round';
         for (const _ax of [-2.6, 0, 2.6]) { c.beginPath(); c.moveTo(_ax, -7); c.lineTo(_ax * 1.5, -15); c.stroke(); c.fillStyle = '#f8fafc'; c.beginPath(); c.arc(_ax * 1.5, -15.5, 1.7, 0, Math.PI * 2); c.fill(); }
         c.strokeStyle = '#65a30d'; c.lineWidth = 2; c.beginPath(); c.moveTo(-4.5, -2); c.lineTo(4.5, -2); c.stroke();
+      } else if (_cls === 'assassin') { // v3432 offhand dagger
+        c.rotate((D.shieldX < 0 ? 1 : -1) * 0.7 + (action === 'attack' ? 0.5 : 0));
+        c.fillStyle = '#cbd5e1'; c.strokeStyle = '#475569'; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(0, -2); c.lineTo(2.6, -17); c.lineTo(0, -23); c.lineTo(-2.6, -17); c.closePath(); c.fill(); c.stroke();
+        c.strokeStyle = '#312e81'; c.lineWidth = 2.8; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, -1); c.lineTo(0, 5); c.stroke();
+      } else if (_cls === 'lancer') { // v3433 small round buckler
+        c.fillStyle = '#991b1b'; c.strokeStyle = '#f5c85b'; c.lineWidth = 1.6;
+        c.beginPath(); c.arc(0, 0, 8.5, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.fillStyle = '#38bdf8'; c.beginPath(); c.arc(0, 0, 3, 0, Math.PI * 2); c.fill();
+      } else if (_cls === 'berserker') { // v3434 fur bracer + claw
+        c.fillStyle = '#92400e'; c.strokeStyle = outline; c.lineWidth = 1.1;
+        c.beginPath(); c.ellipse(0, 0, 7, 9, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.strokeStyle = '#e7e5e4'; c.lineWidth = 2; c.lineCap = 'round';
+        for (const _cx of [-4, 0, 4]) { c.beginPath(); c.moveTo(_cx, -6); c.lineTo(_cx * 1.4, -13); c.stroke(); }
+      } else if (_cls === 'druid') { // v3436 acorn pouch + sprout
+        c.fillStyle = '#a16207'; c.strokeStyle = outline; c.lineWidth = 1.1;
+        c.beginPath(); c.ellipse(0, 2, 6.5, 8, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.fillStyle = '#365314'; c.beginPath(); c.ellipse(0, -5, 6.5, 3, 0, Math.PI, Math.PI * 2); c.fill();
+        c.strokeStyle = '#4ade80'; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, -7); c.quadraticCurveTo(1, -12, 5, -13); c.stroke();
       }
       c.restore();
     } else {
@@ -8832,6 +8902,35 @@
       c.beginPath(); c.moveTo(9, -11); c.quadraticCurveTo(17, -16, 15, -6); c.quadraticCurveTo(11, -7, 9, -11); c.closePath(); c.fill(); c.stroke(); // leaf pin
       c.restore();
     }
+    if (_cls === 'cleric') { // v3431 halo ring
+      c.save(); c.translate(D.face * 0.35, -68); c.strokeStyle = '#fde047'; c.lineWidth = 2.6; c.shadowColor = '#fde047'; c.shadowBlur = 7;
+      c.beginPath(); c.ellipse(0, 0, 9, 3, 0, 0, Math.PI * 2); c.stroke(); c.restore();
+    } else if (_cls === 'assassin') { // v3432 dark hood + lower mask (face/eyes stay visible)
+      c.save(); c.translate(D.face * 0.35, -51);
+      c.strokeStyle = '#1e1b4b'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.arc(0, 0, 13.8, Math.PI * 0.9, Math.PI * 2.1); c.stroke();
+      if (!D.back) { c.fillStyle = '#312e81'; c.beginPath(); c.ellipse(D.face * 0.6, 8.5, 8.5, 4.2, 0, 0, Math.PI); c.fill(); }
+      c.restore();
+    } else if (_cls === 'lancer') { // v3433 red plume crest
+      c.save(); c.translate(D.face * 0.35, -60); c.fillStyle = '#dc2626'; c.strokeStyle = outline; c.lineWidth = 0.9;
+      c.beginPath(); c.moveTo(-3, 0); c.quadraticCurveTo(-2, -13, 7, -16); c.quadraticCurveTo(4, -8, 4, 0); c.closePath(); c.fill(); c.stroke(); c.restore();
+    } else if (_cls === 'berserker') { // v3434 horned band
+      c.save(); c.translate(D.face * 0.35, -58);
+      c.strokeStyle = '#e7e5e4'; c.lineWidth = 3.4; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(-9, 0); c.quadraticCurveTo(-16, -3, -17, -11); c.stroke();
+      c.beginPath(); c.moveTo(9, 0); c.quadraticCurveTo(16, -3, 17, -11); c.stroke();
+      c.fillStyle = '#78350f'; c.fillRect(-11, -2.5, 22, 4.5); c.restore();
+    } else if (_cls === 'bard') { // v3435 feather cap
+      c.save(); c.translate(D.face * 0.35, -59);
+      c.fillStyle = '#0f766e'; c.strokeStyle = outline; c.lineWidth = 1;
+      c.beginPath(); c.ellipse(0, 0, 13, 4.5, 0, Math.PI, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = '#f472b6'; c.beginPath(); c.moveTo(9, -3); c.quadraticCurveTo(18, -13, 15, -4); c.quadraticCurveTo(12, -2, 9, -3); c.closePath(); c.fill(); c.restore();
+    } else if (_cls === 'druid') { // v3436 antler circlet
+      c.save(); c.translate(D.face * 0.35, -59);
+      c.strokeStyle = '#a16207'; c.lineWidth = 2.6; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(-8, 0); c.quadraticCurveTo(-14, -5, -15, -13); c.moveTo(-12, -7); c.lineTo(-17, -9); c.stroke();
+      c.beginPath(); c.moveTo(8, 0); c.quadraticCurveTo(14, -5, 15, -13); c.moveTo(12, -7); c.lineTo(17, -9); c.stroke();
+      c.strokeStyle = '#365314'; c.lineWidth = 3; c.beginPath(); c.arc(0, 2, 12, Math.PI * 1.05, Math.PI * 1.95); c.stroke(); c.restore();
+    }
     if (o.helmetRarity) { // helmet crest tint band
       c.save(); c.fillStyle = (typeof RARITIES !== 'undefined' && RARITIES[o.helmetRarity]) ? RARITIES[o.helmetRarity].color : '#fde047';
       c.beginPath(); c.ellipse(D.face * 0.35, -61, 8, 3, 0, Math.PI, Math.PI * 2); c.fill(); c.restore();
@@ -8885,7 +8984,7 @@
     c.fill();
 
     // v3393 vanguard per-frame rig batch 1 (local + remote same standard)
-    if ((clsId === 'vanguard' || clsId === 'mage' || clsId === 'ranger') && !(player.deadTimer > 0 && scale >= 1.0 && !opts)) { // v3412 v3413 rig classes
+    if (['vanguard','mage','ranger','cleric','assassin','lancer','berserker','bard','druid'].includes(clsId) && !(player.deadTimer > 0 && scale >= 1.0 && !opts)) { // v3431-v3436 all 9 classes rig
       const _o = opts || {};
       const _d8 = _o.dir8 || (scale >= 1.2 && player.facing8) || ({ down: 's', up: 'n', left: 'w', right: 'e' }[facing] || 's');
       const _act = hurtAnim > 0 ? 'hurt' : swingAnim > 0 ? 'attack' : castAnim > 0 ? 'cast' : walkAnim > 0.01 ? 'walk' : 'idle';
@@ -11989,7 +12088,7 @@
           st.atkTimer = def.cd;
           st.swingAnim = 0.24;
           const mdmg = Math.max(1, Math.round(d.atk * def.atkMult));
-          dealDamage(_target, mdmg, false, 0.08);
+          dealDamage(_target, mdmg, false, 0.08, 'ai'); // v3437 AI party
           spawnBurst(_target.gx, _target.gy, def.color, 3, 60, 'orb');
         }
       } else {
@@ -12016,7 +12115,7 @@
             st.swingAnim = 0.24;
             st.facing = getFacingFromDelta(m.gx - st.gx, m.gy - st.gy);
             const mdmg = Math.max(1, Math.round(d.atk * def.atkMult));
-            dealDamage(m, mdmg, false, 0.08);
+            dealDamage(m, mdmg, false, 0.08, 'ai'); // v3437 AI party
             spawnBurst(m.gx, m.gy, def.color, 3, 60, 'orb');
           }
         }
@@ -14397,11 +14496,14 @@
       row('⚔️ 累計討伐', (ls.kills||0).toLocaleString()) + row('👑 累計 BOSS 討伐', (ls.boss||0).toLocaleString())
       + row('🔨 累計強化', (ls.enhance||0).toLocaleString()) + row('🛡️ 目前攻 / 防', `${d.atk||0} / ${d.def||0}`)
       + row('👕 總裝備評分', Math.round(gear).toLocaleString()) + row('📖 圖鑑種類', Object.keys(player.kills || {}).length + ' 種') // v3167 + row('⏱️ 本次登入時間', mins + ' 分鐘')
+      + (() => { const ds = player.dmgStats || {}; const tot = (ds.player||0)+(ds.pet||0)+(ds.ai||0); const pct = v => tot ? Math.round((v||0)/tot*100) : 0; return row('🗡️ 本人傷害', `${(ds.player||0).toLocaleString()}（${pct(ds.player)}%・${ds.playerHits||0} 擊）`) + row('🐾 寵物傷害', `${(ds.pet||0).toLocaleString()}（${pct(ds.pet)}%・${ds.petHits||0} 擊）`) + row('🤝 AI 隊友傷害', `${(ds.ai||0).toLocaleString()}（${pct(ds.ai)}%・${ds.aiHits||0} 擊）`); })() // v3438 damage attribution
+      + `<div class="list-row"><div style="font-weight:800;color:#92400e;font-size:12px;">🧹 傷害統計</div><button data-dmg-reset="1" class="metal-btn" style="padding:6px 12px;font-size:11px;">重置</button></div>`
       + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🌦️ 天氣與晝夜特效</div><div style="font-size:10px;color:#5c4228;">依地圖下雪／花瓣／火星／雨，夜晚色調變化</div></div><button data-weather-toggle="1" class="metal-btn" style="padding:6px 12px;font-size:11px;">${player.weatherOn === false ? '已關閉' : '已開啟'}</button></div>`
       + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🩸 低血量警告邊框</div><div style="font-size:10px;color:#5c4228;">血量低於 25% 時畫面邊緣紅色脈動</div></div><button data-lowhp-toggle="1" class="metal-btn" style="padding:6px 12px;font-size:11px;">${player.lowHpWarn === false ? '已關閉' : '已開啟'}</button></div>`,
       (body) => {
         body.querySelectorAll('[data-weather-toggle]').forEach(b => b.addEventListener('click', () => { player.weatherOn = player.weatherOn === false ? true : false; if (currentAccount) saveCurrentAccount(true); openBattleStatsModal(); }));
         body.querySelectorAll('[data-lowhp-toggle]').forEach(b => b.addEventListener('click', () => { player.lowHpWarn = player.lowHpWarn === false ? true : false; if (currentAccount) saveCurrentAccount(true); openBattleStatsModal(); }));
+        body.querySelectorAll('[data-dmg-reset]').forEach(b => b.addEventListener('click', () => { player.dmgStats = { player: 0, pet: 0, ai: 0, playerHits: 0, petHits: 0, aiHits: 0 }; if (currentAccount) saveCurrentAccount(true); openBattleStatsModal(); })); // v3438
       });
   }
 
@@ -15400,6 +15502,7 @@
       daily: player.daily && typeof player.daily === 'object' ? JSON.parse(JSON.stringify(player.daily)) : null, // v3095
       festTitle: player.festTitle || '', // v3096
       lifeStats: player.lifeStats && typeof player.lifeStats === 'object' ? JSON.parse(JSON.stringify(player.lifeStats)) : null, // v3097
+      dmgStats: player.dmgStats && typeof player.dmgStats === 'object' ? JSON.parse(JSON.stringify(player.dmgStats)) : null, // v3437
       achClaimed: Array.isArray(player.achClaimed) ? player.achClaimed.slice() : [], // v3097
       lifeSkills: player.lifeSkills && typeof player.lifeSkills === 'object' ? JSON.parse(JSON.stringify(player.lifeSkills)) : null, // v3100
       mailClaimed: Array.isArray(player.mailClaimed) ? player.mailClaimed.slice() : [], // v3101
@@ -15549,6 +15652,7 @@
     player.daily = data.daily && typeof data.daily === 'object' ? data.daily : null; // v3095
     player.festTitle = typeof data.festTitle === 'string' ? data.festTitle.slice(0, 24) : ''; // v3096
     player.lifeStats = data.lifeStats && typeof data.lifeStats === 'object' ? data.lifeStats : null; // v3097
+    player.dmgStats = data.dmgStats && typeof data.dmgStats === 'object' ? data.dmgStats : null; // v3437
     player.achClaimed = Array.isArray(data.achClaimed) ? data.achClaimed.slice() : []; // v3097
     player.lifeSkills = data.lifeSkills && typeof data.lifeSkills === 'object' ? data.lifeSkills : null; // v3100
     player.mailClaimed = Array.isArray(data.mailClaimed) ? data.mailClaimed.slice() : []; // v3101
@@ -21081,7 +21185,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3426–v3430（2026-12-28）', '・<b>裝備存檔安全</b>：鎖定裝備不會被一鍵出售／全售／單件出售／掛機自動出售賣掉，背包每件可直接 🔒 鎖定；價格異常整筆取消不扣裝備不動金幣，舊起始武器補上售價，金幣永不變 NaN。・遠距點 NPC 後改點地面／手動移動／換目標／換圖／死亡會取消舊互動，不再經過時自動開面板。・卸下武器後手上真的空手（法杖／弓同），名牌血條再上移不遮臉。・旋風破換圖停止結算；聖盾普攻擴為 6 幀×8 方向共 48 姿勢（蓄力→命中→收招）。') + card('📰 v3423–v3425（2026-12-28）', '・雲端存檔再修：單件裝備數值超上限或背包過滿不再整包拒絕存檔（改自動修正到上限／保留最強 300 件）；存檔衝突訊息顯示具體原因，自癒失敗也顯示階段，方便定位。') + card('📰 v3420–v3422（2026-12-28）', '・雲端存檔自癒再修：改為逐角色合併（等級取高、金幣鑽石信仰取高、雲端獨有角色補回）後重存，解決新建分身起始金幣造成自癒被擋、雲端長期未確認的問題；合併結果同步回本機。') + card('📰 v3417–v3419（2026-12-28）', '・<b>雲端存檔衝突自動修復</b>：因交易所／其他分頁造成存檔版本漂移時，會自動重新對齊版本並在不遺失進度的前提下重存，不再永久顯示「雲端未確認」；按「立即存檔／切換角色」也會主動重試修復。商城「‹ 返回」移到標題列最左。') + card('📰 v3414–v3416（2026-12-28）', '・實機複驗修復：從「更多」打開面板後點「‹ 返回」現在真的回到更多選單（原點擊被誤判為點選單外而全關，Esc 原本正常）；星辰法師尖帽加高＋金星帽尖更明顯；「切換角色」雲端存檔未確認時改為詢問是否仍要切換（本機進度已保存），不再永久卡住，「立即存檔」也會同步確認雲端。') + card('📰 v3411–v3413（2026-12-28）', '・<b>「更多」子面板補上回到上一頁</b>：從更多選單打開商城／排行榜等面板後，左上「‹ 返回」、Esc 與手機返回手勢都會回到更多選單，不再只能關閉重開。・<b>星辰法師／疾風遊俠逐格動畫</b>：八方向（正／斜／側／背各自幾何）× 待機4／走路6／普攻4／受傷2／施法2 幀，法師法袍星杖法書尖帽、遊俠斗篷弓箭袋兜帽一眼可辨，自己與同屏其他玩家同一套。') + card('📰 v3408–v3410（2026-12-28）', '・標題畫面右上按鈕加上瀏海安全區間距、封面提示顯示目前版本號；選角頂部返回／登出按鈕不被擠壓消失。') +
+        card('📰 v3431–v3439（2026-12-28）', '・<b>九職業逐格動畫全到齊</b>：光輝牧師（聖槌／祈禱書／光環）、暗影刺客（雙匕首／兜帽面罩）、龍魂槍師（龍槍旗／小圓盾／紅纓）、狂戰士（戰斧／獸爪護腕／牛角帶）、吟遊詩人（魯特琴／歌譜／羽毛帽）、德魯伊（鹿角杖／橡實袋／鹿角環）加入八方向×待機4／走路6／普攻6／受傷2／施法2 逐幀 rig，自己與同屏其他玩家同一套，卸武器空手一致。・<b>戰鬥統計分開記錄傷害來源</b>：本人／寵物／AI 隊友各自總傷害、佔比與命中次數，隨存檔保存，可一鍵重置。') + card('📰 v3426–v3430（2026-12-28）', '・<b>裝備存檔安全</b>：鎖定裝備不會被一鍵出售／全售／單件出售／掛機自動出售賣掉，背包每件可直接 🔒 鎖定；價格異常整筆取消不扣裝備不動金幣，舊起始武器補上售價，金幣永不變 NaN。・遠距點 NPC 後改點地面／手動移動／換目標／換圖／死亡會取消舊互動，不再經過時自動開面板。・卸下武器後手上真的空手（法杖／弓同），名牌血條再上移不遮臉。・旋風破換圖停止結算；聖盾普攻擴為 6 幀×8 方向共 48 姿勢（蓄力→命中→收招）。') + card('📰 v3423–v3425（2026-12-28）', '・雲端存檔再修：單件裝備數值超上限或背包過滿不再整包拒絕存檔（改自動修正到上限／保留最強 300 件）；存檔衝突訊息顯示具體原因，自癒失敗也顯示階段，方便定位。') + card('📰 v3420–v3422（2026-12-28）', '・雲端存檔自癒再修：改為逐角色合併（等級取高、金幣鑽石信仰取高、雲端獨有角色補回）後重存，解決新建分身起始金幣造成自癒被擋、雲端長期未確認的問題；合併結果同步回本機。') + card('📰 v3417–v3419（2026-12-28）', '・<b>雲端存檔衝突自動修復</b>：因交易所／其他分頁造成存檔版本漂移時，會自動重新對齊版本並在不遺失進度的前提下重存，不再永久顯示「雲端未確認」；按「立即存檔／切換角色」也會主動重試修復。商城「‹ 返回」移到標題列最左。') + card('📰 v3414–v3416（2026-12-28）', '・實機複驗修復：從「更多」打開面板後點「‹ 返回」現在真的回到更多選單（原點擊被誤判為點選單外而全關，Esc 原本正常）；星辰法師尖帽加高＋金星帽尖更明顯；「切換角色」雲端存檔未確認時改為詢問是否仍要切換（本機進度已保存），不再永久卡住，「立即存檔」也會同步確認雲端。') + card('📰 v3411–v3413（2026-12-28）', '・<b>「更多」子面板補上回到上一頁</b>：從更多選單打開商城／排行榜等面板後，左上「‹ 返回」、Esc 與手機返回手勢都會回到更多選單，不再只能關閉重開。・<b>星辰法師／疾風遊俠逐格動畫</b>：八方向（正／斜／側／背各自幾何）× 待機4／走路6／普攻4／受傷2／施法2 幀，法師法袍星杖法書尖帽、遊俠斗篷弓箭袋兜帽一眼可辨，自己與同屏其他玩家同一套。') + card('📰 v3408–v3410（2026-12-28）', '・標題畫面右上按鈕加上瀏海安全區間距、封面提示顯示目前版本號；選角頂部返回／登出按鈕不被擠壓消失。') +
         card('📰 v3405–v3407（2026-12-28）', '・選角「進入遊戲」按鈕不再被擠成直排；目標血條在怪物死亡瞬間立即消失不再停在 1 血；聖盾戰士握劍手掌改膚色手掌＋四指＋拇指包住劍柄；跨地圖轉場改柔和淡入不再閃全黑畫面。') +
         card('📰 v3402–v3404（2026-12-28）', '・<b>選角畫面頂部溢出修復（真機回報）</b>：直式時角色欄位／登出按鈕不再跑出畫面外——選角、創角、登入頁全部加上瀏海安全區間距，內容過高改可捲動不裁切頂部，頂部列固定可見，底部資訊卡再加一顆「登出帳號（切換帳號）」按鈕一定按得到；直式角色欄位縮小一屏看完。') +
         card('📰 v3399–v3401（2026-12-28）', '・<b>名牌不再遮臉＋朝向平滑</b>：頭頂名字/血條上移到頭頂上方，眼睛頭髮看得見；八方向朝向改累積移動方向判定，點地尋路左右移動會正確轉成側面；劍柄加握指紋路。') +
@@ -21646,7 +21750,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3430; // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3439; // v3439 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
