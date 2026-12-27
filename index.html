@@ -5647,6 +5647,23 @@
     const mult = 1 + (Number(it.plus) || 0) * 0.12;
     return ((it.atk || 0) * 3.0 + (it.def || 0) * 2.2 + (it.hp || 0) * 0.25 + (it.mp || 0) * 0.2) * mult;
   }
+  // v3213: bag full + better drop -> sell weakest unlocked bag item to make
+  // room instead of auto-selling the better drop itself.
+  function makeRoomForBetter(newIt) {
+    if (player.inventory.length < getBagMax()) return true;
+    const locked = new Set((Array.isArray(player.lockedUids) ? player.lockedUids : []).map(String));
+    let worstIdx = -1, worstScore = Infinity;
+    player.inventory.forEach((it, i) => {
+      if (!it || locked.has(String(it.uid)) || it.rarity === 'legend' || it.risk === 'death-drop') return;
+      const sc = getEquipScore(it);
+      if (sc < worstScore) { worstScore = sc; worstIdx = i; }
+    });
+    if (worstIdx < 0 || worstScore >= getEquipScore(newIt)) return false;
+    const sold = player.inventory.splice(worstIdx, 1)[0];
+    player.gold += Math.max(1, Number(sold.price) || 1);
+    toast(`🎒 背包已滿：自動售出最弱裝備【${sold.name}】騰出空間保留更強裝備`, '#fde68a');
+    return true;
+  }
   function getEquipDeltaText(newIt, oldIt) {
     const nm = 1 + (Number(newIt.plus) || 0) * 0.12;
     const om = oldIt ? (1 + (Number(oldIt.plus) || 0) * 0.12) : 1;
@@ -7727,7 +7744,7 @@
       } else if (dr.kind === 'item') {
         const _curEq = player.equip[dr.item.slot];
         const _isBetter = getEquipScore(dr.item) > getEquipScore(_curEq);
-        if (player.inventory.length < getBagMax()) {
+        if (player.inventory.length < getBagMax() || (_isBetter && makeRoomForBetter(dr.item))) { // v3213
           if (_isBetter && autoHunt && autoHuntCfg.autoEquipBetter && dr.item.risk !== 'death-drop') {
             if (_curEq) player.inventory.push(_curEq);
             player.equip[dr.item.slot] = dr.item;
@@ -7844,6 +7861,10 @@
     }
 
     // Loot pickup
+    while (drops.length > 140) { // v3214 cap ground drops (perf/memory)
+      const gi = drops.findIndex(d => d.kind !== 'item');
+      drops.splice(gi >= 0 ? gi : 0, 1);
+    }
     for (let i = drops.length - 1; i >= 0; i--) {
       const dr = drops[i]; dr.bob += dt * 4;
       if (Math.hypot(dr.gx - player.gx, dr.gy - player.gy) < (autoHunt ? 1.8 : 0.95)) {
@@ -7853,7 +7874,7 @@
         else if (dr.kind === 'item') {
           const _curEq = player.equip[dr.item.slot];
           const _isBetter = getEquipScore(dr.item) > getEquipScore(_curEq);
-          if (player.inventory.length < getBagMax()) {
+          if (player.inventory.length < getBagMax() || (_isBetter && makeRoomForBetter(dr.item))) { // v3213
             if (_isBetter && autoHunt && autoHuntCfg.autoEquipBetter && dr.item.risk !== 'death-drop') {
               if (_curEq) player.inventory.push(_curEq);
               player.equip[dr.item.slot] = dr.item;
@@ -19474,7 +19495,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3212（2026-12-27）', '・升級當下立即存檔同步雲端。') + card('📰 v3211（2026-12-27）', '・任務自動尋路新增卡住看門狗：無進展自動重新規劃，仍卡住會停止並提示手動移動，不再無限頂牆。') + card('📰 v3210（2026-12-27）', '・切換背景／關閉頁面時立即存檔同步，手機被系統回收也不遺失進度。') + card('📰 v3209（2026-12-27）', '・HUD 頭像不再重複載入造成介面閃爍。') + card('📰 v3208（2026-12-27）', '・頂部 HUD 加上瀏海安全區間距，不再與手機系統列重疊。') + card('📰 v3207（2026-12-27）', '・修復<b>改密碼只改本機</b>：現在真的改雲端密碼（需輸入目前密碼，快速帳號預設 guest_pass），登出後用新密碼登入。') + card('📰 v3206（2026-12-27）', '・更強裝備提醒上移至技能列上方並縮短顯示，不再擋快捷鍵。') + card('📰 v3205（2026-12-27）', '・區域橫幅手機版縮小下移、顯示更短，不再蓋任務／血條；寵物站位拉開、標籤錯層，不與角色名字重疊。') + card('📰 v3204（2026-12-27）', '・修復聊天／搜尋打字時快捷鍵誤觸（開背包、喝藥、空白攻擊）與切換視窗後移動鍵卡住。') + card('📰 v3203（2026-12-27）', '・世界王介面收合後改為<b>小膠囊</b>（王名＋血量%＋倒數＋展開），不再遮住任務面板；收合偏好會記住。') + card('📰 v3202（2026-12-27）', '・「更多」選單依<b>分類分組</b>：裝備養成／寵物坐騎／角色成長／每日每週／社交公會／生活／其他，搜尋保留。') + card('📰 v3201（2026-12-27）', '・修復更新後雲端等級低於本機<b>不能登入</b>：存檔衝突不再擋登入，自動保留進度較高的角色並同步回雲端，本機角色也會匯入空欄位。') + card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3215（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') + card('📰 v3214（2026-12-27）', '・地面掉落物上限保護，長時間掛機不卡頓。') + card('📰 v3213（2026-12-27）', '・背包已滿打到更強裝備時，改自動售出背包最弱（未鎖定）裝備騰空間，不再把更強裝備賣掉。') + card('📰 v3212（2026-12-27）', '・升級當下立即存檔同步雲端。') + card('📰 v3211（2026-12-27）', '・任務自動尋路新增卡住看門狗：無進展自動重新規劃，仍卡住會停止並提示手動移動，不再無限頂牆。') + card('📰 v3210（2026-12-27）', '・切換背景／關閉頁面時立即存檔同步，手機被系統回收也不遺失進度。') + card('📰 v3209（2026-12-27）', '・HUD 頭像不再重複載入造成介面閃爍。') + card('📰 v3208（2026-12-27）', '・頂部 HUD 加上瀏海安全區間距，不再與手機系統列重疊。') + card('📰 v3207（2026-12-27）', '・修復<b>改密碼只改本機</b>：現在真的改雲端密碼（需輸入目前密碼，快速帳號預設 guest_pass），登出後用新密碼登入。') + card('📰 v3206（2026-12-27）', '・更強裝備提醒上移至技能列上方並縮短顯示，不再擋快捷鍵。') + card('📰 v3205（2026-12-27）', '・區域橫幅手機版縮小下移、顯示更短，不再蓋任務／血條；寵物站位拉開、標籤錯層，不與角色名字重疊。') + card('📰 v3204（2026-12-27）', '・修復聊天／搜尋打字時快捷鍵誤觸（開背包、喝藥、空白攻擊）與切換視窗後移動鍵卡住。') + card('📰 v3203（2026-12-27）', '・世界王介面收合後改為<b>小膠囊</b>（王名＋血量%＋倒數＋展開），不再遮住任務面板；收合偏好會記住。') + card('📰 v3202（2026-12-27）', '・「更多」選單依<b>分類分組</b>：裝備養成／寵物坐騎／角色成長／每日每週／社交公會／生活／其他，搜尋保留。') + card('📰 v3201（2026-12-27）', '・修復更新後雲端等級低於本機<b>不能登入</b>：存檔衝突不再擋登入，自動保留進度較高的角色並同步回雲端，本機角色也會匯入空欄位。') + card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3185（2026-12-27）', '・新增<b>🏰 公會捐獻</b>（更多選單，每日）。') +
         card('📰 v3184（2026-12-27）', '・新增<b>🐾 寵物心情</b>（更多選單，每日互動）。') +
         card('📰 v3183（2026-12-27）', '・新增<b>🐴 坐騎特訓</b>（更多選單，每日）。') +
@@ -20021,7 +20042,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3212; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3215; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
