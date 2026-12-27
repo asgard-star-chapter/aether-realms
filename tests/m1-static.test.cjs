@@ -569,7 +569,7 @@ test('rotating world events (v3114)', () => {
   assert.match(index, /data-mm="wevent"/);
   assert.match(index, /const WORLD_EVENTS = \[/);
   assert.match(index, /worldEventClaimed: player\.worldEventClaimed/);
-  assert.match(index, /APP_RES_VERSION = 3120/);
+  assert.match(index, /APP_RES_VERSION = 3126/);
 });
 
 test('guild name persisted (v3115)', () => {
@@ -601,5 +601,38 @@ test('escort caravan daily (v3120)', () => {
   assert.match(index, /data-mm="escort"/);
   assert.match(index, /function openEscortModal/);
   assert.match(index, /escort: player\.escort/);
-  assert.match(index, /APP_RES_VERSION = 3120/);
+  assert.match(index, /APP_RES_VERSION = 3126/);
+});
+
+test('aura transmog drawn and persisted (v3121)', () => {
+  assert.match(index, /data-mm="aura"/);
+  assert.match(index, /const AURAS = \[/);
+  assert.match(index, /player\.auraColor/);
+  assert.match(index, /auraId: player\.auraId/);
+});
+test('daily dungeon tiers (v3122)', () => {
+  assert.match(index, /data-mm="dungeon"/);
+  assert.match(index, /function openDungeonModal/);
+  assert.match(index, /dungeon: player\.dungeon/);
+});
+test('npc bonds daily (v3123)', () => {
+  assert.match(index, /data-mm="bond"/);
+  assert.match(index, /const BONDS = \[/);
+  assert.match(index, /bonds: player\.bonds/);
+});
+test('territory building daily income (v3124)', () => {
+  assert.match(index, /data-mm="territory"/);
+  assert.match(index, /function openTerritoryModal\(\)/);
+  assert.match(index, /territory: player\.territory/);
+});
+test('garden planting harvest timer (v3125)', () => {
+  assert.match(index, /data-mm="garden"/);
+  assert.match(index, /4 \* 3600000/);
+  assert.match(index, /garden: player\.garden/);
+});
+test('title collection equip (v3126)', () => {
+  assert.match(index, /data-mm="titles"/);
+  assert.match(index, /const TITLES = \[/);
+  assert.match(index, /player\.festTitle = t\.name/);
+  assert.match(index, /APP_RES_VERSION = 3126/);
 });
