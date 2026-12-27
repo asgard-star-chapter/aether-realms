@@ -70,3 +70,14 @@ test('recovery import bypasses gain caps but not revision/field checks (v3201)',
   const bad = make(999, 120); bad.__recoveryImport = true;
   assert.throws(() => assertSafeWrite(null, bad, null), { code: 'SAVE_CONFLICT' });
 });
+
+test('null gold (NaN serialized) never overwrites + price normalized (v3426)', () => {
+  const bad = make(2, 612); bad.characters[0].gold = null;
+  assert.throws(() => assertSafeWrite({ data: make(2, 612), updatedAt: 5 }, bad, 5), { code: 'SAVE_CONFLICT' });
+  const legacy = make(2, 612);
+  legacy.characters[0].inventory = [{ name: '晨曦長劍', lv: 1, atk: 5 }];
+  legacy.characters[0].equip = { weapon: { name: '晨曦長劍', lv: 1, price: 'x' } };
+  assert.doesNotThrow(() => assertSafeWrite({ data: make(2, 612), updatedAt: 5 }, legacy, 5));
+  assert.equal(legacy.characters[0].inventory[0].price, 44);
+  assert.equal(legacy.characters[0].equip.weapon.price, 44);
+});
