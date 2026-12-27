@@ -12327,8 +12327,10 @@
       });
       body.querySelector('#partyAiHoldBtn')?.addEventListener('click', () => { // v3468
         player.partyAiMode = 'hold';
+        if (autoHunt) { autoHunt = false; try { updateAutoBtn(); } catch (e) {} } // v3472 hold pauses auto hunt
+        if (autoQuest) { try { stopAutoQuest(); } catch (e) {} } // v3472 quest nav would re-enable hunt
         if (currentAccount) saveCurrentAccount(true);
-        toast('✋ AI 隊友已切換為「待命不攻擊」（只跟隨、不搶怪）', '#cbd5e1');
+        toast('✋ AI 隊友待命不攻擊（只跟隨、不搶怪；自動狩獵已暫停）', '#cbd5e1'); // v3472
         openPartyModal();
       });
       body.querySelector('#partyAiUnlockBtn')?.addEventListener('click', () => {
@@ -13063,7 +13065,7 @@
 
   function updateTargetBar() {
     const wrap = document.getElementById('targetBarWrap');
-    const m = entities.find(e => e.uid === player.targetId) || (currentMapId === 'sanctum' ? entities[0] : null);
+    const m = entities.find(e => String(e.uid) === String(player.targetId)) || (currentMapId === 'sanctum' ? entities[0] : null); // v3470 uid type-safe target bar
     if (!m || m.hp <= 0) { wrap.classList.add('hidden'); return; } // v3406 dead target bar hides at once, no 1hp linger
     wrap.classList.remove('hidden');
     document.getElementById('targetName').textContent = m.name;
@@ -15098,7 +15100,7 @@
         if (k === 'muteToasts') player.muteToasts = !player.muteToasts;
         else if (k === 'sound') { if (typeof AudioFX !== 'undefined') AudioFX.muted = !AudioFX.muted; const b = document.getElementById('btnMute'); if (b) b.textContent = AudioFX.muted ? '🔇' : '🔊'; }
         else if (['weatherOn','lowHpWarn','vibrateOn','wbRemind'].includes(k)) player[k] = player[k] === false ? true : false;
-        else if (k === 'autoSummon') { autoHuntCfg.autoSummon = autoHuntCfg.autoSummon === false ? true : false; petAssist = autoHuntCfg.autoSummon; }
+        else if (k === 'autoSummon') { autoHuntCfg.autoSummon = autoHuntCfg.autoSummon === false ? true : false; petAssist = autoHuntCfg.autoSummon; try { renderSkillBar(); } catch (e) {} } // v3471
         else if (k === 'autoLootPet') { const on = !((player.petAutoLoot !== false) && (autoHuntCfg.autoLootPet !== false)); player.petAutoLoot = on; autoHuntCfg.autoLootPet = on; }
         else autoHuntCfg[k] = !autoHuntCfg[k];
         save(); openSettingsModal(tab);
@@ -17640,7 +17642,7 @@
       </div>
       ${cards}`, (body) => {
       body.querySelector('#btnTogglePetAssist')?.addEventListener('click', () => { // v3250 was dead button
-        petAssist = !petAssist; autoHuntCfg.autoSummon = petAssist; try { saveAutoHuntCfg(); } catch (e) {}
+        petAssist = !petAssist; autoHuntCfg.autoSummon = petAssist; try { saveAutoHuntCfg(); } catch (e) {} try { renderSkillBar(); } catch (e) {} // v3471 sync pet button title
         toast(petAssist ? '⚔️ 寵物自動助戰已開啟' : '已關閉寵物自動助戰', '#86efac'); openPetModal();
       });
       body.querySelector('#togglePetLootBtn')?.addEventListener('click', () => {
@@ -18104,7 +18106,8 @@
       cancelPendingNpc(); // v3427 lock change cancels NPC intent
       player.targetId = pick.uid;
       player.facing = getFacingFromDelta(pick.gx - player.gx, pick.gy - player.gy);
-      toast(`🎯 鎖定【${pick.name || '魔物'}】Lv.${pick.lv || '?'}`, '#fde047');
+      toast(`🎯 鎖定【${pick.name || '魔物'}】Lv.${pick.lv || '?'}（${Math.max(0, Math.ceil(pick.hp))}/${pick.maxHp}）`, '#fde047'); // v3470 numeric hp on lock
+      try { updateTargetBar(); } catch (e) {} // v3470 show bar at once
     }
     window.addEventListener('keydown', (e) => {
       // v3204: typing in any input (chat/search/forms) must not trigger
@@ -21345,6 +21348,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3470–v3472（2026-12-28）', '・Tab／R 鎖定立即顯示目標數字血量框，鎖定提示也帶血量（例如 54/54），只鎖定不攻擊一眼可確認。・寵物助戰開關後技能列寵技說明同步更新。・切換 AI「待命不攻擊」時一併暫停自動狩獵與任務自動尋路（任務抵達會自動開狩獵），待命期間不再有自動擊殺來源。') +
         card('📰 v3467–v3469（2026-12-28）', '・修復<b>寵物助戰關閉只停技能、普攻仍自動打怪</b>：關閉後寵物完全不攻擊（拾取不受影響）。・AI 隊友新增<b>「✋ 待命不攻擊」</b>模式（組隊面板切換、隨存檔保存）：只跟隨、不攻擊不放增益，不再搶怪，方便自己練功或驗證戰鬥。') +
         card('📰 v3464–v3466（2026-12-28）', '・裝備 uid 比對全面改字串一致：外來裝備（交易／交易所取得）點「裝備」、更強裝備提醒一鍵裝備、分解移除都不再因 uid 型別不同失效或誤傷。・聖盾戰士圖集施法時腳下出現旋轉魔法陣＋星光環繞、身體微微浮起（正式施法幀仍待 168 幀規格補齊）。') +
         card('📰 v3460–v3463（2026-12-28）', '・<b>聖盾戰士正式手繪圖集第一批</b>：原創 3.5 頭身粉髮聖盾騎士，八方向待機／走路／普攻 6 幀／受傷共 144 幀圖集進遊戲（本地與連線玩家同標準，劍握在手掌、盾牌遮擋與披風分層）；施法暫用舉劍幀，168 幀規格與其他職業圖集尚未完成，不宣稱美術全完成。卸下武器仍顯示空手，自訂髮色時退回逐格人物保留外觀。') + card('📰 v3457–v3459（2026-12-28）', '・強化費用與經驗祝福讀檔數值加上安全上限，異常價格／祝福數值不會讓費用或加成失控；倉庫會顯示鎖定狀態（取出仍保持鎖定），換裝預設組編號比對更穩。') + card('📰 v3454–v3456（2026-12-28）', '・<b>人物美術細節加強</b>：九職業八方向逐格人物加上披風明暗與背面徽記、胸甲光影與領口金邊、肩甲 rim light、護膝與靴面高光、劍身血槽、盾面反光與鉚釘、眼睛瞳孔與睫毛線；仍為程式逐格 rig，正式手繪圖集未完成，不宣稱美術完成。<br/>・<b>分解與祝福安全</b>：裝備分解改用與出售相同的安全價格驗證，異常價格不會讓金幣異常；已有 +20% 經驗祝福時購買 +10% 不再把加成降掉，會先擋下提示。') + card('📰 v3452–v3453（2026-12-28）', '・<b>裝備編號不再撞號</b>：從交易所買到或玩家交易收到的裝備，若編號與自己已有的裝備重複會自動換新編號；倉庫裡的裝備也納入編號計算，舊存檔若已有重複編號讀檔時自動修復。鎖定／出售／換裝不會再誤傷另一件同編號裝備。') + card('📰 v3450–v3451（2026-12-28）', '・<b>強化名稱不再疊加</b>：舊存檔已強化裝備名稱（如「+6 +5 長劍」）會自動整理成單一前綴，之後強化也不再疊加。<br/>・<b>倉庫取出防超格</b>：背包已滿時不能再從倉庫取出裝備超格，請先清理背包。倉庫裝備也會補齊售價與名稱整理。') + card('📰 v3449（2026-12-28）', '・<b>左向轉身修復</b>：點地往左走停下後不再變回正面（尾段小步不翻面）；鍵盤／搖桿短按方向也會立即轉向對應八方向。') + card('📰 v3446–v3448（2026-12-28）', '・<b>貨幣 NaN 全面防護</b>：金幣／鑽石／信仰／經驗／寶石碎片／星神結晶／團本碎片任一數值異常時自動回復上一個正常值，存檔與畫面永遠不會出現 NaN 或被異常值覆寫。') + card('📰 v3443–v3445（2026-12-28）', '・<b>鎖定裝備保護補齊全路徑</b>：鎖定件現在也不能被上架交易所、放進玩家交易、或當火焰／終極武器合成材料消耗（原僅擋出售與分解）；交易所與交易介面鎖定件顯示 🔒 並停用，伺服器也會拒絕鎖定件上架與交易。') + card('📰 v3441–v3442（2026-12-28）', '・「更多」選單開啟時按 <b>Esc</b> 現在會直接關閉選單（原只能再點一次「更多」）。') + card('📰 v3440（2026-12-28）', '・緊急修復 v3439 主畫面模糊、角色怪物不可見：武器分支多餘括號與法袍行註解誤吞同行程式造成主腳本結構錯位，已修復並加守門測試。') + card('📰 v3431–v3439（2026-12-28）', '・<b>九職業逐格動畫全到齊</b>：光輝牧師（聖槌／祈禱書／光環）、暗影刺客（雙匕首／兜帽面罩）、龍魂槍師（龍槍旗／小圓盾／紅纓）、狂戰士（戰斧／獸爪護腕／牛角帶）、吟遊詩人（魯特琴／歌譜／羽毛帽）、德魯伊（鹿角杖／橡實袋／鹿角環）加入八方向×待機4／走路6／普攻6／受傷2／施法2 逐幀 rig，自己與同屏其他玩家同一套，卸武器空手一致。・<b>戰鬥統計分開記錄傷害來源</b>：本人／寵物／AI 隊友各自總傷害、佔比與命中次數，隨存檔保存，可一鍵重置。') + card('📰 v3426–v3430（2026-12-28）', '・<b>裝備存檔安全</b>：鎖定裝備不會被一鍵出售／全售／單件出售／掛機自動出售賣掉，背包每件可直接 🔒 鎖定；價格異常整筆取消不扣裝備不動金幣，舊起始武器補上售價，金幣永不變 NaN。・遠距點 NPC 後改點地面／手動移動／換目標／換圖／死亡會取消舊互動，不再經過時自動開面板。・卸下武器後手上真的空手（法杖／弓同），名牌血條再上移不遮臉。・旋風破換圖停止結算；聖盾普攻擴為 6 幀×8 方向共 48 姿勢（蓄力→命中→收招）。') + card('📰 v3423–v3425（2026-12-28）', '・雲端存檔再修：單件裝備數值超上限或背包過滿不再整包拒絕存檔（改自動修正到上限／保留最強 300 件）；存檔衝突訊息顯示具體原因，自癒失敗也顯示階段，方便定位。') + card('📰 v3420–v3422（2026-12-28）', '・雲端存檔自癒再修：改為逐角色合併（等級取高、金幣鑽石信仰取高、雲端獨有角色補回）後重存，解決新建分身起始金幣造成自癒被擋、雲端長期未確認的問題；合併結果同步回本機。') + card('📰 v3417–v3419（2026-12-28）', '・<b>雲端存檔衝突自動修復</b>：因交易所／其他分頁造成存檔版本漂移時，會自動重新對齊版本並在不遺失進度的前提下重存，不再永久顯示「雲端未確認」；按「立即存檔／切換角色」也會主動重試修復。商城「‹ 返回」移到標題列最左。') + card('📰 v3414–v3416（2026-12-28）', '・實機複驗修復：從「更多」打開面板後點「‹ 返回」現在真的回到更多選單（原點擊被誤判為點選單外而全關，Esc 原本正常）；星辰法師尖帽加高＋金星帽尖更明顯；「切換角色」雲端存檔未確認時改為詢問是否仍要切換（本機進度已保存），不再永久卡住，「立即存檔」也會同步確認雲端。') + card('📰 v3411–v3413（2026-12-28）', '・<b>「更多」子面板補上回到上一頁</b>：從更多選單打開商城／排行榜等面板後，左上「‹ 返回」、Esc 與手機返回手勢都會回到更多選單，不再只能關閉重開。・<b>星辰法師／疾風遊俠逐格動畫</b>：八方向（正／斜／側／背各自幾何）× 待機4／走路6／普攻4／受傷2／施法2 幀，法師法袍星杖法書尖帽、遊俠斗篷弓箭袋兜帽一眼可辨，自己與同屏其他玩家同一套。') + card('📰 v3408–v3410（2026-12-28）', '・標題畫面右上按鈕加上瀏海安全區間距、封面提示顯示目前版本號；選角頂部返回／登出按鈕不被擠壓消失。') +
@@ -21912,7 +21916,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3469; // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3472; // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
