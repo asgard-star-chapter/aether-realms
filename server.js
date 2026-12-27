@@ -304,6 +304,23 @@ function publicMob(m) {
 function getRoomMobsList(roomKey) {
   const map = roomMobs.get(roomKey);
   if (!map) return [];
+  // v3290 relog guarantee: a joining player must never see an empty map.
+  // Revive overdue respawns immediately; if every mob is dead, revive all.
+  const now = Date.now();
+  let alive = 0;
+  for (const m of map.values()) {
+    if (m.hp <= 0 && m.respawnAt > 0 && now >= m.respawnAt) {
+      m.hp = m.maxHp; m.shield = 0; m.bossPhase70 = false; m.bossPhase35 = false; m.enraged = false;
+      m.respawnAt = 0; m.damageMap.clear(); m.gx = m.homeX; m.gy = m.homeY;
+    }
+    if (m.hp > 0) alive++;
+  }
+  if (alive === 0 && map.size > 0) {
+    for (const m of map.values()) {
+      m.hp = m.maxHp; m.shield = 0; m.bossPhase70 = false; m.bossPhase35 = false; m.enraged = false;
+      m.respawnAt = 0; m.damageMap.clear(); m.gx = m.homeX; m.gy = m.homeY;
+    }
+  }
   const out = [];
   for (const m of map.values()) if (m.hp > 0) out.push(publicMob(m));
   return out;
@@ -315,9 +332,8 @@ function seedRoomMobs(roomKey, rawMobs) {
     // Keep the first seed while monsters are alive or waiting to respawn.
     // If every monster is dead and no respawn is pending, the room would
     // otherwise stay empty forever, so allow a fresh seed to replace it.
-    const now = Date.now();
     for (const m of existing.values()) {
-      if (m.hp > 0 || (m.respawnAt > 0 && m.respawnAt > now)) return false;
+      if (m.hp > 0) return false; // v3290: all-dead room accepts a fresh seed (relog empty-map fix)
     }
   }
   const map = new Map();
@@ -1276,14 +1292,23 @@ wss.on('connection', (ws) => {
       const rawDmg = Math.max(1, Math.min(_dmgCap, Math.round(Number(msg.dmg) || 0)));
       if (!uid || rawDmg <= 0) return;
       const mobs = roomMobs.get(p.roomKey);
-      if (!mobs) return;
-      const m = mobs.get(uid);
-      if (!m || m.hp <= 0) return;
-      // v3254: accept client-reported mob position only within leash of home
-      // (mobs chase players away from spawn; static home pos rejected legit hits)
+      const m = mobs ? mobs.get(uid) : null;
+      if (!m || m.hp <= 0) {
+        // v3290: ghost mob (client/server desync after relog) must not eat
+        // hits forever at hp=1; resync the attacker with the real snapshot.
+        send(ws, { type: 'mobSnapshot', mapId: p.mapId, mobs: getRoomMobsList(p.roomKey) });
+        return;
+      }
+      // v3290: a mob that chased the player far from home is still hittable;
+      // trust the reported position when it is near the attacker (map-clamped).
       const _rgx = Number(msg.gx), _rgy = Number(msg.gy);
-      if (Number.isFinite(_rgx) && Number.isFinite(_rgy) && Math.hypot(_rgx - m.homeX, _rgy - m.homeY) <= 14 && Math.hypot(_rgx - p.gx, _rgy - p.gy) <= 9) { m.gx = _rgx; m.gy = _rgy; }
-      if (Math.hypot(m.gx - p.gx, m.gy - p.gy) > 9) return; // range check
+      if (Number.isFinite(_rgx) && Number.isFinite(_rgy) && Math.hypot(_rgx - p.gx, _rgy - p.gy) <= 10) {
+        m.gx = Math.max(0, Math.min(40, _rgx)); m.gy = Math.max(0, Math.min(40, _rgy));
+      }
+      if (Math.hypot(m.gx - p.gx, m.gy - p.gy) > 10) {
+        send(ws, { type: 'mobUpdate', uid: m.uid, hp: m.hp, maxHp: m.maxHp, shield: m.shield || 0, gx: m.gx, gy: m.gy });
+        return;
+      }
 
       let dmg = rawDmg, shieldBroken = false, phaseShield = false, enragedNow = false;
       if (m.isBoss && m.shield > 0) {
