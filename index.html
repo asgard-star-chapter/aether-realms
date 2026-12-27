@@ -8063,9 +8063,9 @@
           else if (player.atkTimer <= 0) basicAttack(target);
         }
       }
-    } else if (!modalOpen && !map.safe && player.targetId) {
-      const t = entities.find(e => e.uid === player.targetId);
-      if (t && Math.hypot(t.gx - player.gx, t.gy - player.gy) <= CLASSES[player.classId].range + t.r + 0.25 && player.atkTimer <= 0) {
+    } else if (!modalOpen && !map.safe && player.targetId && player._engageUid != null && String(player._engageUid) === String(player.targetId)) { // v3473 lock alone never auto-attacks; explicit engage only
+      const t = entities.find(e => String(e.uid) === String(player.targetId));
+      if (t && t.hp > 0 && Math.hypot(t.gx - player.gx, t.gy - player.gy) <= CLASSES[player.classId].range + t.r + 0.25 && player.atkTimer <= 0) {
         basicAttack(t);
       }
     }
@@ -18077,12 +18077,13 @@
         if (Math.hypot(gx - m.gx, gy - m.gy) < m.r + 0.6) { cancelPendingNpc(); // v3427 retarget cancels NPC intent
           // v3358 stage3: lock and attack are separate - first click only locks
           if (String(player.targetId) !== String(m.uid)) {
-            player.targetId = m.uid;
+            player.targetId = m.uid; player._engageUid = null; // v3474 first click only locks
             player.facing = getFacingFromDelta(m.gx - player.gx, m.gy - player.gy);
             player.facing8 = getFacing8FromDelta(m.gx - player.gx, m.gy - player.gy);
             toast(`🎯 鎖定【${m.name || '魔物'}】Lv.${m.lv || '?'}（再點一次或按空白鍵攻擊）`, '#fde047');
             return;
           }
+          player._engageUid = m.uid; // v3473 explicit attack intent
           if (Math.hypot(player.gx - m.gx, player.gy - m.gy) <= CLASSES[player.classId].range + m.r + 0.25) {
             if (player.atkTimer <= 0) basicAttack(m);
           } else player.moveTarget = { gx: m.gx, gy: m.gy };
@@ -18090,6 +18091,7 @@
         }
       }
       cancelPendingNpc(); // v3427 ground click cancels NPC intent
+      player._engageUid = null; // v3474 ground click disengages
       if (autoQuest) stopAutoQuest(); player.moveTarget = { gx: Math.max(getMapMin(map), Math.min(getMapMax(map), gx)), gy: Math.max(getMapMin(map), Math.min(getMapMax(map), gy)) };
     });
 
@@ -18104,6 +18106,7 @@
         if (cur >= 0) pick = alive[(cur + 1) % alive.length];
       }
       cancelPendingNpc(); // v3427 lock change cancels NPC intent
+      player._engageUid = null; // v3474 new lock is not an attack order
       player.targetId = pick.uid;
       player.facing = getFacingFromDelta(pick.gx - player.gx, pick.gy - player.gy);
       toast(`🎯 鎖定【${pick.name || '魔物'}】Lv.${pick.lv || '?'}（${Math.max(0, Math.ceil(pick.hp))}/${pick.maxHp}）`, '#fde047'); // v3470 numeric hp on lock
@@ -18157,8 +18160,8 @@
         e.preventDefault();
         const t = entities.find(en => String(en.uid) === String(player.targetId) && !en.dead && en.hp > 0); // v3358 attack only the locked target
         if (!t) toast('🎯 尚未鎖定目標（Tab／R 或點選怪物鎖定）', '#cbd5e1');
-        else if (Math.hypot(player.gx - t.gx, player.gy - t.gy) > CLASSES[player.classId].range + t.r + 0.25) player.moveTarget = { gx: t.gx, gy: t.gy };
-        else if (player.atkTimer <= 0) basicAttack(t);
+        else if (Math.hypot(player.gx - t.gx, player.gy - t.gy) > CLASSES[player.classId].range + t.r + 0.25) { player._engageUid = t.uid; player.moveTarget = { gx: t.gx, gy: t.gy }; } // v3473
+        else if (player.atkTimer <= 0) { player._engageUid = t.uid; basicAttack(t); } // v3473
       }
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -21348,6 +21351,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3473–v3475（2026-12-28）', '・修復<b>鎖定後自動攻擊</b>：Tab／R／第一次點怪只鎖定、絕不自動出手（先前鎖定怪在射程內會被自動普攻，待命模式也擋不住）；再點一次怪或按空白鍵才進入交戰，點地面或換鎖定即解除交戰。') +
         card('📰 v3470–v3472（2026-12-28）', '・Tab／R 鎖定立即顯示目標數字血量框，鎖定提示也帶血量（例如 54/54），只鎖定不攻擊一眼可確認。・寵物助戰開關後技能列寵技說明同步更新。・切換 AI「待命不攻擊」時一併暫停自動狩獵與任務自動尋路（任務抵達會自動開狩獵），待命期間不再有自動擊殺來源。') +
         card('📰 v3467–v3469（2026-12-28）', '・修復<b>寵物助戰關閉只停技能、普攻仍自動打怪</b>：關閉後寵物完全不攻擊（拾取不受影響）。・AI 隊友新增<b>「✋ 待命不攻擊」</b>模式（組隊面板切換、隨存檔保存）：只跟隨、不攻擊不放增益，不再搶怪，方便自己練功或驗證戰鬥。') +
         card('📰 v3464–v3466（2026-12-28）', '・裝備 uid 比對全面改字串一致：外來裝備（交易／交易所取得）點「裝備」、更強裝備提醒一鍵裝備、分解移除都不再因 uid 型別不同失效或誤傷。・聖盾戰士圖集施法時腳下出現旋轉魔法陣＋星光環繞、身體微微浮起（正式施法幀仍待 168 幀規格補齊）。') +
@@ -21916,7 +21920,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3472; // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3475; // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
