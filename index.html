@@ -8470,7 +8470,204 @@
     else blade(30,4);
     c.restore();
   }
-  function drawChibi4Dir(c, x, y, clsId, facing, walkAnim, swingAnim, hurtAnim, scale = 1, guardianId = 'none', castAnim = 0, castColor = '#fde047') {
+
+  // v3393 Holy Shield vanguard per-frame rig (batch 1): 8 directions x
+  // idle4/walk6/attack4/hurt2/cast2 explicit pose tables. Every direction
+  // has its own geometry (face/profile/back, shield & sword side, cape);
+  // no whole-sprite flip/rotate. Layers: cape, legs, torso armor, arms,
+  // kite shield, sword, head/hair. Local and remote use the same rig.
+  const VG_DIR8 = {
+    s:  { face: 0,  eyeSep: 4.6, shieldX: -15, swordX: 15,  shoulder: 13, capeX: 0,  shieldW: 11 },
+    se: { face: 3,  eyeSep: 4.0, shieldX: -14, swordX: 15,  shoulder: 12, capeX: -3, shieldW: 10 },
+    e:  { face: 7,  eyeSep: 0,   shieldX: 13,  swordX: -13, shoulder: 8,  capeX: -8, shieldW: 7 },
+    ne: { face: 4,  eyeSep: 0,   shieldX: -13, swordX: 14,  shoulder: 11, capeX: 2,  shieldW: 9, back: 1 },
+    n:  { face: 0,  eyeSep: 0,   shieldX: -15, swordX: 15,  shoulder: 13, capeX: 0,  shieldW: 10, back: 1 },
+    nw: { face: -4, eyeSep: 0,   shieldX: -14, swordX: 13,  shoulder: 11, capeX: -2, shieldW: 9, back: 1 },
+    w:  { face: -7, eyeSep: 0,   shieldX: -13, swordX: 13,  shoulder: 8,  capeX: 8,  shieldW: 7 },
+    sw: { face: -3, eyeSep: 4.0, shieldX: -15, swordX: 14,  shoulder: 12, capeX: 3,  shieldW: 10 }
+  };
+  const VG_FRAMES = {
+    idle:   [ {bob:0,breath:0,shieldY:0,swordA:0,cape:0}, {bob:-0.6,breath:0.5,shieldY:-0.6,swordA:0.05,cape:1.2}, {bob:-1.1,breath:1,shieldY:-1.1,swordA:0.1,cape:2.2}, {bob:-0.6,breath:0.5,shieldY:-0.6,swordA:0.05,cape:1.2} ],
+    walk:   [ {bob:0,leg:6,liftL:0,liftR:2.5,arm:4,cape:-2}, {bob:-1.4,leg:3,liftL:1.5,liftR:1,arm:2,cape:-3.5}, {bob:-0.4,leg:0,liftL:2.5,liftR:0,arm:0,cape:-2.5}, {bob:0,leg:-6,liftL:2.5,liftR:0,arm:-4,cape:-1}, {bob:-1.4,leg:-3,liftL:1,liftR:1.5,arm:-2,cape:-2}, {bob:-0.4,leg:0,liftL:0,liftR:2.5,arm:0,cape:-3} ],
+    attack: [ {bob:0.6,lunge:-3,swordA:-2.15,shieldY:2,shieldPush:-2,twist:-0.10}, {bob:-0.6,lunge:5,swordA:-0.55,shieldY:-1,shieldPush:1,twist:0.06}, {bob:-0.2,lunge:9,swordA:0.95,shieldY:-2,shieldPush:3,twist:0.14}, {bob:0,lunge:3,swordA:0.35,shieldY:0,shieldPush:0,twist:0.03} ],
+    hurt:   [ {bob:0.8,lunge:-4,swordA:-0.5,shieldY:-5,shieldPush:2,twist:-0.12,flash:1}, {bob:0.3,lunge:-2,swordA:-0.2,shieldY:-3,shieldPush:1,twist:-0.06,flash:0} ],
+    cast:   [ {bob:-2,lunge:0,swordA:-2.5,shieldY:-4,shieldPush:1,twist:0}, {bob:-3.4,lunge:0,swordA:-2.9,shieldY:-5,shieldPush:2,twist:0} ]
+  };
+  function vgPose(action, frame) { const t = VG_FRAMES[action] || VG_FRAMES.idle; return t[((frame % t.length) + t.length) % t.length]; }
+  function drawVanguardRig(c, dir8, action, frame, opts) {
+    const D = VG_DIR8[dir8] || VG_DIR8.s;
+    const P = vgPose(action, frame);
+    const o = opts || {};
+    const side = D.swordX >= 0 ? 1 : -1;
+    const lungeX = (P.lunge || 0) * (dir8 === 'w' || dir8 === 'nw' || dir8 === 'sw' ? -0.7 : dir8 === 'e' || dir8 === 'ne' || dir8 === 'se' ? 0.7 : 0.35);
+    const bob = P.bob || 0;
+    const hairCol = /^#[0-9a-f]{6}$/i.test(o.hairColor || '') ? o.hairColor : '#7c4319';
+    const trim = (typeof RARITIES !== 'undefined' && RARITIES[o.armorRarity]) ? RARITIES[o.armorRarity].color : '#f5c85b';
+    c.save();
+    c.translate(lungeX, bob);
+    if (P.twist) c.rotate(P.twist * side);
+    const outline = 'rgba(43,32,18,0.55)';
+    // cape (behind body; over torso on back directions, drawn again below)
+    const capeSway = (P.cape || 0) + Math.sin((typeof globalTime !== 'undefined' ? globalTime : 0) * 3) * 1.2;
+    const drawCape = (over) => {
+      c.save();
+      const g = c.createLinearGradient(0, -40, 0, 2);
+      g.addColorStop(0, '#2563eb'); g.addColorStop(1, '#1e3a8a');
+      c.fillStyle = g; c.strokeStyle = outline; c.lineWidth = 1.2;
+      const w = over ? 17 : 15, cx = D.capeX;
+      c.beginPath();
+      c.moveTo(cx - w, -38); c.quadraticCurveTo(cx - w - 3 + capeSway, -18, cx - w + 2 + capeSway, 1);
+      c.quadraticCurveTo(cx, -4, cx + w - 2 + capeSway, 1);
+      c.quadraticCurveTo(cx + w + 3 + capeSway, -18, cx + w, -38);
+      c.quadraticCurveTo(cx, -43, cx - w, -38);
+      c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = trim; c.lineWidth = 1.6;
+      c.beginPath(); c.moveTo(cx - w + 3 + capeSway, -2); c.quadraticCurveTo(cx, -6, cx + w - 3 + capeSway, -2); c.stroke();
+      c.restore();
+    };
+    if (!D.back) drawCape(false);
+    if (o.wingRarity && typeof drawWingLayer === 'function') { try { drawWingLayer(c, { rarity: o.wingRarity }); } catch (e) {} }
+    // legs + boots (walk frames swing opposite, idle/attack stance)
+    const legSwing = action === 'walk' ? (P.leg || 0) : (action === 'attack' ? 3.5 : 0);
+    const liftL = action === 'walk' ? (P.liftL || 0) : 0, liftR = action === 'walk' ? (P.liftR || 0) : 0;
+    const leg = (hipX, footX, lift) => {
+      c.save(); c.lineCap = 'round';
+      c.strokeStyle = '#334155'; c.lineWidth = 6.5;
+      c.beginPath(); c.moveTo(hipX, -19); c.quadraticCurveTo((hipX + footX) / 2, -11 - lift, footX, -4 - lift); c.stroke();
+      c.strokeStyle = '#94a3b8'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(hipX, -19); c.lineTo((hipX + footX) / 2, -11 - lift); c.stroke();
+      c.fillStyle = '#475569'; c.strokeStyle = outline; c.lineWidth = 1;
+      c.beginPath(); c.ellipse(footX + (D.face > 2 ? 1.5 : D.face < -2 ? -1.5 : 0), -2.2 - lift, 5, 2.8, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.restore();
+    };
+    leg(-5, -5.5 - legSwing * 0.7, liftL);
+    leg(5, 5.5 + legSwing * 0.7, liftR);
+    // torso breastplate
+    const breath = P.breath || 0;
+    c.save();
+    const tg = c.createLinearGradient(-13, -40, 13, -16);
+    tg.addColorStop(0, '#e2e8f0'); tg.addColorStop(0.45, '#93c5fd'); tg.addColorStop(1, '#3b82f6');
+    c.fillStyle = tg; c.strokeStyle = outline; c.lineWidth = 1.3;
+    const tw = D.shoulder + breath * 0.5;
+    c.beginPath();
+    c.moveTo(-tw, -38); c.quadraticCurveTo(0, -42, tw, -38);
+    c.lineTo(tw - 3, -19); c.quadraticCurveTo(0, -16, -(tw - 3), -19);
+    c.closePath(); c.fill(); c.stroke();
+    // tassets + belt
+    c.fillStyle = '#64748b';
+    for (const tx of [-8, 0, 8]) { c.beginPath(); c.moveTo(tx - 4.5, -19); c.lineTo(tx + 4.5, -19); c.lineTo(tx + 3, -13); c.lineTo(tx - 3, -13); c.closePath(); c.fill(); c.stroke(); }
+    c.fillStyle = '#92400e'; c.fillRect(-tw + 2, -21.5, (tw - 2) * 2, 3.4);
+    c.fillStyle = trim; c.beginPath(); c.arc(0, -19.8, 2.4, 0, Math.PI * 2); c.fill();
+    if (!D.back) { // chest emblem: gold diamond + cross (original)
+      c.save(); c.translate(D.face * 0.4, -30);
+      c.fillStyle = trim; c.strokeStyle = outline; c.lineWidth = 0.8;
+      c.beginPath(); c.moveTo(0, -6); c.lineTo(4.5, 0); c.lineTo(0, 6); c.lineTo(-4.5, 0); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#fff7ed'; c.fillRect(-1, -3.6, 2, 7.2); c.fillRect(-2.8, -1, 5.6, 2);
+      c.restore();
+    }
+    c.restore();
+    if (D.back) drawCape(true);
+    // arms: shoulder -> hand (shield arm / sword arm, walk counter-swing)
+    const armSwing = action === 'walk' ? (P.arm || 0) : 0;
+    const shieldHand = { x: D.shieldX, y: -27 + (P.shieldY || 0) };
+    const swordHand = { x: D.swordX, y: -27 - armSwing * 0.4 + (action === 'attack' ? -2 : 0) };
+    const arm = (sx, hand) => {
+      c.save(); c.lineCap = 'round';
+      c.strokeStyle = '#60a5fa'; c.lineWidth = 6;
+      c.beginPath(); c.moveTo(sx, -36); c.quadraticCurveTo((sx + hand.x) / 2, -30, hand.x, hand.y); c.stroke();
+      c.fillStyle = '#cbd5e1'; c.strokeStyle = outline; c.lineWidth = 1;
+      c.beginPath(); c.arc(sx, -37, 5.2, 0, Math.PI * 2); c.fill(); c.stroke(); // pauldron
+      c.fillStyle = trim; c.beginPath(); c.arc(sx, -38.5, 2, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#fbbf24'; c.beginPath(); c.arc(hand.x, hand.y, 3.2, 0, Math.PI * 2); c.fill(); c.stroke(); // gauntlet
+      c.restore();
+    };
+    arm(-D.shoulder, D.shieldX < 0 ? shieldHand : swordHand);
+    arm(D.shoulder, D.shieldX < 0 ? swordHand : shieldHand);
+    // sword in sword hand, angle from frame table
+    c.save();
+    c.translate(swordHand.x, swordHand.y);
+    const baseA = side * 0.5;
+    c.rotate(baseA + (P.swordA || 0) * side);
+    const glowCol = o.weaponRarity === 'legend' ? '#facc15' : o.weaponRarity === 'rare' ? '#93c5fd' : '#e2e8f0';
+    c.shadowColor = glowCol; c.shadowBlur = o.weaponRarity === 'legend' ? 9 : 3;
+    c.fillStyle = '#f1f5f9'; c.strokeStyle = '#64748b'; c.lineWidth = 1.1;
+    c.beginPath(); c.moveTo(0, -2); c.lineTo(3.4, -24); c.lineTo(0, -31); c.lineTo(-3.4, -24); c.closePath(); c.fill(); c.stroke();
+    c.shadowBlur = 0;
+    c.strokeStyle = '#92400e'; c.lineWidth = 3.2; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(0, -1); c.lineTo(0, 7); c.stroke();
+    c.strokeStyle = trim; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(-5.5, -1); c.lineTo(5.5, -1); c.stroke();
+    c.fillStyle = '#2563eb'; c.beginPath(); c.arc(0, 8, 2.2, 0, Math.PI * 2); c.fill();
+    if (action === 'attack' && frame === 2) { // impact arc
+      c.save(); c.globalAlpha = 0.55; c.strokeStyle = '#fef08a'; c.lineWidth = 3;
+      c.beginPath(); c.arc(0, -14, 26, -1.9, -0.4); c.stroke(); c.restore();
+    }
+    c.restore();
+    // kite shield on shield arm (front-most layer)
+    c.save();
+    c.translate(shieldHand.x + (P.shieldPush || 0) * (D.shieldX < 0 ? -0.6 : 0.6), shieldHand.y + 1);
+    c.rotate((D.shieldX < 0 ? -1 : 1) * 0.08 + (action === 'hurt' ? -0.12 : 0));
+    const sw2 = D.shieldW;
+    const sg = c.createLinearGradient(-sw2, -13, sw2, 14);
+    sg.addColorStop(0, '#fde68a'); sg.addColorStop(0.5, '#f59e0b'); sg.addColorStop(1, '#b45309');
+    c.fillStyle = sg; c.strokeStyle = outline; c.lineWidth = 1.3;
+    c.beginPath();
+    c.moveTo(-sw2, -12); c.quadraticCurveTo(0, -15, sw2, -12);
+    c.quadraticCurveTo(sw2, 4, 0, 15);
+    c.quadraticCurveTo(-sw2, 4, -sw2, -12);
+    c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#1d4ed8';
+    c.beginPath(); c.moveTo(-sw2 + 3, -9); c.quadraticCurveTo(0, -11.5, sw2 - 3, -9);
+    c.quadraticCurveTo(sw2 - 3, 3, 0, 11); c.quadraticCurveTo(-sw2 + 3, 3, -sw2 + 3, -9); c.closePath(); c.fill();
+    c.fillStyle = '#fff7ed';
+    c.fillRect(-1.4, -8, 2.8, 15); c.fillRect(-5, -3.4, 10, 2.8);
+    c.restore();
+    // head
+    c.save();
+    c.translate(D.face * 0.35, -50 + breath * -0.4);
+    c.fillStyle = '#ffe3c2'; c.strokeStyle = outline; c.lineWidth = 1.2;
+    c.beginPath(); c.ellipse(0, 0, 13, 12.5, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    if (D.back) { // back of head: hair mass
+      c.fillStyle = hairCol;
+      c.beginPath(); c.ellipse(0, -1, 13.4, 13, 0, Math.PI * 0.95, Math.PI * 2.05); c.quadraticCurveTo(10, 9, 0, 10); c.quadraticCurveTo(-10, 9, -13.4, -1); c.closePath(); c.fill(); c.stroke();
+    } else {
+      const eyeCol = /^#[0-9a-f]{6}$/i.test(o.eyeColor || '') ? o.eyeColor : '#1e40af';
+      c.fillStyle = eyeCol;
+      if (D.eyeSep > 0) {
+        c.beginPath(); c.ellipse(D.face - D.eyeSep, 1.5, 1.7, 2.6, 0, 0, Math.PI * 2); c.ellipse(D.face + D.eyeSep, 1.5, 1.7, 2.6, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#fff'; c.beginPath(); c.arc(D.face - D.eyeSep + 0.6, 0.6, 0.7, 0, Math.PI * 2); c.arc(D.face + D.eyeSep + 0.6, 0.6, 0.7, 0, Math.PI * 2); c.fill();
+      } else {
+        c.beginPath(); c.ellipse(D.face + (D.face > 0 ? 1.5 : -1.5), 1.5, 1.7, 2.6, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#fff'; c.beginPath(); c.arc(D.face + (D.face > 0 ? 2.1 : -0.9), 0.6, 0.7, 0, Math.PI * 2); c.fill();
+      }
+      c.strokeStyle = 'rgba(120,72,20,0.8)'; c.lineWidth = 1.1; c.lineCap = 'round';
+      c.beginPath(); c.arc(D.face, 5.5, 2.6, Math.PI * 0.15, Math.PI * 0.85); c.stroke(); // mouth
+      c.fillStyle = 'rgba(244,114,182,0.4)';
+      c.beginPath(); c.ellipse(D.face - 7.5, 5, 2.6, 1.6, 0, 0, Math.PI * 2); c.ellipse(D.face + 7.5, 5, 2.6, 1.6, 0, 0, Math.PI * 2); c.fill();
+    }
+    c.restore();
+    // hair layer (player/remote style) or default short hair
+    if (!D.back) {
+      if (o.hairStyle && typeof drawHairLayer === 'function') {
+        try { drawHairLayer(c, o.hairStyle, hairCol, -57, dir8 === 'n' || dir8 === 'ne' || dir8 === 'nw' ? 'up' : 'down'); } catch (e) {}
+      } else {
+        c.save(); c.fillStyle = hairCol; c.strokeStyle = outline; c.lineWidth = 1;
+        c.beginPath(); c.arc(D.face * 0.35, -52, 13.6, Math.PI * 1.02, Math.PI * 1.98);
+        c.quadraticCurveTo(D.face * 0.35 + 6, -58, D.face * 0.35, -56.5);
+        c.quadraticCurveTo(D.face * 0.35 - 6, -58, D.face * 0.35 - 13.6, -52);
+        c.closePath(); c.fill(); c.stroke(); c.restore();
+      }
+    }
+    if (o.helmetRarity) { // helmet crest tint band
+      c.save(); c.fillStyle = (typeof RARITIES !== 'undefined' && RARITIES[o.helmetRarity]) ? RARITIES[o.helmetRarity].color : '#fde047';
+      c.beginPath(); c.ellipse(D.face * 0.35, -61, 8, 3, 0, Math.PI, Math.PI * 2); c.fill(); c.restore();
+    }
+    if (P.flash) { c.save(); c.globalAlpha = 0.35; c.fillStyle = '#fff'; c.beginPath(); c.ellipse(0, -32, 22, 34, 0, 0, Math.PI * 2); c.fill(); c.restore(); }
+    if (action === 'cast') { c.save(); c.strokeStyle = o.castColor || '#fde047'; c.globalAlpha = 0.8; c.lineWidth = 2.4; c.beginPath(); c.ellipse(0, -30, 24, 36, 0, 0, Math.PI * 2); c.stroke(); c.restore(); }
+    c.restore();
+  }
+
+  function drawChibi4Dir(c, x, y, clsId, facing, walkAnim, swingAnim, hurtAnim, scale = 1, guardianId = 'none', castAnim = 0, castColor = '#fde047', opts = null) {
     const cls = CLASSES[clsId];
     c.save();
     c.translate(x, y);
@@ -8512,6 +8709,31 @@
     c.beginPath();
     c.ellipse(0, 5, 19, 8.5, 0, 0, Math.PI * 2);
     c.fill();
+
+    // v3393 vanguard per-frame rig batch 1 (local + remote same standard)
+    if (clsId === 'vanguard' && !(player.deadTimer > 0 && scale >= 1.0 && !opts)) {
+      const _o = opts || {};
+      const _d8 = _o.dir8 || (scale >= 1.2 && player.facing8) || ({ down: 's', up: 'n', left: 'w', right: 'e' }[facing] || 's');
+      const _act = hurtAnim > 0 ? 'hurt' : swingAnim > 0 ? 'attack' : castAnim > 0 ? 'cast' : walkAnim > 0.01 ? 'walk' : 'idle';
+      const _frame = _act === 'attack' ? Math.min(3, Math.floor((1 - Math.min(1, swingAnim / 0.24)) * 4))
+        : _act === 'hurt' ? (hurtAnim > 0.12 ? 0 : 1)
+        : _act === 'cast' ? (castAnim > 0.26 ? 0 : 1)
+        : _act === 'walk' ? Math.floor(walkAnim * 0.9) % 6
+        : Math.floor(globalTime * 2.2) % 4;
+      const _local = scale >= 1.2 && !_o.remote;
+      drawVanguardRig(c, _d8, _act, _frame, {
+        hairStyle: _o.hairStyle || (_local ? player.hairStyle : null),
+        hairColor: _o.hairColor || (_local ? player.hairColor : null),
+        eyeColor: _o.eyeColor || (_local ? player.eyeColor : null),
+        weaponRarity: _o.weaponRarity || (_local ? player.equip?.weapon?.rarity : null),
+        helmetRarity: _o.helmetRarity || (_local ? player.equip?.helmet?.rarity : null),
+        armorRarity: _o.armorRarity || (_local ? player.equip?.armor?.rarity : null),
+        wingRarity: _o.wingRarity || (_local ? player.equip?.wing?.rarity : null),
+        castColor
+      });
+      c.restore();
+      return;
+    }
 
     // AI Hand-Painted Korean Chibi Hero Sprite (all 9 playable classes)
     const _hKey = 'hero_' + clsId;
@@ -19237,16 +19459,16 @@
             if (rp.cloakRarity && typeof drawCloakLayer === 'function') drawCloakLayer(ctx, { rarity: rp.cloakRarity });
             ctx.restore();
           } catch (e) {}
-          drawChibi4Dir(ctx, pos.x, pos.y + (_rpMount ? -13 : 0), rp.cls || 'vanguard', rp.dir || 'down', rp.walkAnim || 0, rp.swingAnim || 0, 0, 0.96, 'none', rp.castAnim || 0, rp.castColor || '#f5d68a');
+          drawChibi4Dir(ctx, pos.x, pos.y + (_rpMount ? -13 : 0), rp.cls || 'vanguard', rp.dir || 'down', rp.walkAnim || 0, rp.swingAnim || 0, 0, 0.96, 'none', rp.castAnim || 0, rp.castColor || '#f5d68a', { remote: true, dir8: rp.dir8 || 's', hairStyle: rp.hairStyle, hairColor: rp.hairColor, eyeColor: rp.eyeColor, weaponRarity: rp.weaponRarity, helmetRarity: rp.helmetRarity, armorRarity: rp.armorRarity }); // v3394 remote vanguard rig + dir8
           // v3247 remote paper-doll: hair accessory + weapon icon + helmet tint
           try {
             const hc2 = /^#[0-9a-f]{6}$/i.test(rp.hairColor || '') ? rp.hairColor : '#f472b6';
             const hy = pos.y - 58;
-            ctx.save(); ctx.translate(pos.x, 0); drawHairLayer(ctx, rp.hairStyle || 'bow', hc2, hy, rp.dir || 'down'); ctx.restore(); // v3293 remote all styles
+            if ((rp.cls || 'vanguard') !== 'vanguard') { ctx.save(); ctx.translate(pos.x, 0); drawHairLayer(ctx, rp.hairStyle || 'bow', hc2, hy, rp.dir || 'down'); ctx.restore(); } // v3293/v3394 remote all styles; vanguard hair inside rig
             ctx.save();
             if (rp.helmetRarity) { ctx.fillStyle = (RARITIES[rp.helmetRarity]?.color || '#fde047'); ctx.beginPath(); ctx.ellipse(pos.x, hy + 6, 13, 3.6, 0, Math.PI, Math.PI * 2); ctx.fill(); }
             ctx.restore();
-            if (rp.weaponIcon) { ctx.save(); ctx.font = '15px sans-serif'; ctx.textAlign = 'center'; ctx.shadowColor = RARITIES[rp.weaponRarity]?.color || '#000'; ctx.shadowBlur = rp.weaponRarity === 'legend' ? 9 : 3; ctx.fillText(String(rp.weaponIcon).slice(0, 4), pos.x + (rp.dir === 'left' ? -20 : 20), pos.y - 26); ctx.restore(); }
+            if (rp.weaponIcon && (rp.cls || 'vanguard') !== 'vanguard') { ctx.save(); ctx.font = '15px sans-serif'; ctx.textAlign = 'center'; ctx.shadowColor = RARITIES[rp.weaponRarity]?.color || '#000'; ctx.shadowBlur = rp.weaponRarity === 'legend' ? 9 : 3; ctx.fillText(String(rp.weaponIcon).slice(0, 4), pos.x + (rp.dir === 'left' ? -20 : 20), pos.y - 26); ctx.restore(); }
             if (rp.armorRarity && typeof drawHelmetArmorLayer === 'function') { ctx.save(); ctx.translate(pos.x, pos.y + (_rpMount ? -13 : 0)); drawHelmetArmorLayer(ctx, { armor: { rarity: rp.armorRarity } }); ctx.restore(); } // v3391 remote armor emblem
             if (rp.eyeColor && rp.dir !== 'up') { ctx.save(); ctx.fillStyle = rp.eyeColor; ctx.beginPath(); ctx.ellipse(pos.x - 4.5, pos.y - 36 + (_rpMount ? -13 : 0), 1.7, 2.4, 0, 0, Math.PI * 2); ctx.ellipse(pos.x + 4.5, pos.y - 36 + (_rpMount ? -13 : 0), 1.7, 2.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); } // v3391 remote eyes
           } catch (e) {}
@@ -20640,6 +20862,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3393–v3395（2026-12-28）', '・<b>聖盾戰士逐格動畫第一批</b>：八方向（正/斜/側/背各有自己的臉、盾、劍、披風位置，不用整圖翻轉）× 待機4幀/走路6幀/普攻4幀（蓄力→揮擊→命中→收招）/受傷2幀/施法2幀，劍握在手上跟著幀揮動、盾牌披風盔甲頭髮分層；自己與同屏其他玩家的聖盾戰士用同一套。・<b>雙人同屏複驗</b>：雙帳號線上實測互看位置/移動/外觀（髮型髮色武器翅膀披風光環鎧甲瞳色坐騎寵物稱號血量）/揮擊/表情/聊天/跨圖離開，14/14 通過。') +
         card('📰 v3390–v3392（2026-12-28）', '・<b>遠端鎧甲紋章與瞳色同步</b>：同地圖玩家看得到對方鎧甲紋章（依稀有度變色）與瞳色，欄位經伺服器白名單與顏色格式驗證。') +
         card('📰 v3387–v3389（2026-12-28）', '・<b>遠端翅膀／披風／光環同步</b>：同地圖玩家看得到對方翅膀拍動、披風與腳下幻化光環（依稀有度變色），外觀欄位經伺服器白名單與顏色格式驗證。') +
         card('📰 v3384–v3386（2026-12-28）', '・<b>遠端寵物同步</b>：同地圖玩家身邊看得到對方出戰寵物跟隨（顯示自訂寵物名），寵物種類經伺服器白名單驗證。') +
@@ -21199,7 +21422,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3392; // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3395; // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
