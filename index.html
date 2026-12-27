@@ -7643,8 +7643,9 @@
   }
   function update(dt) {
     { const _pdx = player.gx - (player._f8x ?? player.gx), _pdy = player.gy - (player._f8y ?? player.gy);
-      if (Math.hypot(_pdx, _pdy) > 0.004) { player.facing8 = getFacing8FromDelta(_pdx, _pdy); }
-      player._f8x = player.gx; player._f8y = player.gy; } // v3357
+      player._f8x = player.gx; player._f8y = player.gy;
+      player._f8ax = (player._f8ax || 0) + _pdx; player._f8ay = (player._f8ay || 0) + _pdy; player._f8at = (player._f8at || 0) + dt;
+      if (player._f8at >= 0.22) { if (Math.hypot(player._f8ax, player._f8ay) > 0.02) player.facing8 = getFacing8FromDelta(player._f8ax, player._f8ay); player._f8ax = 0; player._f8ay = 0; player._f8at = 0; } } // v3357/v3400 smoothed facing8
     globalTime += dt;
     if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - dt * 28);
     if (hitStopTimer > 0) {
@@ -8603,6 +8604,7 @@
     c.beginPath(); c.moveTo(-5.5, -1); c.lineTo(5.5, -1); c.stroke();
     c.fillStyle = '#2563eb'; c.beginPath(); c.arc(0, 8, 2.2, 0, Math.PI * 2); c.fill();
     c.fillStyle = '#fbbf24'; c.strokeStyle = outline; c.lineWidth = 1; c.beginPath(); c.arc(0, 2.5, 3.4, 0, Math.PI * 2); c.fill(); c.stroke(); // v3397 gauntlet over grip
+    c.strokeStyle = '#92400e'; c.lineWidth = 1.1; for (const fy of [0.6, 2.2, 3.8]) { c.beginPath(); c.arc(0, fy, 2.6, Math.PI * 0.1, Math.PI * 0.9); c.stroke(); } // v3401 grip fingers
     if (action === 'attack' && frame === 2) { // impact arc
       c.save(); c.globalAlpha = 0.55; c.strokeStyle = '#fef08a'; c.lineWidth = 3;
       c.beginPath(); c.arc(0, -14, 26, -1.9, -0.4); c.stroke(); c.restore();
@@ -11166,7 +11168,7 @@
           ctx.fillStyle = '#fff8d6'; ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
           if (player.showHpBars) {
             const bw = 48;
-            const by = p.y - 66;
+            const by = p.y - 94; // v3399 above head, was covering face
             ctx.fillStyle = 'rgba(12, 18, 30, 0.88)';
             ctx.fillRect(p.x - bw / 2 - 1, by - 1, bw + 2, 10);
             ctx.fillStyle = '#f43f5e';
@@ -11174,14 +11176,14 @@
             ctx.fillStyle = '#38bdf8';
             ctx.fillRect(p.x - bw / 2, by + 5.5, bw * Math.max(0, player.mp / player.maxMp), 2.5);
             ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,16,8,0.85)';
-            if (player.festTitle) { const _tf = ctx.font, _tc = ctx.fillStyle; ctx.font = '800 10px sans-serif'; ctx.fillStyle = '#fde047'; ctx.strokeText('👑 ' + player.festTitle, p.x, p.y - 84); ctx.fillText('👑 ' + player.festTitle, p.x, p.y - 84); ctx.font = _tf; ctx.fillStyle = _tc; } // v3096
-            ctx.strokeText(player.name, p.x, p.y - 71);
-            ctx.fillText(player.name, p.x, p.y - 71);
+            if (player.festTitle) { const _tf = ctx.font, _tc = ctx.fillStyle; ctx.font = '800 10px sans-serif'; ctx.fillStyle = '#fde047'; ctx.strokeText('👑 ' + player.festTitle, p.x, p.y - 112); ctx.fillText('👑 ' + player.festTitle, p.x, p.y - 112); ctx.font = _tf; ctx.fillStyle = _tc; } // v3096
+            ctx.strokeText(player.name, p.x, p.y - 99);
+            ctx.fillText(player.name, p.x, p.y - 99);
           } else {
             ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,16,8,0.85)';
-            if (player.festTitle) { const _tf = ctx.font, _tc = ctx.fillStyle; ctx.font = '800 10px sans-serif'; ctx.fillStyle = '#fde047'; ctx.strokeText('👑 ' + player.festTitle, p.x, p.y - 81); ctx.fillText('👑 ' + player.festTitle, p.x, p.y - 81); ctx.font = _tf; ctx.fillStyle = _tc; } // v3096
-            ctx.strokeText(player.name, p.x, p.y - 68);
-            ctx.fillText(player.name, p.x, p.y - 68);
+            if (player.festTitle) { const _tf = ctx.font, _tc = ctx.fillStyle; ctx.font = '800 10px sans-serif'; ctx.fillStyle = '#fde047'; ctx.strokeText('👑 ' + player.festTitle, p.x, p.y - 109); ctx.fillText('👑 ' + player.festTitle, p.x, p.y - 109); ctx.font = _tf; ctx.fillStyle = _tc; } // v3096
+            ctx.strokeText(player.name, p.x, p.y - 96);
+            ctx.fillText(player.name, p.x, p.y - 96);
           }
           ctx.restore();
         }
@@ -19484,7 +19486,7 @@
           ctx.shadowColor = '#000';
           ctx.shadowBlur = 4;
           ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,16,8,0.85)';
-          const _rpY = resolveLabelY(pos.x, pos.y - 68, ctx.measureText(`Lv.${rp.lv} ${rp.name}`).width + 10); // v3366
+          const _rpY = resolveLabelY(pos.x, pos.y - 78, ctx.measureText(`Lv.${rp.lv} ${rp.name}`).width + 10); // v3366
           ctx.strokeText(`Lv.${rp.lv} ${rp.name}`, pos.x, _rpY);
           ctx.fillText(`Lv.${rp.lv} ${rp.name}`, pos.x, _rpY);
           if (rp.guildName) { ctx.font = 'bold 9px "Microsoft JhengHei", sans-serif'; ctx.fillStyle = '#fde68a'; ctx.strokeText(`🏰 ${rp.guildName}`, pos.x, _rpY - 11); ctx.fillText(`🏰 ${rp.guildName}`, pos.x, _rpY - 11); } // v3247
@@ -20867,6 +20869,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3399–v3401（2026-12-28）', '・<b>名牌不再遮臉＋朝向平滑</b>：頭頂名字/血條上移到頭頂上方，眼睛頭髮看得見；八方向朝向改累積移動方向判定，點地尋路左右移動會正確轉成側面；劍柄加握指紋路。') +
         card('📰 v3396–v3398（2026-12-28）', '・<b>聖盾逐格實機修正</b>：斜向/側向朝向加強（臉與肩寬、盾劍位置更側）、背面披風改收腰波浪下襬＋摺線（不再是整片矩形）、劍手外移加長劍身、護手套蓋住握柄，握劍更清楚。') +
         card('📰 v3393–v3395（2026-12-28）', '・<b>聖盾戰士逐格動畫第一批</b>：八方向（正/斜/側/背各有自己的臉、盾、劍、披風位置，不用整圖翻轉）× 待機4幀/走路6幀/普攻4幀（蓄力→揮擊→命中→收招）/受傷2幀/施法2幀，劍握在手上跟著幀揮動、盾牌披風盔甲頭髮分層；自己與同屏其他玩家的聖盾戰士用同一套。・<b>雙人同屏複驗</b>：雙帳號線上實測互看位置/移動/外觀（髮型髮色武器翅膀披風光環鎧甲瞳色坐騎寵物稱號血量）/揮擊/表情/聊天/跨圖離開，14/14 通過。') +
         card('📰 v3390–v3392（2026-12-28）', '・<b>遠端鎧甲紋章與瞳色同步</b>：同地圖玩家看得到對方鎧甲紋章（依稀有度變色）與瞳色，欄位經伺服器白名單與顏色格式驗證。') +
@@ -21428,7 +21431,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3398; // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3401; // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
