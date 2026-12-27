@@ -1287,7 +1287,7 @@
     #equipAlertBox {
       position: fixed;
       left: 50%;
-      bottom: 84px;
+      bottom: 152px; /* v3206 above skill/hotbar row */
       transform: translateX(-50%);
       z-index: 65;
       min-width: 248px;
@@ -2594,7 +2594,7 @@
       #touchPad .joy-attack { position:absolute; right:-58px; bottom:76px; width:52px; height:52px; border-radius:50%; }
       #mmoChatBox { left: 142px !important; right: 8px !important; width: auto !important; bottom: calc(148px + env(safe-area-inset-bottom, 0px)) !important; z-index: 35 !important; }
       #mmoChatLog { height: 54px !important; }
-      #regionBanner { top: 34% !important; padding: 5px 16px 6px !important; min-width: 150px !important; } #regionBanner .rb-title { font-size: 15px !important; } #toastWrap { bottom: calc(292px + env(safe-area-inset-bottom, 0px)) !important; right: 8px !important; max-width: min(240px, 58vw) !important; z-index: 44 !important; }
+      #regionBanner { top: calc(196px + env(safe-area-inset-top, 0px)) !important; padding: 3px 12px 4px !important; min-width: 0 !important; max-width: 62vw !important; } #regionBanner .rb-title { font-size: 13.5px !important; } #regionBanner .rb-tag, #regionBanner .rb-sub { display: none !important; } /* v3205 compact banner below target/wb, clear of quest */ #toastWrap { bottom: calc(292px + env(safe-area-inset-bottom, 0px)) !important; right: 8px !important; max-width: min(240px, 58vw) !important; z-index: 44 !important; }
       #equipAlertBox { bottom: calc(292px + env(safe-area-inset-bottom, 0px)) !important; max-width: calc(100vw - 16px) !important; min-width: 0 !important; z-index: 46 !important; }
       #targetBarWrap { position: fixed !important; top: calc(112px + env(safe-area-inset-top, 0px)) !important; left: 50% !important; transform: translateX(-50%) !important; width: min(230px, 62vw) !important; min-width: 0 !important; z-index: 34 !important; }
       /* v3073: world-boss banner below target bar, clear of quest card + notch */
@@ -5716,7 +5716,7 @@
       hideEquipAlert();
     };
     if (_eaTimer) clearTimeout(_eaTimer);
-    _eaTimer = setTimeout(hideEquipAlert, 9500);
+    _eaTimer = setTimeout(hideEquipAlert, 7000); // v3206
   }
 
   function calcNextExp(lv) {
@@ -6009,7 +6009,7 @@
       if (tSub) tSub.textContent = map.sub || '';
       el.classList.add('show');
       if (_regionBannerTimer) clearTimeout(_regionBannerTimer);
-      _regionBannerTimer = setTimeout(() => { el.classList.remove('show'); }, 1600);
+      _regionBannerTimer = setTimeout(() => { el.classList.remove('show'); }, 1250); // v3205 shorter, less HUD cover
     } catch (e) {}
   }
 
@@ -10268,7 +10268,7 @@
       });
     }
     if (gameStarted) {
-      const petOffsets = [[0, 0], [-0.95, 0.55], [0.95, 0.55], [0, 1.05]];
+      const petOffsets = [[-0.35, 0.35], [-1.25, 0.75], [0.95, 0.75], [-0.15, 1.3]]; // v3205 wider, clear of player nameplate
       getActivePets().forEach((pid, pSlot) => {
         const off = petOffsets[pSlot] || [0, 0];
         const pgx = pet.gx + off[0], pgy = pet.gy + off[1];
@@ -10320,7 +10320,7 @@
           } else {
             ctx.fillStyle = pd.color; ctx.beginPath(); ctx.arc(0, pHop - 12, 8 * pEvo.scale, 0, Math.PI * 2); ctx.fill();
           }
-          const lblTop = pHop - 44 * pEvo.scale;
+          const lblTop = pHop - 44 * pEvo.scale - pSlot * 11; // v3205 stagger pet labels
           ctx.font = 'bold 9.5px "Microsoft JhengHei", sans-serif'; ctx.textAlign = 'center';
           ctx.fillStyle = pEvo.tier === 2 ? '#fde047' : pEvo.tier === 1 ? '#7dd3fc' : pd.color;
           ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
@@ -16480,6 +16480,13 @@
     });
 
     window.addEventListener('keydown', (e) => {
+      // v3204: typing in any input (chat/search/forms) must not trigger
+      // skills/potions/modals or stick movement keys.
+      const _t = e.target;
+      if (_t && (_t.tagName === 'INPUT' || _t.tagName === 'TEXTAREA' || _t.tagName === 'SELECT' || _t.isContentEditable)) {
+        if (e.code === 'Escape') _t.blur();
+        return;
+      }
       keys[e.code] = true;
       if (!gameStarted) return;
       if (e.code === 'Escape') { closeModal(); return; }
@@ -16520,6 +16527,14 @@
       }
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+    // v3204: never leave movement keys stuck after focus loss / tab switch
+    const _clearKeys = () => { for (const k in keys) keys[k] = false; touchDir.x = 0; touchDir.y = 0; };
+    window.addEventListener('blur', _clearKeys);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) _clearKeys(); });
+    document.addEventListener('focusin', (e) => {
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) _clearKeys();
+    });
 
     document.getElementById('startGameBtn').addEventListener('click', () => {
       // v3197 online-only: no offline/single-player entry
@@ -19413,7 +19428,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3203（2026-12-27）', '・世界王介面收合後改為<b>小膠囊</b>（王名＋血量%＋倒數＋展開），不再遮住任務面板；收合偏好會記住。') + card('📰 v3202（2026-12-27）', '・「更多」選單依<b>分類分組</b>：裝備養成／寵物坐騎／角色成長／每日每週／社交公會／生活／其他，搜尋保留。') + card('📰 v3201（2026-12-27）', '・修復更新後雲端等級低於本機<b>不能登入</b>：存檔衝突不再擋登入，自動保留進度較高的角色並同步回雲端，本機角色也會匯入空欄位。') + card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3206（2026-12-27）', '・更強裝備提醒上移至技能列上方並縮短顯示，不再擋快捷鍵。') + card('📰 v3205（2026-12-27）', '・區域橫幅手機版縮小下移、顯示更短，不再蓋任務／血條；寵物站位拉開、標籤錯層，不與角色名字重疊。') + card('📰 v3204（2026-12-27）', '・修復聊天／搜尋打字時快捷鍵誤觸（開背包、喝藥、空白攻擊）與切換視窗後移動鍵卡住。') + card('📰 v3203（2026-12-27）', '・世界王介面收合後改為<b>小膠囊</b>（王名＋血量%＋倒數＋展開），不再遮住任務面板；收合偏好會記住。') + card('📰 v3202（2026-12-27）', '・「更多」選單依<b>分類分組</b>：裝備養成／寵物坐騎／角色成長／每日每週／社交公會／生活／其他，搜尋保留。') + card('📰 v3201（2026-12-27）', '・修復更新後雲端等級低於本機<b>不能登入</b>：存檔衝突不再擋登入，自動保留進度較高的角色並同步回雲端，本機角色也會匯入空欄位。') + card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3185（2026-12-27）', '・新增<b>🏰 公會捐獻</b>（更多選單，每日）。') +
         card('📰 v3184（2026-12-27）', '・新增<b>🐾 寵物心情</b>（更多選單，每日互動）。') +
         card('📰 v3183（2026-12-27）', '・新增<b>🐴 坐騎特訓</b>（更多選單，每日）。') +
@@ -19960,7 +19975,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3203; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3206; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
