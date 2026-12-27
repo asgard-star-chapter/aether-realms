@@ -11991,7 +11991,7 @@
 
     const _tierGrid = tab === 'magic' ? `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px;">${magList.map((sk, i) => `<div style="text-align:center;padding:6px 2px;border-radius:8px;border:1.5px solid ${player.lv >= sk.lv ? sk.color : '#d6c196'};opacity:${player.lv >= sk.lv ? 1 : 0.45};filter:${player.lv >= sk.lv ? 'none' : 'grayscale(1)'};"><div style="font-size:17px;">${sk.icon}</div><div style="font-size:9px;color:#5c4228;">${Math.min(6, i + 1)}階・${sk.name}</div></div>`).join('')}</div>` : ''; // v3233 tier grid learned bright / unlearned gray
     const _dStats = getDerivedStats();
-    openModal(`📖 魔法（${cls.name}）`, tabs + _tierGrid + rows + `<div style="display:flex;justify-content:space-between;font-size:11px;color:#5c3208;margin-top:8px;padding:7px 9px;border-radius:8px;background:rgba(255,250,238,0.9);border:1px solid #d6c196;"><span>🔮 魔攻加成 <b>+${Math.round((_dStats.matkPct || 0) * 100)}%</b>（攻擊 ${ _dStats.atk}）</span><span>🛡️ 魔法防禦/抗性 <b>${Math.round((_dStats.elemRes || 0) * 100)}%</b></span></div>`, // v3233 (body) => {
+    openModal(`📖 魔法（${cls.name}）`, tabs + _tierGrid + rows + `<div style="display:flex;justify-content:space-between;font-size:11px;color:#5c3208;margin-top:8px;padding:7px 9px;border-radius:8px;background:rgba(255,250,238,0.9);border:1px solid #d6c196;"><span>🔮 魔攻加成 <b>+${Math.round((_dStats.matkPct || 0) * 100)}%</b>（攻擊 ${ _dStats.atk}）</span><span>🛡️ 魔法防禦/抗性 <b>${Math.round((_dStats.elemRes || 0) * 100)}%</b></span></div>`, (body) => { // v3233+v3277 callback was commented out, killing main script
       body.querySelectorAll('[data-sktab]').forEach(btn => btn.addEventListener('click', () => openMagicBookModal(btn.dataset.sktab)));
       body.querySelectorAll('[data-mskill]').forEach(btn => btn.addEventListener('click', () => {
         const sk = magList.find(s => s.id === btn.dataset.mskill);
@@ -18020,7 +18020,7 @@
       `;
     }
 
-    openModal('⚖️ 交易所（全服跨線寄賣）', // v3235 `
+    openModal('⚖️ 交易所（全服跨線寄賣）', `
       <div style="font-size:12px;color:#3d2b18;">
         ${payoutBar}
         ${stallBar}
@@ -20631,7 +20631,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3276; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3277; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
