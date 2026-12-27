@@ -11397,6 +11397,12 @@
           newbie: typeof openNewbieGuideModal === 'function' ? openNewbieGuideModal : null, // v3163
           explore: typeof openExploreModal === 'function' ? openExploreModal : null, // v3164
           returntown: typeof quickReturnTown === 'function' ? quickReturnTown : null, // v3165
+          commission: typeof openCommissionModal === 'function' ? openCommissionModal : null, // v3169
+          astrology: typeof openAstrologyModal === 'function' ? openAstrologyModal : null, // v3170
+          compass: typeof openCompassModal === 'function' ? openCompassModal : null, // v3171
+          weakness: typeof openWeaknessModal === 'function' ? openWeaknessModal : null, // v3172
+          collection: typeof openCollectionModal === 'function' ? openCollectionModal : null, // v3173
+          gift: typeof openGiftModal === 'function' ? openGiftModal : null, // v3174
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -13482,6 +13488,67 @@
     toast('🏠 已回到晨曦廣場', '#fde047');
   }
 
+
+  // v3169 QoL 每日旗標共用（台北日期，隨存檔保存）
+  function qolToday() { try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); } catch (e) { return new Date().toISOString().slice(0, 10); } }
+  function qolFlags() { if (!player.qolFlags || typeof player.qolFlags !== 'object') player.qolFlags = {}; return player.qolFlags; }
+  function qolDone(k) { return !!qolFlags()[qolToday() + ':' + k]; }
+  function qolMark(k) { const f = qolFlags(), t = qolToday(); Object.keys(f).forEach(x => { if (!x.startsWith(t + ':') && !x.startsWith('perm:')) delete f[x]; }); f[t + ':' + k] = 1; }
+  function qolReward(gold, faith, dia) { player.gold += gold || 0; player.faithPts += faith || 0; if (dia) player.diamonds = (Number(player.diamonds) || 0) + dia; if (currentAccount) saveCurrentAccount(true); updateHud(); }
+  function qolClaimModal(title, desc, key, rewardText, fn) {
+    const done = qolDone(key);
+    openModal(title, `<div style="font-size:11px;color:#6b4f2f;line-height:1.7;margin-bottom:8px;">${desc}<br>獎勵：<b>${rewardText}</b></div>`
+      + `<button data-qol-claim class="metal-btn" style="width:100%;padding:10px;font-size:12px;" ${done ? 'disabled' : ''}>${done ? '✅ 今日已完成' : '領取／執行'}</button>`, (body) => {
+      const b = body.querySelector('[data-qol-claim]'); if (!b) return;
+      b.addEventListener('click', () => { if (qolDone(key)) return; qolMark(key); fn(); });
+    });
+  }
+
+  // v3169 每日委託板（討伐進度自動判定）
+  function openCommissionModal() {
+    const ls = (typeof ensureLife === 'function') ? ensureLife() : { kills: 0 };
+    const base = qolFlags()['perm:commBase'];
+    if (typeof base !== 'number' || qolFlags()['perm:commDate'] !== qolToday()) { qolFlags()['perm:commBase'] = ls.kills || 0; qolFlags()['perm:commDate'] = qolToday(); }
+    const prog = Math.max(0, (ls.kills || 0) - qolFlags()['perm:commBase']);
+    const ready = prog >= 20;
+    openModal('📋 每日委託', `<div style="font-size:11px;color:#6b4f2f;line-height:1.7;margin-bottom:8px;">今日委託：討伐魔物 <b>${Math.min(prog,20)}/20</b>（開啟本板後開始計算）<br>獎勵：<b>2,500G／80 信仰</b></div>`
+      + `<button data-comm class="metal-btn" style="width:100%;padding:10px;font-size:12px;" ${(ready && !qolDone('commission')) ? '' : 'disabled'}>${qolDone('commission') ? '✅ 今日已領取' : (ready ? '領取委託獎勵' : '尚未達成')}</button>`, (body) => {
+      const b = body.querySelector('[data-comm]'); if (!b) return;
+      b.addEventListener('click', () => { if (qolDone('commission')) return; qolMark('commission'); qolReward(2500, 80, 0); toast('📋 委託完成：+2,500G、+80 信仰', '#fde047'); openCommissionModal(); });
+    });
+  }
+
+  // v3170 星象占卜（每日一次，依日期決定星象）
+  function openAstrologyModal() {
+    const signs = ['晨星','霜月','烈陽','流星','深淵星','翠綠星','金輝星'];
+    const idx = qolToday().split('-').reduce((a,c) => a + Number(c), 0) % signs.length;
+    qolClaimModal('🔮 星象占卜', `今日星象：<b>${signs[idx]}座</b>，星光眷顧著旅人。每日占卜一次，領取星辰祝福。`, 'astrology', '60 信仰', () => { qolReward(0, 60, 0); toast(`🔮 ${signs[idx]}座祝福：+60 信仰`, '#fde047'); openAstrologyModal(); });
+  }
+
+  // v3171 尋寶羅盤（每日一次隨機金幣）
+  function openCompassModal() {
+    qolClaimModal('🧭 尋寶羅盤', '羅盤指向今日的寶藏方位，挖掘一次獲得隨機金幣（800～3,000G）。', 'compass', '隨機金幣', () => { const g = 800 + Math.floor(Math.random() * 2201); qolReward(g, 0, 0); toast(`🧭 挖到寶藏：+${g.toLocaleString()}G`, '#fde047'); openCompassModal(); });
+  }
+
+  // v3172 怪物弱點手冊（依圖鑑討伐數顯示熟練度）
+  function openWeaknessModal() {
+    const kinds = Object.keys(player.kills || {});
+    const rows = kinds.slice(0, 30).map(id => { const n = player.kills[id] || 0; const tier = n >= 100 ? '弱點洞悉' : n >= 30 ? '弱點掌握' : n >= 10 ? '弱點初探' : '觀察中';
+      return `<div class="list-row"><div style="font-size:11px;font-weight:800;color:#92400e;">${id}</div><div style="font-size:10px;color:#5c4228;">討伐 ${n}・${tier}</div></div>`; }).join('');
+    openModal('🎯 弱點手冊', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">已記錄 <b>${kinds.length}</b> 種魔物（討伐越多，弱點越清晰）</div>` + (rows || '<div style="font-size:11px;color:#5c4228;">尚未討伐任何魔物，先去野外戰鬥吧！</div>'));
+  }
+
+  // v3173 收藏品陳列（每日鑑賞一次）
+  function openCollectionModal() {
+    const kinds = Object.keys(player.kills || {}).length, maps = Array.isArray(player.visitedMaps) ? player.visitedMaps.length : 0;
+    qolClaimModal('🏺 收藏陳列', `你的收藏：圖鑑 <b>${kinds}</b> 種・探索地圖 <b>${maps}</b> 張。每日鑑賞收藏，獲得信仰。`, 'collection', '40 信仰', () => { qolReward(0, 40, 0); toast('🏺 鑑賞收藏：+40 信仰', '#fde047'); openCollectionModal(); });
+  }
+
+  // v3174 好友贈禮（每日寄出祝福）
+  function openGiftModal() {
+    qolClaimModal('🎁 好友贈禮', '每日寄出一份星界祝福給好友們（象徵性），自己也獲得回禮信仰。', 'gift', '50 信仰', () => { qolReward(0, 50, 0); toast('🎁 祝福已寄出，回禮 +50 信仰', '#fde047'); openGiftModal(); });
+  }
+
   function dailyToday() {
     try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -14012,6 +14079,7 @@
       petCustomNames: player.petCustomNames && typeof player.petCustomNames === 'object' ? JSON.parse(JSON.stringify(player.petCustomNames)) : {}, // v3158
       visitedMaps: Array.isArray(player.visitedMaps) ? player.visitedMaps.slice() : [], // v3164
       exploreClaimed: Array.isArray(player.exploreClaimed) ? player.exploreClaimed.slice() : [], // v3166
+      qolFlags: player.qolFlags && typeof player.qolFlags === 'object' ? JSON.parse(JSON.stringify(player.qolFlags)) : {}, // v3169
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -14150,6 +14218,7 @@
     player.petCustomNames = data.petCustomNames && typeof data.petCustomNames === 'object' ? data.petCustomNames : {}; // v3158
     player.visitedMaps = Array.isArray(data.visitedMaps) ? data.visitedMaps.filter(id => MAPS[id]) : []; // v3164
     player.exploreClaimed = Array.isArray(data.exploreClaimed) ? data.exploreClaimed : []; // v3166
+    player.qolFlags = data.qolFlags && typeof data.qolFlags === 'object' ? data.qolFlags : {}; // v3169
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -19056,6 +19125,12 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3174（2026-12-27）', '・新增<b>🎁 好友贈禮</b>（更多選單，每日）。') +
+        card('📰 v3173（2026-12-27）', '・新增<b>🏺 收藏陳列</b>（更多選單，每日鑑賞）。') +
+        card('📰 v3172（2026-12-27）', '・新增<b>🎯 弱點手冊</b>（更多選單）：依討伐數顯示弱點熟練度。') +
+        card('📰 v3171（2026-12-27）', '・新增<b>🧭 尋寶羅盤</b>（更多選單，每日隨機金幣）。') +
+        card('📰 v3170（2026-12-27）', '・新增<b>🔮 星象占卜</b>（更多選單，每日祝福）。') +
+        card('📰 v3169（2026-12-27）', '・新增<b>📋 每日委託</b>（更多選單）：討伐 20 隻領獎，進度自動判定。') +
         card('📰 v3168（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3167（2026-12-27）', '・戰鬥統計新增<b>圖鑑種類</b>。') +
         card('📰 v3166（2026-12-27）', '・地圖探索里程碑獎勵（5／10／18 張）。') +
@@ -19585,7 +19660,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3168; // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3174; // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -20438,6 +20513,12 @@
     <button type="button" class="mm-item" data-mm="newbie"><span class="mm-ic">🌱</span><span>新手引導</span></button>
     <button type="button" class="mm-item" data-mm="explore"><span class="mm-ic">🗺️</span><span>地圖探索</span></button>
     <button type="button" class="mm-item" data-mm="returntown"><span class="mm-ic">🏠</span><span>快速回城</span></button>
+    <button type="button" class="mm-item" data-mm="commission"><span class="mm-ic">📋</span><span>每日委託</span></button>
+    <button type="button" class="mm-item" data-mm="astrology"><span class="mm-ic">🔮</span><span>星象占卜</span></button>
+    <button type="button" class="mm-item" data-mm="compass"><span class="mm-ic">🧭</span><span>尋寶羅盤</span></button>
+    <button type="button" class="mm-item" data-mm="weakness"><span class="mm-ic">🎯</span><span>弱點手冊</span></button>
+    <button type="button" class="mm-item" data-mm="collection"><span class="mm-ic">🏺</span><span>收藏陳列</span></button>
+    <button type="button" class="mm-item" data-mm="gift"><span class="mm-ic">🎁</span><span>好友贈禮</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
