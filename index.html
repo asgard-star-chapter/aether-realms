@@ -2013,7 +2013,8 @@
     }
     .cs-stat-grid span { color: #d4be8a; }
     .cs-stat-grid strong { color: #fff8e7; margin-left: 4px; }
-    .cs-actions { display: flex; gap: 10px; }
+    .cs-actions { display: flex; gap: 10px; flex-wrap: wrap; } /* v3405 logout row wraps, enter/delete never squeeze vertical */
+    .cs-btn-enter, .cs-btn-del { white-space: nowrap; min-width: 120px; }
     .cs-btn-enter {
       flex: 1;
       padding: 10px 12px;
@@ -6261,7 +6262,7 @@
     _pendingPortalFade = { phase: 'out', alpha: 0, to: mapId, tx, ty };
   }
   function changeMap(mapId, tx, ty, seamless) {
-    if (!seamless && mapFadeAlpha < 0.85) mapFadeAlpha = 0.88;
+    if (!seamless && mapFadeAlpha < 0.5) mapFadeAlpha = 0.55; // v3407 gentler map-change fade, no full-black frame
     else if (seamless) mapFadeAlpha = 0.14;
     setTimeout(() => { try { syncPartyToPlayer(); } catch (e) {} }, 0);
     const map = MAPS[mapId];
@@ -8632,8 +8633,9 @@
     c.strokeStyle = trim; c.lineWidth = 3;
     c.beginPath(); c.moveTo(-5.5, -1); c.lineTo(5.5, -1); c.stroke();
     c.fillStyle = '#2563eb'; c.beginPath(); c.arc(0, 8, 2.2, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#fbbf24'; c.strokeStyle = outline; c.lineWidth = 1; c.beginPath(); c.arc(0, 2.5, 3.4, 0, Math.PI * 2); c.fill(); c.stroke(); // v3397 gauntlet over grip
-    c.strokeStyle = '#92400e'; c.lineWidth = 1.1; for (const fy of [0.6, 2.2, 3.8]) { c.beginPath(); c.arc(0, fy, 2.6, Math.PI * 0.1, Math.PI * 0.9); c.stroke(); } // v3401 grip fingers
+    c.fillStyle = '#ffe3c2'; c.strokeStyle = outline; c.lineWidth = 1; c.beginPath(); c.ellipse(0, 2.5, 3.9, 4.4, 0, 0, Math.PI * 2); c.fill(); c.stroke(); // v3406 skin palm wraps the grip
+    c.strokeStyle = '#b45309'; c.lineWidth = 1.3; c.lineCap = 'round'; for (const fy of [-0.2, 1.5, 3.2, 4.8]) { c.beginPath(); c.arc(0, fy, 3.1, Math.PI * 0.08, Math.PI * 0.92); c.stroke(); } // v3406 four finger bands over handle
+    c.strokeStyle = '#ffe3c2'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(side * 3.4, 0.4); c.quadraticCurveTo(side * 4.6, 2.6, side * 3.2, 4.6); c.stroke(); // v3406 thumb
     if (action === 'attack' && frame === 2) { // impact arc
       c.save(); c.globalAlpha = 0.55; c.strokeStyle = '#fef08a'; c.lineWidth = 3;
       c.beginPath(); c.arc(0, -14, 26, -1.9, -0.4); c.stroke(); c.restore();
@@ -11469,7 +11471,7 @@
         }
       }
     } else if (mapFadeAlpha > 0.01) {
-      mapFadeAlpha = Math.max(0, mapFadeAlpha - 0.052);
+      mapFadeAlpha = Math.max(0, mapFadeAlpha - 0.09); // v3407 faster fade-out
     } else {
       mapFadeAlpha = 0;
     }
@@ -12675,7 +12677,7 @@
   function updateTargetBar() {
     const wrap = document.getElementById('targetBarWrap');
     const m = entities.find(e => e.uid === player.targetId) || (currentMapId === 'sanctum' ? entities[0] : null);
-    if (!m) { wrap.classList.add('hidden'); return; }
+    if (!m || m.hp <= 0) { wrap.classList.add('hidden'); return; } // v3406 dead target bar hides at once, no 1hp linger
     wrap.classList.remove('hidden');
     document.getElementById('targetName').textContent = m.name;
     document.getElementById('targetLv').textContent = `Lv.${m.lv} · ${Math.max(0, Math.ceil(m.hp))}/${m.maxHp}`; // v3192 numeric hp
@@ -20899,6 +20901,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3405–v3407（2026-12-28）', '・選角「進入遊戲」按鈕不再被擠成直排；目標血條在怪物死亡瞬間立即消失不再停在 1 血；聖盾戰士握劍手掌改膚色手掌＋四指＋拇指包住劍柄；跨地圖轉場改柔和淡入不再閃全黑畫面。') +
         card('📰 v3402–v3404（2026-12-28）', '・<b>選角畫面頂部溢出修復（真機回報）</b>：直式時角色欄位／登出按鈕不再跑出畫面外——選角、創角、登入頁全部加上瀏海安全區間距，內容過高改可捲動不裁切頂部，頂部列固定可見，底部資訊卡再加一顆「登出帳號（切換帳號）」按鈕一定按得到；直式角色欄位縮小一屏看完。') +
         card('📰 v3399–v3401（2026-12-28）', '・<b>名牌不再遮臉＋朝向平滑</b>：頭頂名字/血條上移到頭頂上方，眼睛頭髮看得見；八方向朝向改累積移動方向判定，點地尋路左右移動會正確轉成側面；劍柄加握指紋路。') +
         card('📰 v3396–v3398（2026-12-28）', '・<b>聖盾逐格實機修正</b>：斜向/側向朝向加強（臉與肩寬、盾劍位置更側）、背面披風改收腰波浪下襬＋摺線（不再是整片矩形）、劍手外移加長劍身、護手套蓋住握柄，握劍更清楚。') +
@@ -21462,7 +21465,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3404; // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3407; // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
