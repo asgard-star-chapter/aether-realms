@@ -1697,7 +1697,16 @@ wss.on('connection', (ws) => {
       return;
     }
     if (msg.type === 'action') {
-      broadcastRoom(p.roomKey, { type: 'playerAction', id, kind: cleanText(msg.kind || 'swing', 12), color: cleanText(msg.color || '#f5d68a', 16) }, id);
+      // v3375/v3376: whitelist kind/emote + rate limit (swing/cast 120ms, emote 700ms)
+      const kind = ['swing', 'cast', 'emote'].includes(msg.kind) ? msg.kind : 'swing';
+      const nowAct = Date.now();
+      const minGap = kind === 'emote' ? 700 : 120;
+      if (nowAct - (p.lastActionAt || 0) < minGap) return;
+      p.lastActionAt = nowAct;
+      const EMOTES = ['😄', '❤️', '💢', '💧', '✨', '😴', '👋', '🎉'];
+      const emote = kind === 'emote' && EMOTES.includes(msg.emote) ? msg.emote : '';
+      const color = /^#[0-9a-f]{6}$/i.test(msg.color || '') ? msg.color : '#f5d68a';
+      broadcastRoom(p.roomKey, { type: 'playerAction', id, kind, color, emote }, id);
       return;
     }
     if (msg.type === 'presence') {

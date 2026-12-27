@@ -6678,6 +6678,7 @@
     const d = getDerivedStats();
     player.facing = getFacingFromDelta(target.gx - player.gx, target.gy - player.gy);
     player.swingAnim = 0.24;
+    try { if (typeof sendPlayerAction === 'function') sendPlayerAction('swing'); } catch (e) {} // v3375
     player.comboStep = ((player.comboStep || 0) % 3) + 1;
     player.comboTimer = 1.4;
     if (player.comboStep >= 2) spawnFloat(player.gx, player.gy - 0.45, player.comboStep === 3 ? 'COMBO x3! ✨' : 'COMBO x2!', '#fde047', 14);
@@ -6729,6 +6730,7 @@
     player.swingAnim = 0.22;
     player.castAnim = 0.52;
     player.castColor = player.classId === 'mage' ? '#c084fc' : player.classId === 'cleric' ? '#fef08a' : player.classId === 'assassin' ? '#a855f7' : player.classId === 'lancer' ? '#38bdf8' : player.classId === 'ranger' ? '#4ade80' : '#fbbf24';
+    try { if (typeof sendPlayerAction === 'function') sendPlayerAction('cast', player.castColor); } catch (e) {} // v3375
 
     const pIso = gridToIso(player.gx, player.gy);
     const tIso = t ? gridToIso(t.gx, t.gy) : pIso;
@@ -12110,6 +12112,7 @@
     player.swingAnim = 0.25;
     player.castAnim = 0.65;
     player.castColor = sk.color;
+    try { if (typeof sendPlayerAction === 'function') sendPlayerAction('cast', sk.color); } catch (e) {} // v3375
     const t = entities.find(e => e.uid === player.targetId) || findNearest(8);
     const cx = t ? t.gx : player.gx, cy = t ? t.gy : player.gy;
     const ci = gridToIso(cx, cy), pi = gridToIso(player.gx, player.gy);
@@ -17749,12 +17752,14 @@
     function triggerEmote() {
       const [em, txt] = EMOTE_LIST[emoteIdx % EMOTE_LIST.length]; emoteIdx++;
       player.emote = em; player.emoteTimer = 3.2; player.castAnim = 0.32; // v3327 longer, visible
+      try { if (typeof sendPlayerAction === 'function') sendPlayerAction('emote', '#fde68a', em); } catch (e) {} // v3376 emote sync
       toast(em + ' ' + txt, '#fde68a'); // v3327 emote feedback even if bubble missed
       try { AudioFX.coin(); } catch (e) {}
       spawnFloat(player.gx, player.gy - 0.35, txt, '#fde68a', 14);
     }
     function triggerFeint() {
       player.swingAnim = 0.28; player.emote = '👋'; player.emoteTimer = 1.6;
+      try { if (typeof sendPlayerAction === 'function') sendPlayerAction('emote', '#7dd3fc', '👋'); } catch (e) {} // v3376
       try { AudioFX.attack(); } catch (e) {}
       spawnFloat(player.gx, player.gy - 0.4, 'Miss! 👋', '#7dd3fc', 17);
       toast('👋 虛晃打招呼：Miss!', '#7dd3fc');
@@ -18080,6 +18085,7 @@
     const raw = Math.max(12, Math.round((d.atk || 25) * (isCrit ? 2.4 : 1.35) * (0.92 + Math.random() * 0.2)));
     mmoSend({ type: 'worldboss_hit', dmg: raw, isCrit });
     player.swingAnim = 0.24;
+    try { if (typeof sendPlayerAction === 'function') sendPlayerAction('swing'); } catch (e) {} // v3375
     AudioFX.hit(isCrit);
     spawnFloat(player.gx, player.gy - 0.5, isCrit ? `世界王暴擊 ${raw}!` : `世界王 ${raw}`, isCrit ? '#fde047' : '#fdba74', isCrit ? 15 : 12);
   }
@@ -18840,6 +18846,14 @@
       try { mmoWs.send(JSON.stringify(obj)); } catch (e) {}
     }
   }
+  // v3375 remote action sync: swing/cast/emote actually sent (receiver+server existed, sender was missing)
+  function sendPlayerAction(kind, color, emote) {
+    const nowA = performance.now();
+    if (nowA - (window.__lastActionAt || 0) < 130) return;
+    window.__lastActionAt = nowA;
+    mmoSend({ type: 'action', kind: kind || 'swing', color: color || '#f5d68a', emote: emote || '' });
+  }
+  window.sendPlayerAction = sendPlayerAction;
 
   function disconnectMmo() {
     if (mmoWs) {
@@ -19061,6 +19075,7 @@
           const rp = remotePlayers.get(msg.id);
           if (rp) {
             if (msg.kind === 'cast') { rp.castAnim = 0.52; rp.castColor = msg.color || '#f5d68a'; }
+            else if (msg.kind === 'emote') { rp.emote = msg.emote || '😄'; rp.emoteTimer = 3.2; rp.castAnim = 0.32; } // v3376
             else { rp.swingAnim = 0.24; }
           }
         } else if (msg.type === 'presence') {
@@ -19140,6 +19155,7 @@
         castColor: '#f5d68a',
         dir8: data.dir8 || 's', hairStyle: data.hairStyle || 'bow', hairColor: data.hairColor || '#f472b6', // v3371
         weaponIcon: data.weaponIcon || '', weaponRarity: data.weaponRarity || '', helmetRarity: data.helmetRarity || '', // v3371
+        guildName: data.guildName || '', emote: '', emoteTimer: 0, // v3376 guild name on first sight
         bubble: null
       });
     }
@@ -19154,6 +19170,7 @@
       else rp.walkAnim = 0;
       if (rp.swingAnim > 0) rp.swingAnim = Math.max(0, rp.swingAnim - dt);
       if (rp.castAnim > 0) rp.castAnim = Math.max(0, rp.castAnim - dt);
+      if (rp.emoteTimer > 0) rp.emoteTimer = Math.max(0, rp.emoteTimer - dt); // v3376
       if (rp.bubble) {
         rp.bubble.life -= dt;
         if (rp.bubble.life <= 0) rp.bubble = null;
@@ -19218,6 +19235,11 @@
           ctx.strokeText(`Lv.${rp.lv} ${rp.name}`, pos.x, _rpY);
           ctx.fillText(`Lv.${rp.lv} ${rp.name}`, pos.x, _rpY);
           if (rp.guildName) { ctx.font = 'bold 9px "Microsoft JhengHei", sans-serif'; ctx.fillStyle = '#fde68a'; ctx.strokeText(`🏰 ${rp.guildName}`, pos.x, _rpY - 11); ctx.fillText(`🏰 ${rp.guildName}`, pos.x, _rpY - 11); } // v3247
+          if (rp.emote && rp.emoteTimer > 0) { // v3376 remote emote bubble
+            ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(255,251,235,0.95)'; ctx.strokeStyle = '#b45309'; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.arc(pos.x, pos.y - 92, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(rp.emote, pos.x, pos.y - 91); ctx.restore();
+          }
           if (rp.bubble) {
             const bt = rp.bubble.text.slice(0, 26);
             const bw = Math.min(180, Math.max(46, bt.length * 10 + 14));
@@ -20578,6 +20600,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3375–v3377（2026-12-27）', '・修復<b>同屏玩家看不到別人攻擊</b>：揮擊／施法動作同步先前只有接收端、從未送出，現在普攻、技能、魔法、世界王攻擊同地圖玩家都看得到動作與施法顏色。・<b>表情同步</b>：表情氣球與虛晃打招呼其他玩家也看得到（伺服器白名單＋限頻防洗版）；遠端玩家首次出現即顯示公會名。') +
         card('📰 v3374（2026-12-27）', '・修復遠端玩家移動狀態同步（伺服器註解吞掉 isMoving/isRunning，同屏玩家走路動畫恢復）。') +
         card('📰 v3371–v3373（2026-12-27）', '・修復遠端玩家外觀同步（髮型/髮色/武器圖示/頭盔稀有度/八方向先前未寫入，同屏玩家不再全是蝴蝶結粉髮）；主角走路步態（交替腳步影＋步幅壓縮）與施法浮起。') +
         card('📰 v3366–v3370（2026-12-27）', '・名牌防重疊（玩家/NPC/怪物/遠端玩家名牌重疊時自動上移分層）；全繁中圓體字體＋復古木質皮革古銅面板邊框；聖盾戰士普攻四段關鍵幀姿勢（蓄力→揮擊→命中→收招）；圖示靜態快取延長。') +
@@ -21131,7 +21154,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3374; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3377; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
