@@ -320,6 +320,7 @@ function publicState(p) {
     hairStyle: p.hairStyle, hairColor: p.hairColor,
     weaponIcon: p.weaponIcon || '', weaponRarity: p.weaponRarity || '', helmetRarity: p.helmetRarity || '', // v3247
     partyId: p.partyId || null, guildName: p.guildName || null, hpPct: Number.isFinite(p.hpPct) ? p.hpPct : 100, // v3198/v3378
+    riding: !!p.riding, mountId: p.mountId || '', festTitle: p.festTitle || '', // v3381
   };
 }
 function publicMob(m) {
@@ -1325,6 +1326,9 @@ wss.on('connection', (ws) => {
       if (['common','fine','rare','legend'].includes(msg.weaponRarity)) p.weaponRarity = msg.weaponRarity; else if (msg.weaponRarity === '') p.weaponRarity = '';
       if (['common','fine','rare','legend'].includes(msg.helmetRarity)) p.helmetRarity = msg.helmetRarity; else if (msg.helmetRarity === '') p.helmetRarity = '';
       if (msg.name) p.name = cleanText(msg.name, 18) || p.name;
+      p.riding = !!msg.riding; // v3381 remote mount/title sync (whitelisted)
+      if (['white_horse','frost_wolf','chocobo','gold_tiger','jade_deer','thunder_griffin','sky_dragon','shadow_dragon','nine_fox','unicorn','magic_carpet','cloud_whale'].includes(msg.mountId)) p.mountId = msg.mountId; else if (msg.mountId === '') p.mountId = '';
+      if (typeof msg.festTitle === 'string') p.festTitle = cleanText(msg.festTitle, 24);
       if (Number.isFinite(Number(msg.hpPct))) { // v3378 hp sync + throttled party refresh
         const _hp = Math.max(0, Math.min(100, Math.round(Number(msg.hpPct))));
         const _changed = Math.abs(_hp - (p.hpPct ?? 100)) >= 2;
