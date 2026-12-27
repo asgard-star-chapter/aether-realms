@@ -4361,6 +4361,25 @@
         { t: 'lamp', gx: 5, gy: 10 }, { t: 'lamp', gx: 9, gy: 10 }
       ],
       spawns: [{ type: 'boss', count: 1 }]
+    },
+    tower: { // v3216 試煉之塔真地圖（單人副本，樓層由 setupTowerFloor 動態生成）
+      id: 'tower', name: '試煉之塔', sub: '逐層挑戰・清怪上樓',
+      size: 24, safe: false, tiledIso: true, hidden: true, reqLv: 1,
+      bgTop: '#3b3350', bgSide: '#241f33',
+      tileA: '#57496e', tileB: '#4c3f63', plazaA: '#6b5a8a', plazaB: '#5f4f7d',
+      plazaRect: { x0: 8, y0: 8, x1: 16, y1: 16 },
+      portals: [
+        { gx: 12, gy: 21.6, to: 'town', tx: 18, ty: 21.2, label: '離開試煉之塔', color: '#38bdf8', action: 'towerExit' }
+      ],
+      npcs: [],
+      props: [
+        { t: 'ruin_pillar', gx: 3.5, gy: 3.5 }, { t: 'ruin_pillar', gx: 20.5, gy: 3.5 },
+        { t: 'ruin_pillar', gx: 3.5, gy: 20.5 }, { t: 'ruin_pillar', gx: 20.5, gy: 20.5 },
+        { t: 'fire_brazier', gx: 6, gy: 6 }, { t: 'fire_brazier', gx: 18, gy: 6 },
+        { t: 'fire_brazier', gx: 6, gy: 18 }, { t: 'fire_brazier', gx: 18, gy: 18 },
+        { t: 'lamp', gx: 12, gy: 5.5 }, { t: 'sacred_arch', gx: 12, gy: 2.2 }
+      ],
+      spawns: []
     }
   };
 
@@ -4689,6 +4708,7 @@
   let lastTime = 0, globalTime = 0, nextUid = 1, autoQuest = false, autoQuestTarget = null, portalCooldown = 0, portalHoldGuard = new Set();
   let selectedClassId = 'vanguard';
   let currentMapId = 'town';
+  let towerRun = null; // v3216 {floor,total,cleared} 試煉之塔進行中狀態
   let camera = { x: 0, y: 0, shake: 0 };
   const WORLD_ZOOM = (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches) ? 1.14 : 1.05;
 
@@ -6075,7 +6095,8 @@
     const map = MAPS[mapId];
     if (!map) return;
     currentMapId = mapId;
-    try { if (!Array.isArray(player.visitedMaps)) player.visitedMaps = []; if (!player.visitedMaps.includes(mapId)) player.visitedMaps.push(mapId); } catch (e) {} // v3164
+    try { if (!Array.isArray(player.visitedMaps)) player.visitedMaps = []; if (mapId !== 'tower' && !player.visitedMaps.includes(mapId)) player.visitedMaps.push(mapId); } catch (e) {} // v3164
+    if (mapId !== 'tower') towerRun = null; // v3216 離開塔即結束本輪挑戰
     portalCooldown = 2.0;
     portalHoldGuard = new Set();
     if (Array.isArray(map.portals)) {
@@ -6089,6 +6110,7 @@
     entities = []; drops = []; projectiles = []; effects = []; particles = []; floatTexts = []; petals = [];
 
     map.spawns.forEach(s => { for (let i = 0; i < s.count; i++) spawnMonster(s.type, map); });
+    if (mapId === 'tower' && towerRun) setupTowerFloor(towerRun.floor); // v3216 塔層怪物/主題/傳送圈
     const _rec = getMapRecLv(map);
     if (_rec) {
       if (player.lv < _rec.min - 3) {
@@ -6461,7 +6483,7 @@
     }
 
     const map = MAPS[currentMapId];
-    if (map) {
+    if (map && !m._tower) { // v3216 塔內怪物不重生，清完才上樓
       const tk = m.type;
       const delay = m.isBoss ? 4000 : 650;
       setTimeout(() => {
@@ -6471,6 +6493,8 @@
         }
       }, delay);
     }
+    if (m._tower && currentMapId === 'tower' && towerRun && !towerRun.cleared
+        && !entities.some(e => e._tower && e.hp > 0)) onTowerFloorClear(); // v3216
     updateHud();
   }
 
@@ -7444,6 +7468,7 @@
       player.deadTimer = Math.max(0, player.deadTimer - dt);
       if (player.deadTimer <= 0) {
         player.hp = Math.round(player.maxHp * 0.6); player.mp = player.maxMp;
+        if (currentMapId === 'tower') { toast(`🗼 試煉之塔挑戰結束（倒在第 ${towerRun ? towerRun.floor : '?'} 層），最高層紀錄已保存`, '#fca5a5'); towerRun = null; } // v3216
         changeMap('town', 8, 10.2);
         spawnFloat(player.gx, player.gy - 0.2, '復活啦! ✨', '#4ade80', 17);
         toast('✨ 已於晨曦廣場滿血復活！', '#86efac');
@@ -7854,6 +7879,16 @@
           continue;
         }
         if (_allowPortal && distP < 1.15) {
+          if (p.action === 'towerUp' && towerRun) { // v3216 上樓
+            towerRun.floor = Math.min(100, towerRun.floor + 1); towerRun.cleared = false;
+            changeMap('tower', 12, 19.8); return;
+          }
+          if (p.action === 'towerExit') { // v3216 離塔回城
+            const _fl = towerRun ? towerRun.floor : 0; towerRun = null;
+            changeMap('town', 18, 21.2);
+            if (_fl) toast(`🗼 已離開試煉之塔（本輪抵達第 ${_fl} 層）`, '#7dd3fc');
+            return;
+          }
           transitionToMap(p.to, p.tx, p.ty);
           return;
         }
@@ -12293,46 +12328,110 @@
     });
   }
 
-  // v3104 試煉之塔：逐層挑戰守塔幻影，每日 3 次，最高層永久保存
+  // v3216 試煉之塔 1–100 層真地圖：每層獨立塔內場景＋真怪物，清怪出現上樓傳送圈
+  const TOWER_THEMES = [
+    { name: '翠綠試煉', mobs: ['slime', 'shroom', 'sprite'], boss: 'b_fenrir', tileA: '#4e6e46', tileB: '#44603c', plazaA: '#7d9b6a', plazaB: '#6f8c5e', bgTop: '#33482e', bgSide: '#1f2d1c' },
+    { name: '幽光試煉', mobs: ['darkslime', 'skeleton', 'golem'], boss: 'treeguard', tileA: '#4a4a63', tileB: '#404055', plazaA: '#6a6a8a', plazaB: '#5c5c7a', bgTop: '#2e2e42', bgSide: '#1b1b28' },
+    { name: '霜雪試煉', mobs: ['iceslime', 'wolf', 'icegolem'], boss: 'b_ymir', tileA: '#5d7d94', tileB: '#517084', plazaA: '#8fb2c9', plazaB: '#7fa3ba', bgTop: '#38505f', bgSide: '#22333d' },
+    { name: '烈焰試煉', mobs: ['lavaslime', 'imp', 'm_troll'], boss: 'b_surtr', tileA: '#6e4438', tileB: '#603a30', plazaA: '#9b6a52', plazaB: '#8a5d47', bgTop: '#472b22', bgSide: '#2b1a14' },
+    { name: '翡翠試煉', mobs: ['jadeslime', 'windsprite', 'm_feydeer'], boss: 'b_njord', tileA: '#3f6e58', tileB: '#37604c', plazaA: '#63967c', plazaB: '#57856d', bgTop: '#27473a', bgSide: '#172b23' },
+    { name: '雷鳴試煉', mobs: ['stormslime', 'boltbeast', 'm_bloomsprite'], boss: 'b_alfking', tileA: '#44597e', tileB: '#3a4d6e', plazaA: '#6882ad', plazaB: '#5a739c', bgTop: '#2b3a54', bgSide: '#1a2436' },
+    { name: '黃金試煉', mobs: ['sandslime', 'mummyguard', 'm_lightelf'], boss: 'b_sindri', tileA: '#7d6a42', tileB: '#6e5c38', plazaA: '#a8905e', plazaB: '#978052', bgTop: '#52452a', bgSide: '#332b1a' },
+    { name: '虛空試煉', mobs: ['voidslime', 'riftwalker', 'm_prismmoth'], boss: 'b_nidhogg', tileA: '#513a6e', tileB: '#463160', plazaA: '#75599b', plazaB: '#674d89', bgTop: '#342447', bgSide: '#20162d' },
+    { name: '星殞試煉', mobs: ['starslime', 'astralguard', 'm_dwarfmech'], boss: 'b_garm', tileA: '#3d4a7d', tileB: '#34406e', plazaA: '#5d6ea8', plazaB: '#506096', bgTop: '#272f52', bgSide: '#171d33' },
+    { name: '龍淵試煉', mobs: ['abyssslime', 'dragonkin', 'm_runeconstruct'], boss: 'b_odin', tileA: '#6e3542', tileB: '#602d39', plazaA: '#99505f', plazaB: '#874654', bgTop: '#47222b', bgSide: '#2b151a' }
+  ];
+  function towerTheme(floor) { return TOWER_THEMES[Math.min(9, Math.floor((Math.max(1, floor) - 1) / 10))]; }
   function ensureTower() {
     const today = dailyToday();
     if (!player.tower || typeof player.tower !== 'object') player.tower = { best: 0, date: today, used: 0 };
     if (player.tower.date !== today) { player.tower.date = today; player.tower.used = 0; }
+    player.tower.best = Math.min(100, Math.max(0, Math.floor(Number(player.tower.best) || 0)));
     return player.tower;
   }
-  function openTowerModal(resultText) {
-    const t = ensureTower(); const floor = (t.best || 0) + 1;
+  function towerMobStats(floor, isBoss) { // v3216 樓層數值（1 層新手可打、100 層需高階裝備）
+    const f = Math.max(1, Math.min(100, floor));
+    const base = { lv: 1 + Math.round((f - 1) * 1.15),
+      hp: Math.round((36 + f * 14) * (1 + f / 60)),
+      atk: Math.round(6 + f * 1.6), def: Math.round(2 + f * 0.55),
+      exp: 20 + f * 22, gold: 15 + f * 16, faith: 2 + Math.floor(f / 2) };
+    if (isBoss) { base.hp *= 9; base.atk = Math.round(base.atk * 1.5); base.def = Math.round(base.def * 1.4);
+      base.exp *= 8; base.gold *= 8; base.faith *= 6; }
+    return base;
+  }
+  function setupTowerFloor(floor) { // v3216 進入/上樓時生成該層場景與怪物
+    const map = MAPS.tower, th = towerTheme(floor), isBossFloor = floor % 10 === 0;
+    map.name = `試煉之塔・第 ${floor} 層`;
+    map.sub = `${th.name}${isBossFloor ? '・守層 BOSS' : ''}・清怪上樓`;
+    map.tileA = th.tileA; map.tileB = th.tileB; map.plazaA = th.plazaA; map.plazaB = th.plazaB;
+    map.bgTop = th.bgTop; map.bgSide = th.bgSide;
+    map.portals = [{ gx: 12, gy: 21.6, to: 'town', tx: 18, ty: 21.2, label: '離開試煉之塔', color: '#38bdf8', action: 'towerExit' }];
+    entities = entities.filter(e => !e._tower);
+    const plan = [];
+    if (isBossFloor) { plan.push({ type: th.boss, boss: true }); for (let i = 0; i < 3; i++) plan.push({ type: th.mobs[i % th.mobs.length] }); }
+    else { const n = 5 + Math.min(7, Math.floor(floor / 8)); for (let i = 0; i < n; i++) plan.push({ type: th.mobs[i % th.mobs.length] }); }
+    plan.forEach((pl, i) => {
+      const m = spawnMonster(pl.type, map); if (!m) return;
+      const st = towerMobStats(floor, !!pl.boss);
+      m._tower = true; m._localOnly = true; // 單人副本：本地權威，不進共享房間
+      m.lv = st.lv; m.hp = m.maxHp = st.hp; m.atk = st.atk; m.def = st.def;
+      m.exp = st.exp; m.gold = st.gold; m.faith = st.faith;
+      if (pl.boss) m.name = `守層・${m.name}`;
+      const ang = (i / Math.max(1, plan.length)) * Math.PI * 2;
+      m.gx = m.homeX = pl.boss ? 12 : Math.max(3.5, Math.min(20.5, 12 + Math.cos(ang) * (4.5 + (i % 3) * 1.6)));
+      m.gy = m.homeY = pl.boss ? 8 : Math.max(3.5, Math.min(16.5, 10 + Math.sin(ang) * (3.5 + (i % 3) * 1.3)));
+    });
+    if (towerRun) { towerRun.floor = floor; towerRun.total = plan.length; towerRun.cleared = false; }
+    const hn = document.getElementById('hudMapName'), hs = document.getElementById('hudMapSub');
+    if (hn) hn.textContent = map.name; if (hs) hs.textContent = map.sub;
+    setTimeout(() => toast(isBossFloor
+      ? `🗼 第 ${floor} 層守層 BOSS 現身！擊敗守衛全員即可上樓`
+      : `🗼 第 ${floor} 層（${th.name}）：消滅 ${plan.length} 隻魔物後，北邊出現上樓傳送圈`, '#fde047'), 350);
+  }
+  function onTowerFloorClear() { // v3216 清層獎勵＋上樓圈
+    const f = towerRun.floor, t = ensureTower();
+    const isNewBest = f > (t.best || 0);
+    if (isNewBest) t.best = f;
+    const gold = Math.round((300 + f * 120) * (isNewBest ? 1 : 0.3));
+    const faith = Math.round((20 + f * 8) * (isNewBest ? 1 : 0.3));
+    player.gold += gold; player.faithPts += faith;
+    let shardText = '';
+    if (isNewBest && f % 5 === 0) { player.gemShards = (Number(player.gemShards) || 0) + 3; shardText = '、寶石碎片 ×3'; }
+    towerRun.cleared = true;
+    MAPS.tower.portals.push(f >= 100
+      ? { gx: 12, gy: 3.2, to: 'town', tx: 18, ty: 21.2, label: '🏆 登頂完成・返回晨曦廣場', color: '#fde047', action: 'towerExit' }
+      : { gx: 12, gy: 3.2, to: 'tower', tx: 12, ty: 19.8, label: `⬆ 前往第 ${f + 1} 層`, color: '#fde047', action: 'towerUp' });
+    try { AudioFX.levelUp(); } catch (e) {}
+    toast(f >= 100 ? `🏆 登頂試煉之塔 100 層！獎勵 +${gold.toLocaleString()}G、+${faith} 信仰${shardText}。走進北邊傳送圈回城`
+      : `🏆 攻克第 ${f} 層！獎勵 +${gold.toLocaleString()}G、+${faith} 信仰${shardText}。走進北邊金色傳送圈上樓（南邊藍圈離塔）`, '#fde047');
+    if (currentAccount) saveCurrentAccount(true);
+    updateHud();
+  }
+  function startTowerRun(startFloor) { // v3216 消耗 1 次入場，塔內可連續爬樓
+    const t = ensureTower();
+    if (t.used >= 3) { toast('🗼 今日試煉之塔入場次數已用完（台北午夜重置）', '#fca5a5'); return; }
+    t.used++;
+    towerRun = { floor: Math.max(1, Math.min(100, startFloor)), total: 0, cleared: false };
+    if (currentAccount) saveCurrentAccount(true);
+    closeModal();
+    changeMap('tower', 12, 19.8);
+  }
+  function openTowerModal() {
+    const t = ensureTower();
+    const next = Math.min(100, (t.best || 0) + 1);
+    const checkpoint = Math.max(1, Math.floor((t.best || 0) / 10) * 10 + 1);
     const left = Math.max(0, 3 - t.used);
-    const html = `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">最高抵達 <b>${t.best || 0}</b> 層｜今日剩餘 <b>${left}</b> 次（台北午夜重置）<br/>守塔幻影隨層數變強；每 5 層額外獎勵 💎 寶石碎片。</div>`
-      + (resultText ? `<div style="font-size:11px;background:rgba(20,62,40,0.12);border:1px solid #15803d;border-radius:8px;padding:6px 8px;margin-bottom:6px;">${resultText}</div>` : '')
-      + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🗼 第 ${floor} 層守塔幻影</div>
-         <div style="font-size:10px;color:#5c4228;">勝利獎勵 ${(300 + floor * 120).toLocaleString()}G / ${20 + floor * 8} 信仰${floor % 5 === 0 ? ' / 寶石碎片 ×3' : ''}</div></div>
-         <button data-tower="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${left <= 0 ? 'disabled' : ''}>挑戰</button></div>`;
+    const th = towerTheme(next);
+    const html = `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">最高抵達 <b>${t.best || 0}</b> / 100 層｜今日剩餘入場 <b>${left}</b> 次（台北午夜重置）<br/>`
+      + `每層都是<b>真地圖＋真怪物</b>：走位、技能、自動狩獵都能用；清完該層魔物，北邊出現<b>金色上樓傳送圈</b>，南邊藍圈隨時離塔。每 10 層有<b>守層 BOSS</b>，主題與怪物隨層變化，獎勵隨層遞增（每 5 層寶石碎片 ×3）。死亡或離塔結束本輪，最高層永久保存。</div>`
+      + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🗼 ${t.best >= 100 ? '已登頂！再戰第 100 層' : `繼續挑戰第 ${next} 層`}（${th.name}${next % 10 === 0 ? '・守層 BOSS' : ''}）</div>`
+      + `<div style="font-size:10px;color:#5c4228;">清層獎勵 ${(300 + next * 120).toLocaleString()}G / ${20 + next * 8} 信仰${next % 5 === 0 ? ' / 寶石碎片 ×3' : ''}；入場後可連續爬樓直到死亡或離塔</div></div>`
+      + `<button data-tower-start="${next}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${left <= 0 ? 'disabled' : ''}>入塔</button></div>`
+      + (checkpoint < next ? `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🗼 從檢查點第 ${checkpoint} 層重爬</div>`
+        + `<div style="font-size:10px;color:#5c4228;">已攻克樓層獎勵為 30%，適合刷經驗與掉落</div></div>`
+        + `<button data-tower-start="${checkpoint}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${left <= 0 ? 'disabled' : ''}>入塔</button></div>` : '');
     openModal('🗼 試煉之塔', html, (body) => {
-      body.querySelectorAll('[data-tower]').forEach(btn => btn.addEventListener('click', () => {
-        const tt = ensureTower(); if (tt.used >= 3) return; tt.used++;
-        const fl = (tt.best || 0) + 1, mult = 0.8 + fl * 0.09;
-        const d = (typeof getDerivedStats === 'function') ? getDerivedStats() : { atk: 50, def: 20 };
-        const myAtk = Math.max(5, Number(d.atk) || 50), myDef = Math.max(0, Number(d.def) || 0);
-        const myHp = Math.max(50, Number(player.maxHp) || 150);
-        const foeHp = myHp * mult * (0.9 + Math.random() * 0.2);
-        const myTurns = Math.ceil(foeHp / Math.max(1, myAtk - myDef * mult * 0.6));
-        const foeTurns = Math.ceil(myHp / Math.max(1, myAtk * mult - myDef * 0.6));
-        let text;
-        if (myTurns <= foeTurns) {
-          tt.best = fl;
-          const gold = 300 + fl * 120, faith = 20 + fl * 8;
-          player.gold += gold; player.faithPts += faith;
-          if (fl % 5 === 0) player.gemShards = (Number(player.gemShards) || 0) + 3;
-          text = `🏆 攻克第 ${fl} 層！獎勵 +${gold.toLocaleString()}G、+${faith} 信仰${fl % 5 === 0 ? '、寶石碎片 ×3' : ''}。`;
-          try { AudioFX.levelUp(); } catch (e) {}
-        } else {
-          text = `💥 第 ${fl} 層守塔幻影太強（對方 ${foeTurns} 回合擊倒你）。強化裝備、鑲嵌寶石後再來！`;
-        }
-        toast(text, '#fde047');
-        if (currentAccount) saveCurrentAccount(true);
-        updateHud(); openTowerModal(text);
-      }));
+      body.querySelectorAll('[data-tower-start]').forEach(btn => btn.addEventListener('click', () => startTowerRun(Number(btn.dataset.towerStart) || 1)));
     });
   }
 
@@ -13546,7 +13645,7 @@
   function openExploreModal() {
     if (!Array.isArray(player.visitedMaps)) player.visitedMaps = [currentMapId];
     if (!Array.isArray(player.exploreClaimed)) player.exploreClaimed = [];
-    const total = Object.keys(MAPS).length, got = player.visitedMaps.length;
+    const total = Object.keys(MAPS).filter(id => !MAPS[id].hidden).length, got = player.visitedMaps.filter(id => MAPS[id] && !MAPS[id].hidden).length; // v3216
     const rows = EXPLORE_TIERS.map(t => {
       const claimed = player.exploreClaimed.includes(t.id), ready = got >= t.need && !claimed;
       return `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🗺️ 探索 ${t.need} 張地圖（${Math.min(got,t.need)}/${t.need}）</div>
@@ -13950,7 +14049,7 @@
     let best = null;
     let bestDist = Infinity;
     Object.values(MAPS).forEach(m => {
-      if (m.safe || m.id.startsWith('temple_')) return;
+      if (m.safe || m.hidden || m.id.startsWith('temple_')) return; // v3216
       const r = getMapRecLv(m);
       if (!r) return;
       if (curLv >= r.min && curLv <= r.max) {
@@ -13973,7 +14072,7 @@
         </div>
         <button data-goto="${bestRec.map.id}" class="metal-btn" style="padding:5px 11px;font-size:11px;background:#0284c7;color:#fff;border-color:#0369a1;" ${bestRec.map.id === currentMapId ? 'disabled' : ''}>${bestRec.map.id === currentMapId ? '已在圖中' : '一鍵前往'}</button>
       </div>` : '';
-    const html = recBanner + Object.values(MAPS).map(m => {
+    const html = recBanner + Object.values(MAPS).filter(m => !m.hidden).map(m => { // v3216 試煉之塔不進傳送清單
       const r = getMapRecLv(m);
       let badge = '';
       if (m.safe) {
@@ -17605,7 +17704,7 @@
     const out = [];
     for (let i = 0; i < Math.min(entities.length, 110); i++) {
       const e = entities[i];
-      if (!e || e.hp <= 0) continue;
+      if (!e || e.hp <= 0 || e._localOnly) continue; // v3216 塔內怪物不進共享房間
       out.push({
         uid: String(e.uid),
         type: e.type,
@@ -17657,6 +17756,7 @@
   }
 
   function applyServerMobsSnapshot(mobs) {
+    if (currentMapId === 'tower') return; // v3216 塔為單人副本，不套用共享怪物快照
     if (!Array.isArray(mobs) || mobs.length === 0) return;
     entities = mobs.map(makeMobFromServer);
     if (player.targetId && !entities.some(e => String(e.uid) === String(player.targetId))) {
@@ -19495,7 +19595,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3215（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') + card('📰 v3214（2026-12-27）', '・地面掉落物上限保護，長時間掛機不卡頓。') + card('📰 v3213（2026-12-27）', '・背包已滿打到更強裝備時，改自動售出背包最弱（未鎖定）裝備騰空間，不再把更強裝備賣掉。') + card('📰 v3212（2026-12-27）', '・升級當下立即存檔同步雲端。') + card('📰 v3211（2026-12-27）', '・任務自動尋路新增卡住看門狗：無進展自動重新規劃，仍卡住會停止並提示手動移動，不再無限頂牆。') + card('📰 v3210（2026-12-27）', '・切換背景／關閉頁面時立即存檔同步，手機被系統回收也不遺失進度。') + card('📰 v3209（2026-12-27）', '・HUD 頭像不再重複載入造成介面閃爍。') + card('📰 v3208（2026-12-27）', '・頂部 HUD 加上瀏海安全區間距，不再與手機系統列重疊。') + card('📰 v3207（2026-12-27）', '・修復<b>改密碼只改本機</b>：現在真的改雲端密碼（需輸入目前密碼，快速帳號預設 guest_pass），登出後用新密碼登入。') + card('📰 v3206（2026-12-27）', '・更強裝備提醒上移至技能列上方並縮短顯示，不再擋快捷鍵。') + card('📰 v3205（2026-12-27）', '・區域橫幅手機版縮小下移、顯示更短，不再蓋任務／血條；寵物站位拉開、標籤錯層，不與角色名字重疊。') + card('📰 v3204（2026-12-27）', '・修復聊天／搜尋打字時快捷鍵誤觸（開背包、喝藥、空白攻擊）與切換視窗後移動鍵卡住。') + card('📰 v3203（2026-12-27）', '・世界王介面收合後改為<b>小膠囊</b>（王名＋血量%＋倒數＋展開），不再遮住任務面板；收合偏好會記住。') + card('📰 v3202（2026-12-27）', '・「更多」選單依<b>分類分組</b>：裝備養成／寵物坐騎／角色成長／每日每週／社交公會／生活／其他，搜尋保留。') + card('📰 v3201（2026-12-27）', '・修復更新後雲端等級低於本機<b>不能登入</b>：存檔衝突不再擋登入，自動保留進度較高的角色並同步回雲端，本機角色也會匯入空欄位。') + card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3216（2026-12-27）', '・<b>試煉之塔改為 1–100 層真地圖</b>：每層獨立塔內場景＋真怪物（走位／技能／自動狩獵），清怪出現金色上樓傳送圈，每 10 層守層 BOSS，主題怪物隨層變化，最高層存檔，死亡／離塔回城，獎勵隨層遞增。') + card('📰 v3215（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') + card('📰 v3214（2026-12-27）', '・地面掉落物上限保護，長時間掛機不卡頓。') + card('📰 v3213（2026-12-27）', '・背包已滿打到更強裝備時，改自動售出背包最弱（未鎖定）裝備騰空間，不再把更強裝備賣掉。') + card('📰 v3212（2026-12-27）', '・升級當下立即存檔同步雲端。') + card('📰 v3211（2026-12-27）', '・任務自動尋路新增卡住看門狗：無進展自動重新規劃，仍卡住會停止並提示手動移動，不再無限頂牆。') + card('📰 v3210（2026-12-27）', '・切換背景／關閉頁面時立即存檔同步，手機被系統回收也不遺失進度。') + card('📰 v3209（2026-12-27）', '・HUD 頭像不再重複載入造成介面閃爍。') + card('📰 v3208（2026-12-27）', '・頂部 HUD 加上瀏海安全區間距，不再與手機系統列重疊。') + card('📰 v3207（2026-12-27）', '・修復<b>改密碼只改本機</b>：現在真的改雲端密碼（需輸入目前密碼，快速帳號預設 guest_pass），登出後用新密碼登入。') + card('📰 v3206（2026-12-27）', '・更強裝備提醒上移至技能列上方並縮短顯示，不再擋快捷鍵。') + card('📰 v3205（2026-12-27）', '・區域橫幅手機版縮小下移、顯示更短，不再蓋任務／血條；寵物站位拉開、標籤錯層，不與角色名字重疊。') + card('📰 v3204（2026-12-27）', '・修復聊天／搜尋打字時快捷鍵誤觸（開背包、喝藥、空白攻擊）與切換視窗後移動鍵卡住。') + card('📰 v3203（2026-12-27）', '・世界王介面收合後改為<b>小膠囊</b>（王名＋血量%＋倒數＋展開），不再遮住任務面板；收合偏好會記住。') + card('📰 v3202（2026-12-27）', '・「更多」選單依<b>分類分組</b>：裝備養成／寵物坐騎／角色成長／每日每週／社交公會／生活／其他，搜尋保留。') + card('📰 v3201（2026-12-27）', '・修復更新後雲端等級低於本機<b>不能登入</b>：存檔衝突不再擋登入，自動保留進度較高的角色並同步回雲端，本機角色也會匯入空欄位。') + card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3185（2026-12-27）', '・新增<b>🏰 公會捐獻</b>（更多選單，每日）。') +
         card('📰 v3184（2026-12-27）', '・新增<b>🐾 寵物心情</b>（更多選單，每日互動）。') +
         card('📰 v3183（2026-12-27）', '・新增<b>🐴 坐騎特訓</b>（更多選單，每日）。') +
@@ -20042,7 +20142,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3215; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3216; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
