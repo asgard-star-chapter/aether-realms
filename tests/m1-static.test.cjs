@@ -569,7 +569,7 @@ test('rotating world events (v3114)', () => {
   assert.match(index, /data-mm="wevent"/);
   assert.match(index, /const WORLD_EVENTS = \[/);
   assert.match(index, /worldEventClaimed: player\.worldEventClaimed/);
-  assert.match(index, /APP_RES_VERSION = 3138/);
+  assert.match(index, /APP_RES_VERSION = 3144/);
 });
 
 test('guild name persisted (v3115)', () => {
@@ -601,7 +601,7 @@ test('escort caravan daily (v3120)', () => {
   assert.match(index, /data-mm="escort"/);
   assert.match(index, /function openEscortModal/);
   assert.match(index, /escort: player\.escort/);
-  assert.match(index, /APP_RES_VERSION = 3138/);
+  assert.match(index, /APP_RES_VERSION = 3144/);
 });
 
 test('aura transmog drawn and persisted (v3121)', () => {
@@ -634,7 +634,7 @@ test('title collection equip (v3126)', () => {
   assert.match(index, /data-mm="titles"/);
   assert.match(index, /const TITLES = \[/);
   assert.match(index, /player\.festTitle = t\.name/);
-  assert.match(index, /APP_RES_VERSION = 3138/);
+  assert.match(index, /APP_RES_VERSION = 3144/);
 });
 
 test('weekly guild war (v3127)', () => {
@@ -665,7 +665,7 @@ test('daily lucky wheel (v3132)', () => {
   assert.match(index, /data-mm="wheel"/);
   assert.match(index, /function openWheelModal/);
   assert.match(index, /wheel: player\.wheel/);
-  assert.match(index, /APP_RES_VERSION = 3138/);
+  assert.match(index, /APP_RES_VERSION = 3144/);
 });
 
 test('paper-doll equip layers drawn (v3133)', () => {
@@ -694,5 +694,31 @@ test('equip presets save/load (v3138)', () => {
   assert.match(index, /data-mm="preset"/);
   assert.match(index, /function openPresetModal/);
   assert.match(index, /equipPresets: Array\.isArray\(player\.equipPresets\)/);
-  assert.match(index, /APP_RES_VERSION = 3138/);
+  assert.match(index, /APP_RES_VERSION = 3144/);
+});
+
+test('inventory sort (v3139)', () => {
+  assert.match(index, /function sortInventory/);
+  assert.match(index, /data-sort-inv="1"/);
+});
+test('world boss reminder (v3140)', () => {
+  assert.match(index, /function checkWorldBossReminder/);
+  assert.match(index, /wbRemind: player\.wbRemind !== false/);
+});
+test('hide HUD screenshot mode (v3141)', () => {
+  assert.match(index, /data-mm="hidehud"/);
+  assert.match(index, /body\.hud-hidden #gameHud/);
+  assert.match(index, /function toggleHideHud/);
+});
+test('bestiary search (v3142)', () => {
+  assert.match(index, /function bestiaryMatches/);
+  assert.match(index, /id="bestiarySearch"/);
+});
+test('low fps power saver suggestion (v3143)', () => {
+  assert.match(index, /function sampleFpsForPowerSaver/);
+  assert.match(index, /sampleFpsForPowerSaver\(ts\)/);
+});
+test('guide log sync (v3144)', () => {
+  assert.match(index, /v3144（2026-12-27）/);
+  assert.match(index, /APP_RES_VERSION = 3144/);
 });
