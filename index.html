@@ -8695,6 +8695,19 @@
       for (const fx of [-0.55, 0, 0.55]) { c.beginPath(); c.moveTo(cx + w * fx * 0.7, -36); c.quadraticCurveTo(cx + w * fx + capeSway, -18, cx + w * fx + capeSway, -3); c.stroke(); }
       c.strokeStyle = trim; c.lineWidth = 1.6;
       c.beginPath(); c.moveTo(cx - w + 3 + capeSway, -2); c.quadraticCurveTo(cx, -6, cx + w - 3 + capeSway, -2); c.stroke();
+      /* v3454 cel shade: dark inner edge + soft top light on cape */
+      c.globalAlpha = 0.22; c.fillStyle = '#0b1026';
+      c.beginPath(); c.moveTo(cx + w * 0.35, -38); c.quadraticCurveTo(cx + w + 4 + capeSway, -20, cx + w + 1 + capeSway, -2); c.quadraticCurveTo(cx + w * 0.55 + capeSway, 2.5, cx + w * 0.3 + capeSway, -2.5); c.quadraticCurveTo(cx + w * 0.45, -20, cx + w * 0.35, -38); c.closePath(); c.fill();
+      c.globalAlpha = 0.28; c.fillStyle = '#ffffff';
+      c.beginPath(); c.ellipse(cx - w * 0.35, -34, w * 0.5, 4.5, -0.25, 0, Math.PI * 2); c.fill();
+      c.globalAlpha = 1;
+      if (over) { /* v3454 back cape emblem, readable from behind */
+        c.save(); c.translate(cx + capeSway * 0.5, -24);
+        c.fillStyle = trim; c.strokeStyle = outline; c.lineWidth = 0.8;
+        c.beginPath(); c.moveTo(0, -7); c.lineTo(5.5, 0); c.lineTo(0, 7); c.lineTo(-5.5, 0); c.closePath(); c.fill(); c.stroke();
+        c.fillStyle = '#fff7ed'; c.fillRect(-1.1, -4.2, 2.2, 8.4); c.fillRect(-3.4, -1.1, 6.8, 2.2);
+        c.restore();
+      }
       c.restore();
     };
     if (!D.back) drawCape(false);
@@ -8708,8 +8721,12 @@
       c.beginPath(); c.moveTo(hipX, -19); c.quadraticCurveTo((hipX + footX) / 2, -11 - lift, footX, -4 - lift); c.stroke();
       c.strokeStyle = '#94a3b8'; c.lineWidth = 3;
       c.beginPath(); c.moveTo(hipX, -19); c.lineTo((hipX + footX) / 2, -11 - lift); c.stroke();
+      c.fillStyle = '#e2e8f0'; c.strokeStyle = outline; c.lineWidth = 0.9; /* v3454 knee guard */
+      c.beginPath(); c.ellipse((hipX + footX) / 2, -11 - lift, 3.1, 3.6, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = trim; c.beginPath(); c.arc((hipX + footX) / 2, -11 - lift, 1.1, 0, Math.PI * 2); c.fill();
       c.fillStyle = '#475569'; c.strokeStyle = outline; c.lineWidth = 1;
       c.beginPath(); c.ellipse(footX + (D.face > 2 ? 1.5 : D.face < -2 ? -1.5 : 0), -2.2 - lift, 5, 2.8, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.ellipse(footX - 1.6, -3.4 - lift, 2.2, 0.9, -0.2, 0, Math.PI * 2); c.fill(); /* v3454 boot shine */
       c.restore();
     };
     leg(-5, -5.5 - legSwing * 0.7, liftL);
@@ -8725,6 +8742,13 @@
     c.moveTo(-tw, -38); c.quadraticCurveTo(0, -42, tw, -38);
     c.lineTo(tw - 3, -19); c.quadraticCurveTo(0, -16, -(tw - 3), -19);
     c.closePath(); c.fill(); c.stroke();
+    /* v3454 torso cel shade, chest light and collar trim */
+    c.save();
+    c.beginPath(); c.moveTo(-tw, -38); c.quadraticCurveTo(0, -42, tw, -38); c.lineTo(tw - 3, -19); c.quadraticCurveTo(0, -16, -(tw - 3), -19); c.closePath(); c.clip();
+    c.globalAlpha = 0.20; c.fillStyle = '#101828'; c.fillRect(tw * 0.28, -44, tw, 30);
+    c.globalAlpha = 0.32; c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(-tw * 0.42, -34, tw * 0.55, 5, -0.35, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = 1; c.restore();
+    if (!D.back) { c.save(); c.strokeStyle = trim; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(-6.5, -39.5); c.lineTo(D.face * 0.4, -34.5); c.lineTo(6.5, -39.5); c.stroke(); c.restore(); }
     // tassets + belt
     c.fillStyle = '#64748b';
     for (const tx of [-8, 0, 8]) { c.beginPath(); c.moveTo(tx - 4.5, -19); c.lineTo(tx + 4.5, -19); c.lineTo(tx + 3, -13); c.lineTo(tx - 3, -13); c.closePath(); c.fill(); c.stroke(); }
@@ -8751,6 +8775,8 @@
       c.fillStyle = '#cbd5e1'; c.strokeStyle = outline; c.lineWidth = 1;
       c.beginPath(); c.arc(sx, -37, 5.2, 0, Math.PI * 2); c.fill(); c.stroke(); // pauldron
       c.fillStyle = trim; c.beginPath(); c.arc(sx, -38.5, 2, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 1.4; c.beginPath(); c.arc(sx, -37, 4.1, Math.PI * 1.08, Math.PI * 1.62); c.stroke(); /* v3454 pauldron rim light */
+      c.strokeStyle = 'rgba(51,65,85,0.65)'; c.lineWidth = 1.1; c.beginPath(); c.arc(sx, -37, 5.2, Math.PI * 0.12, Math.PI * 0.72); c.stroke();
       c.fillStyle = '#fbbf24'; c.beginPath(); c.arc(hand.x, hand.y, 3.2, 0, Math.PI * 2); c.fill(); c.stroke(); // gauntlet
       c.restore();
     };
@@ -8833,6 +8859,8 @@
     c.fillStyle = '#f1f5f9'; c.strokeStyle = '#64748b'; c.lineWidth = 1.1;
     c.beginPath(); c.moveTo(0, -2); c.lineTo(3.6, -27); c.lineTo(0, -35); c.lineTo(-3.6, -27); c.closePath(); c.fill(); c.stroke();
     c.shadowBlur = 0;
+    c.strokeStyle = 'rgba(100,116,139,0.8)'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, -4); c.lineTo(0, -31); c.stroke(); /* v3454 blade fuller */
+    c.strokeStyle = 'rgba(255,255,255,0.9)'; c.beginPath(); c.moveTo(-2.4, -8); c.lineTo(-1.2, -27); c.stroke();
     c.strokeStyle = '#92400e'; c.lineWidth = 3.2; c.lineCap = 'round';
     c.beginPath(); c.moveTo(0, -1); c.lineTo(0, 7); c.stroke();
     c.strokeStyle = trim; c.lineWidth = 3;
@@ -8904,6 +8932,9 @@
     c.quadraticCurveTo(sw2 - 3, 3, 0, 11); c.quadraticCurveTo(-sw2 + 3, 3, -sw2 + 3, -9); c.closePath(); c.fill();
     c.fillStyle = '#fff7ed';
     c.fillRect(-1.4, -8, 2.8, 15); c.fillRect(-5, -3.4, 10, 2.8);
+    c.fillStyle = 'rgba(255,255,255,0.30)'; c.beginPath(); c.moveTo(-sw2 + 2, -10); c.lineTo(-sw2 * 0.15, -11); c.lineTo(-sw2 * 0.55, 8); c.lineTo(-sw2 + 2, 2); c.closePath(); c.fill(); /* v3454 shield light */
+    c.fillStyle = '#fef3c7'; c.strokeStyle = outline; c.lineWidth = 0.6;
+    for (const _rv of [[-sw2 + 2.6, -9.5], [sw2 - 2.6, -9.5], [-sw2 + 3.4, 3.5], [sw2 - 3.4, 3.5], [0, 12.2]]) { c.beginPath(); c.arc(_rv[0], _rv[1], 1.15, 0, Math.PI * 2); c.fill(); c.stroke(); } /* v3454 shield rivets */
     c.restore();
     }
     // head
@@ -8924,6 +8955,15 @@
         c.beginPath(); c.ellipse(D.face + (D.face > 0 ? 1.5 : -1.5), 1.5, 1.7, 2.6, 0, 0, Math.PI * 2); c.fill();
         c.fillStyle = '#fff'; c.beginPath(); c.arc(D.face + (D.face > 0 ? 2.1 : -0.9), 0.6, 0.7, 0, Math.PI * 2); c.fill();
       }
+      /* v3454 anime eye detail: dark pupil, lash line, tiny nose */
+      c.fillStyle = 'rgba(15,23,42,0.9)';
+      if (D.eyeSep > 0) { c.beginPath(); c.ellipse(D.face - D.eyeSep, 1.9, 0.8, 1.5, 0, 0, Math.PI * 2); c.ellipse(D.face + D.eyeSep, 1.9, 0.8, 1.5, 0, 0, Math.PI * 2); c.fill(); }
+      else { c.beginPath(); c.ellipse(D.face + (D.face > 0 ? 1.5 : -1.5), 1.9, 0.8, 1.5, 0, 0, Math.PI * 2); c.fill(); }
+      c.strokeStyle = 'rgba(69,26,3,0.85)'; c.lineWidth = 1.2; c.lineCap = 'round';
+      if (D.eyeSep > 0) { for (const _ex of [D.face - D.eyeSep, D.face + D.eyeSep]) { c.beginPath(); c.arc(_ex, 1.2, 2.05, Math.PI * 1.08, Math.PI * 1.92); c.stroke(); } }
+      else { c.beginPath(); c.arc(D.face + (D.face > 0 ? 1.5 : -1.5), 1.2, 2.05, Math.PI * 1.08, Math.PI * 1.92); c.stroke(); }
+      c.strokeStyle = 'rgba(180,120,80,0.75)'; c.lineWidth = 0.9;
+      c.beginPath(); c.moveTo(D.face + 0.4, 3.4); c.quadraticCurveTo(D.face + 1, 4.6, D.face + 0.2, 5.1); c.stroke();
       c.strokeStyle = 'rgba(120,72,20,0.8)'; c.lineWidth = 1.1; c.lineCap = 'round';
       c.beginPath(); c.arc(D.face, 5.5, 2.6, Math.PI * 0.15, Math.PI * 0.85); c.stroke(); // mouth
       c.fillStyle = 'rgba(244,114,182,0.4)';
@@ -13409,9 +13449,11 @@
 
   // v3105 裝備分解：背包未穿戴裝備分解為金幣與寶石碎片
   const SALVAGE_YIELD = { common: { gold: 0.3, shards: 0 }, fine: { gold: 0.35, shards: 1 }, rare: { gold: 0.4, shards: 3 }, legend: { gold: 0.5, shards: 8 } };
-  function salvageItem(it) {
-    const y = SALVAGE_YIELD[String(it.rarity || 'common').toLowerCase()] || SALVAGE_YIELD.common;
-    return { gold: Math.max(5, Math.round((Number(it.price) || 50) * y.gold)), shards: y.shards };
+  function salvageItem(it) { /* v3455 invalid price can never inflate gold */
+    const y = SALVAGE_YIELD[String((it && it.rarity) || 'common').toLowerCase()] || SALVAGE_YIELD.common;
+    const base = (typeof sellPriceOf === 'function' ? sellPriceOf(it) : null);
+    const safeBase = base === null ? (typeof derivedItemPrice === 'function' ? derivedItemPrice(it) : 50) : base;
+    return { gold: Math.max(5, Math.round(safeBase * y.gold)), shards: y.shards };
   }
   // v3137 裝備鎖定：鎖定裝備不可分解（防誤刪），隨存檔保存
   function lockedUidSet() { if (!Array.isArray(player.lockedUids)) player.lockedUids = []; return new Set(player.lockedUids.map(String)); }
@@ -13438,7 +13480,8 @@
         items.forEach(it => { const y = salvageItem(it); gold += y.gold; shards += y.shards; });
         const uids = new Set(items.map(i => i.uid));
         player.inventory = player.inventory.filter(i => !uids.has(i.uid));
-        player.gold += gold; player.gemShards = (Number(player.gemShards) || 0) + shards;
+        player.gold = (typeof safeGold === 'function' ? safeGold() : (Number(player.gold) || 0)) + (Number.isFinite(gold) ? gold : 0); /* v3455 */
+        player.gemShards = (Number(player.gemShards) || 0) + shards;
         try { AudioFX.coin(); } catch (e) {}
         toast(`♻️ 分解 ${items.length} 件：+${gold.toLocaleString()}G${shards ? `、寶石碎片 ×${shards}` : ''}`, '#fde047');
         if (currentAccount) saveCurrentAccount(true);
@@ -14867,7 +14910,8 @@
       body.querySelector('#blessBuy')?.addEventListener('click', () => {
         if (b.boughtSec + _blessHours * 3600 > 8 * 3600) { toast('今日購買時數已達上限 8 小時', '#fca5a5'); return; }
         const cost = price * _blessHours; if (player.gold < cost) { toast('金幣不足', '#fca5a5'); return; }
-        player.gold -= cost; b.pct = Math.max(b.pct || 0, _blessPct); if (_blessPct > (b.pct || 0)) b.pct = _blessPct; b.pct = _blessPct; b.remainSec += _blessHours * 3600; b.boughtSec += _blessHours * 3600; b.lastSeen = Date.now();
+        if (b.remainSec > 0 && _blessPct < (b.pct || 0)) { toast(`目前已有 +${b.pct}% 祝福（剩餘 ${(b.remainSec / 3600).toFixed(1)} 小時），購買低檔會降低加成，已取消購買`, '#fca5a5'); return; } /* v3455 no downgrade */
+        player.gold -= cost; b.pct = Math.max(b.pct || 0, _blessPct); b.remainSec += _blessHours * 3600; b.boughtSec += _blessHours * 3600; b.lastSeen = Date.now();
         toast(`✨ 經驗祝福 +${_blessPct}% 已生效（剩餘 ${(b.remainSec / 3600).toFixed(1)} 小時）`, '#fde047');
         if (currentAccount) saveCurrentAccount(true); updateHud(); openExpBlessModal();
       });
@@ -17108,7 +17152,7 @@
       if (it.def > 0) it.def = Math.max(it.def + 1, Math.round(it.def * 1.12));
       if (it.hp > 0) it.hp = Math.max(it.hp + 8, Math.round(it.hp * 1.12));
       if (it.mp > 0) it.mp = Math.max(it.mp + 5, Math.round(it.mp * 1.12));
-      it.price = Math.round((it.price || 30) * 1.18);
+      it.price = Math.round(((typeof sellPriceOf === 'function' ? sellPriceOf(it) : null) || (typeof derivedItemPrice === 'function' ? derivedItemPrice(it) : 30)) * 1.18); /* v3455 */
       return { ok: true, success: true, msg: `🔨 強化成功！【${it.name}】！` };
     }
     return { ok: true, success: false, msg: `強化失敗（裝備未損壞，等級維持 +${lv}）` };
@@ -21249,7 +21293,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3452–v3453（2026-12-28）', '・<b>裝備編號不再撞號</b>：從交易所買到或玩家交易收到的裝備，若編號與自己已有的裝備重複會自動換新編號；倉庫裡的裝備也納入編號計算，舊存檔若已有重複編號讀檔時自動修復。鎖定／出售／換裝不會再誤傷另一件同編號裝備。') + card('📰 v3450–v3451（2026-12-28）', '・<b>強化名稱不再疊加</b>：舊存檔已強化裝備名稱（如「+6 +5 長劍」）會自動整理成單一前綴，之後強化也不再疊加。<br/>・<b>倉庫取出防超格</b>：背包已滿時不能再從倉庫取出裝備超格，請先清理背包。倉庫裝備也會補齊售價與名稱整理。') + card('📰 v3449（2026-12-28）', '・<b>左向轉身修復</b>：點地往左走停下後不再變回正面（尾段小步不翻面）；鍵盤／搖桿短按方向也會立即轉向對應八方向。') + card('📰 v3446–v3448（2026-12-28）', '・<b>貨幣 NaN 全面防護</b>：金幣／鑽石／信仰／經驗／寶石碎片／星神結晶／團本碎片任一數值異常時自動回復上一個正常值，存檔與畫面永遠不會出現 NaN 或被異常值覆寫。') + card('📰 v3443–v3445（2026-12-28）', '・<b>鎖定裝備保護補齊全路徑</b>：鎖定件現在也不能被上架交易所、放進玩家交易、或當火焰／終極武器合成材料消耗（原僅擋出售與分解）；交易所與交易介面鎖定件顯示 🔒 並停用，伺服器也會拒絕鎖定件上架與交易。') + card('📰 v3441–v3442（2026-12-28）', '・「更多」選單開啟時按 <b>Esc</b> 現在會直接關閉選單（原只能再點一次「更多」）。') + card('📰 v3440（2026-12-28）', '・緊急修復 v3439 主畫面模糊、角色怪物不可見：武器分支多餘括號與法袍行註解誤吞同行程式造成主腳本結構錯位，已修復並加守門測試。') + card('📰 v3431–v3439（2026-12-28）', '・<b>九職業逐格動畫全到齊</b>：光輝牧師（聖槌／祈禱書／光環）、暗影刺客（雙匕首／兜帽面罩）、龍魂槍師（龍槍旗／小圓盾／紅纓）、狂戰士（戰斧／獸爪護腕／牛角帶）、吟遊詩人（魯特琴／歌譜／羽毛帽）、德魯伊（鹿角杖／橡實袋／鹿角環）加入八方向×待機4／走路6／普攻6／受傷2／施法2 逐幀 rig，自己與同屏其他玩家同一套，卸武器空手一致。・<b>戰鬥統計分開記錄傷害來源</b>：本人／寵物／AI 隊友各自總傷害、佔比與命中次數，隨存檔保存，可一鍵重置。') + card('📰 v3426–v3430（2026-12-28）', '・<b>裝備存檔安全</b>：鎖定裝備不會被一鍵出售／全售／單件出售／掛機自動出售賣掉，背包每件可直接 🔒 鎖定；價格異常整筆取消不扣裝備不動金幣，舊起始武器補上售價，金幣永不變 NaN。・遠距點 NPC 後改點地面／手動移動／換目標／換圖／死亡會取消舊互動，不再經過時自動開面板。・卸下武器後手上真的空手（法杖／弓同），名牌血條再上移不遮臉。・旋風破換圖停止結算；聖盾普攻擴為 6 幀×8 方向共 48 姿勢（蓄力→命中→收招）。') + card('📰 v3423–v3425（2026-12-28）', '・雲端存檔再修：單件裝備數值超上限或背包過滿不再整包拒絕存檔（改自動修正到上限／保留最強 300 件）；存檔衝突訊息顯示具體原因，自癒失敗也顯示階段，方便定位。') + card('📰 v3420–v3422（2026-12-28）', '・雲端存檔自癒再修：改為逐角色合併（等級取高、金幣鑽石信仰取高、雲端獨有角色補回）後重存，解決新建分身起始金幣造成自癒被擋、雲端長期未確認的問題；合併結果同步回本機。') + card('📰 v3417–v3419（2026-12-28）', '・<b>雲端存檔衝突自動修復</b>：因交易所／其他分頁造成存檔版本漂移時，會自動重新對齊版本並在不遺失進度的前提下重存，不再永久顯示「雲端未確認」；按「立即存檔／切換角色」也會主動重試修復。商城「‹ 返回」移到標題列最左。') + card('📰 v3414–v3416（2026-12-28）', '・實機複驗修復：從「更多」打開面板後點「‹ 返回」現在真的回到更多選單（原點擊被誤判為點選單外而全關，Esc 原本正常）；星辰法師尖帽加高＋金星帽尖更明顯；「切換角色」雲端存檔未確認時改為詢問是否仍要切換（本機進度已保存），不再永久卡住，「立即存檔」也會同步確認雲端。') + card('📰 v3411–v3413（2026-12-28）', '・<b>「更多」子面板補上回到上一頁</b>：從更多選單打開商城／排行榜等面板後，左上「‹ 返回」、Esc 與手機返回手勢都會回到更多選單，不再只能關閉重開。・<b>星辰法師／疾風遊俠逐格動畫</b>：八方向（正／斜／側／背各自幾何）× 待機4／走路6／普攻4／受傷2／施法2 幀，法師法袍星杖法書尖帽、遊俠斗篷弓箭袋兜帽一眼可辨，自己與同屏其他玩家同一套。') + card('📰 v3408–v3410（2026-12-28）', '・標題畫面右上按鈕加上瀏海安全區間距、封面提示顯示目前版本號；選角頂部返回／登出按鈕不被擠壓消失。') +
+        card('📰 v3454–v3456（2026-12-28）', '・<b>人物美術細節加強</b>：九職業八方向逐格人物加上披風明暗與背面徽記、胸甲光影與領口金邊、肩甲 rim light、護膝與靴面高光、劍身血槽、盾面反光與鉚釘、眼睛瞳孔與睫毛線；仍為程式逐格 rig，正式手繪圖集未完成，不宣稱美術完成。<br/>・<b>分解與祝福安全</b>：裝備分解改用與出售相同的安全價格驗證，異常價格不會讓金幣異常；已有 +20% 經驗祝福時購買 +10% 不再把加成降掉，會先擋下提示。') + card('📰 v3452–v3453（2026-12-28）', '・<b>裝備編號不再撞號</b>：從交易所買到或玩家交易收到的裝備，若編號與自己已有的裝備重複會自動換新編號；倉庫裡的裝備也納入編號計算，舊存檔若已有重複編號讀檔時自動修復。鎖定／出售／換裝不會再誤傷另一件同編號裝備。') + card('📰 v3450–v3451（2026-12-28）', '・<b>強化名稱不再疊加</b>：舊存檔已強化裝備名稱（如「+6 +5 長劍」）會自動整理成單一前綴，之後強化也不再疊加。<br/>・<b>倉庫取出防超格</b>：背包已滿時不能再從倉庫取出裝備超格，請先清理背包。倉庫裝備也會補齊售價與名稱整理。') + card('📰 v3449（2026-12-28）', '・<b>左向轉身修復</b>：點地往左走停下後不再變回正面（尾段小步不翻面）；鍵盤／搖桿短按方向也會立即轉向對應八方向。') + card('📰 v3446–v3448（2026-12-28）', '・<b>貨幣 NaN 全面防護</b>：金幣／鑽石／信仰／經驗／寶石碎片／星神結晶／團本碎片任一數值異常時自動回復上一個正常值，存檔與畫面永遠不會出現 NaN 或被異常值覆寫。') + card('📰 v3443–v3445（2026-12-28）', '・<b>鎖定裝備保護補齊全路徑</b>：鎖定件現在也不能被上架交易所、放進玩家交易、或當火焰／終極武器合成材料消耗（原僅擋出售與分解）；交易所與交易介面鎖定件顯示 🔒 並停用，伺服器也會拒絕鎖定件上架與交易。') + card('📰 v3441–v3442（2026-12-28）', '・「更多」選單開啟時按 <b>Esc</b> 現在會直接關閉選單（原只能再點一次「更多」）。') + card('📰 v3440（2026-12-28）', '・緊急修復 v3439 主畫面模糊、角色怪物不可見：武器分支多餘括號與法袍行註解誤吞同行程式造成主腳本結構錯位，已修復並加守門測試。') + card('📰 v3431–v3439（2026-12-28）', '・<b>九職業逐格動畫全到齊</b>：光輝牧師（聖槌／祈禱書／光環）、暗影刺客（雙匕首／兜帽面罩）、龍魂槍師（龍槍旗／小圓盾／紅纓）、狂戰士（戰斧／獸爪護腕／牛角帶）、吟遊詩人（魯特琴／歌譜／羽毛帽）、德魯伊（鹿角杖／橡實袋／鹿角環）加入八方向×待機4／走路6／普攻6／受傷2／施法2 逐幀 rig，自己與同屏其他玩家同一套，卸武器空手一致。・<b>戰鬥統計分開記錄傷害來源</b>：本人／寵物／AI 隊友各自總傷害、佔比與命中次數，隨存檔保存，可一鍵重置。') + card('📰 v3426–v3430（2026-12-28）', '・<b>裝備存檔安全</b>：鎖定裝備不會被一鍵出售／全售／單件出售／掛機自動出售賣掉，背包每件可直接 🔒 鎖定；價格異常整筆取消不扣裝備不動金幣，舊起始武器補上售價，金幣永不變 NaN。・遠距點 NPC 後改點地面／手動移動／換目標／換圖／死亡會取消舊互動，不再經過時自動開面板。・卸下武器後手上真的空手（法杖／弓同），名牌血條再上移不遮臉。・旋風破換圖停止結算；聖盾普攻擴為 6 幀×8 方向共 48 姿勢（蓄力→命中→收招）。') + card('📰 v3423–v3425（2026-12-28）', '・雲端存檔再修：單件裝備數值超上限或背包過滿不再整包拒絕存檔（改自動修正到上限／保留最強 300 件）；存檔衝突訊息顯示具體原因，自癒失敗也顯示階段，方便定位。') + card('📰 v3420–v3422（2026-12-28）', '・雲端存檔自癒再修：改為逐角色合併（等級取高、金幣鑽石信仰取高、雲端獨有角色補回）後重存，解決新建分身起始金幣造成自癒被擋、雲端長期未確認的問題；合併結果同步回本機。') + card('📰 v3417–v3419（2026-12-28）', '・<b>雲端存檔衝突自動修復</b>：因交易所／其他分頁造成存檔版本漂移時，會自動重新對齊版本並在不遺失進度的前提下重存，不再永久顯示「雲端未確認」；按「立即存檔／切換角色」也會主動重試修復。商城「‹ 返回」移到標題列最左。') + card('📰 v3414–v3416（2026-12-28）', '・實機複驗修復：從「更多」打開面板後點「‹ 返回」現在真的回到更多選單（原點擊被誤判為點選單外而全關，Esc 原本正常）；星辰法師尖帽加高＋金星帽尖更明顯；「切換角色」雲端存檔未確認時改為詢問是否仍要切換（本機進度已保存），不再永久卡住，「立即存檔」也會同步確認雲端。') + card('📰 v3411–v3413（2026-12-28）', '・<b>「更多」子面板補上回到上一頁</b>：從更多選單打開商城／排行榜等面板後，左上「‹ 返回」、Esc 與手機返回手勢都會回到更多選單，不再只能關閉重開。・<b>星辰法師／疾風遊俠逐格動畫</b>：八方向（正／斜／側／背各自幾何）× 待機4／走路6／普攻4／受傷2／施法2 幀，法師法袍星杖法書尖帽、遊俠斗篷弓箭袋兜帽一眼可辨，自己與同屏其他玩家同一套。') + card('📰 v3408–v3410（2026-12-28）', '・標題畫面右上按鈕加上瀏海安全區間距、封面提示顯示目前版本號；選角頂部返回／登出按鈕不被擠壓消失。') +
         card('📰 v3405–v3407（2026-12-28）', '・選角「進入遊戲」按鈕不再被擠成直排；目標血條在怪物死亡瞬間立即消失不再停在 1 血；聖盾戰士握劍手掌改膚色手掌＋四指＋拇指包住劍柄；跨地圖轉場改柔和淡入不再閃全黑畫面。') +
         card('📰 v3402–v3404（2026-12-28）', '・<b>選角畫面頂部溢出修復（真機回報）</b>：直式時角色欄位／登出按鈕不再跑出畫面外——選角、創角、登入頁全部加上瀏海安全區間距，內容過高改可捲動不裁切頂部，頂部列固定可見，底部資訊卡再加一顆「登出帳號（切換帳號）」按鈕一定按得到；直式角色欄位縮小一屏看完。') +
         card('📰 v3399–v3401（2026-12-28）', '・<b>名牌不再遮臉＋朝向平滑</b>：頭頂名字/血條上移到頭頂上方，眼睛頭髮看得見；八方向朝向改累積移動方向判定，點地尋路左右移動會正確轉成側面；劍柄加握指紋路。') +
@@ -21814,7 +21858,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3453; // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3456; // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
