@@ -569,5 +569,37 @@ test('rotating world events (v3114)', () => {
   assert.match(index, /data-mm="wevent"/);
   assert.match(index, /const WORLD_EVENTS = \[/);
   assert.match(index, /worldEventClaimed: player\.worldEventClaimed/);
-  assert.match(index, /APP_RES_VERSION = 3114/);
+  assert.match(index, /APP_RES_VERSION = 3120/);
+});
+
+test('guild name persisted (v3115)', () => {
+  assert.match(index, /guildName: player\.guildName/);
+  assert.match(index, /player\.guildName = typeof data\.guildName/);
+});
+test('rebirth prestige affects derived stats (v3116)', () => {
+  assert.match(index, /data-mm="rebirth"/);
+  assert.match(index, /function openRebirthModal\(\)/);
+  assert.match(index, /_rb \* 0\.02/);
+  assert.match(index, /rebirth: Math\.min\(10/);
+});
+test('monster card album milestones (v3117)', () => {
+  assert.match(index, /data-mm="cards"/);
+  assert.match(index, /const CARD_MILESTONES = \[/);
+  assert.match(index, /cardClaimed: Array\.isArray\(player\.cardClaimed\)/);
+});
+test('daily treasure dig (v3118)', () => {
+  assert.match(index, /data-mm="treasure"/);
+  assert.match(index, /function openTreasureModal/);
+  assert.match(index, /treasure: player\.treasure/);
+});
+test('daily quiz (v3119)', () => {
+  assert.match(index, /data-mm="quiz"/);
+  assert.match(index, /const QUIZ_BANK = \[/);
+  assert.match(index, /quiz: player\.quiz/);
+});
+test('escort caravan daily (v3120)', () => {
+  assert.match(index, /data-mm="escort"/);
+  assert.match(index, /function openEscortModal/);
+  assert.match(index, /escort: player\.escort/);
+  assert.match(index, /APP_RES_VERSION = 3120/);
 });
