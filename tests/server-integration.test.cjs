@@ -103,6 +103,11 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     const login = await request('/api/auth/login', { body: { username: user, password: pass } });
     assert.equal(login.status, 200);
     const token2 = login.data.token;
+    // v3207 cloud change-password: wrong current rejected, old password stops working
+    assert.equal((await request('/api/auth/change-password', { token, body: { currentPassword: 'wrong-pass', newPassword: 'new-pass-456' } })).status, 401);
+    assert.equal((await request('/api/auth/change-password', { token, body: { currentPassword: pass, newPassword: 'new-pass-456' } })).status, 200);
+    assert.equal((await request('/api/auth/login', { body: { username: user, password: pass } })).status, 401);
+    assert.equal((await request('/api/auth/login', { body: { username: user, password: 'new-pass-456' } })).status, 200);
     const secondUser = await request('/api/auth/register', { body: { username: other, password: pass } });
     assert.equal(secondUser.status, 201);
     const initial = await request('/api/character', { token });
