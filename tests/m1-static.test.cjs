@@ -569,7 +569,7 @@ test('rotating world events (v3114)', () => {
   assert.match(index, /data-mm="wevent"/);
   assert.match(index, /const WORLD_EVENTS = \[/);
   assert.match(index, /worldEventClaimed: player\.worldEventClaimed/);
-  assert.match(index, /APP_RES_VERSION = 3150/);
+  assert.match(index, /APP_RES_VERSION = 3156/);
 });
 
 test('guild name persisted (v3115)', () => {
@@ -601,7 +601,7 @@ test('escort caravan daily (v3120)', () => {
   assert.match(index, /data-mm="escort"/);
   assert.match(index, /function openEscortModal/);
   assert.match(index, /escort: player\.escort/);
-  assert.match(index, /APP_RES_VERSION = 3150/);
+  assert.match(index, /APP_RES_VERSION = 3156/);
 });
 
 test('aura transmog drawn and persisted (v3121)', () => {
@@ -634,7 +634,7 @@ test('title collection equip (v3126)', () => {
   assert.match(index, /data-mm="titles"/);
   assert.match(index, /const TITLES = \[/);
   assert.match(index, /player\.festTitle = t\.name/);
-  assert.match(index, /APP_RES_VERSION = 3150/);
+  assert.match(index, /APP_RES_VERSION = 3156/);
 });
 
 test('weekly guild war (v3127)', () => {
@@ -665,7 +665,7 @@ test('daily lucky wheel (v3132)', () => {
   assert.match(index, /data-mm="wheel"/);
   assert.match(index, /function openWheelModal/);
   assert.match(index, /wheel: player\.wheel/);
-  assert.match(index, /APP_RES_VERSION = 3150/);
+  assert.match(index, /APP_RES_VERSION = 3156/);
 });
 
 test('paper-doll equip layers drawn (v3133)', () => {
@@ -694,7 +694,7 @@ test('equip presets save/load (v3138)', () => {
   assert.match(index, /data-mm="preset"/);
   assert.match(index, /function openPresetModal/);
   assert.match(index, /equipPresets: Array\.isArray\(player\.equipPresets\)/);
-  assert.match(index, /APP_RES_VERSION = 3150/);
+  assert.match(index, /APP_RES_VERSION = 3156/);
 });
 
 test('inventory sort (v3139)', () => {
@@ -720,7 +720,7 @@ test('low fps power saver suggestion (v3143)', () => {
 });
 test('guide log sync (v3144)', () => {
   assert.match(index, /v3144（2026-12-27）/);
-  assert.match(index, /APP_RES_VERSION = 3150/);
+  assert.match(index, /APP_RES_VERSION = 3156/);
 });
 
 test('daily activity chest (v3145)', () => {
@@ -745,5 +745,28 @@ test('preset total gear score (v3149)', () => {
 });
 test('guide log sync (v3150)', () => {
   assert.match(index, /v3150（2026-12-27）/);
-  assert.match(index, /APP_RES_VERSION = 3150/);
+  assert.match(index, /APP_RES_VERSION = 3156/);
+});
+
+test('weather and day-night overlay (v3151)', () => {
+  assert.match(index, /function drawWeatherOverlay/);
+  assert.match(index, /weatherOn: player\.weatherOn !== false/);
+});
+test('battle stats modal (v3152)', () => {
+  assert.match(index, /data-mm="battlestats"/);
+  assert.match(index, /function openBattleStatsModal/);
+});
+test('inventory search filter (v3153)', () => {
+  assert.match(index, /id=\\"bagSearch\\"|id="bagSearch"/);
+  assert.match(index, /data-bag-name/);
+});
+test('low hp warning toggle persisted (v3154)', () => {
+  assert.match(index, /lowHpWarn: player\.lowHpWarn !== false/);
+});
+test('session playtime in battle stats (v3155)', () => {
+  assert.match(index, /__sessionStartAt/);
+});
+test('guide log sync (v3156)', () => {
+  assert.match(index, /v3156（2026-12-27）/);
+  assert.match(index, /APP_RES_VERSION = 3156/);
 });
