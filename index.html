@@ -1529,6 +1529,13 @@
       pointer-events: auto;
     }
     #wbBanner.minimized .wb-bar-wrap, #wbBanner.minimized #wbRankPanel { display: none !important; }
+    /* v3203: minimized world boss = small capsule, never covers quest panel */
+    #wbBanner.minimized { width: auto !important; max-width: min(240px, 72vw); padding: 3px 6px 3px 10px; border-radius: 999px; display: none; align-items: center; gap: 6px; font-size: 10.5px; }
+    #wbBanner.minimized.show { display: flex; }
+    #wbBanner.minimized .wb-top { gap: 5px; white-space: nowrap; }
+    #wbBanner.minimized #wbName { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #wbBanner.minimized .wb-acts { margin-top: 0; }
+    #wbBanner.minimized #wbPart, #wbBanner.minimized #wbHitBtn, #wbBanner.minimized #wbRankToggle { display: none !important; }
     #wbBanner.show { display: block; }
     #wbBanner.enraged { border-color: #ef4444; box-shadow: 0 0 14px rgba(239, 68, 68, 0.65); }
     .wb-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 800; }
@@ -2332,6 +2339,7 @@
       touch-action: manipulation;
     }
     .mm-item:active { background: #4a371e; border-color: #f5d88b; }
+    .mm-cat { padding: 7px 4px 1px; font-size: 11px; font-weight: 900; letter-spacing: 1px; color: #f5d88b; opacity: 0.92; } /* v3202 */
     .mm-ic { width: 20px; text-align: center; font-size: 15px; }
     .mm-badge {
       margin-left: auto;
@@ -2591,6 +2599,7 @@
       #targetBarWrap { position: fixed !important; top: calc(112px + env(safe-area-inset-top, 0px)) !important; left: 50% !important; transform: translateX(-50%) !important; width: min(230px, 62vw) !important; min-width: 0 !important; z-index: 34 !important; }
       /* v3073: world-boss banner below target bar, clear of quest card + notch */
       #wbBanner { top: calc(152px + env(safe-area-inset-top, 0px)) !important; width: min(300px, 86vw) !important; z-index: 33 !important; }
+      #wbBanner.minimized { width: auto !important; max-width: min(230px, 68vw) !important; } /* v3203 */
       .hud-tr { max-width: 34vw !important; }
       .minimap-shell { max-width: 34vw; box-sizing: border-box; }
       .quest-head { padding-right: 18px; }
@@ -14487,6 +14496,7 @@
   let _cloudPushTimer = null;
   let cloudSession = null;
   let cloudSaveQueue = Promise.resolve(true);
+  let pendingRecoveryImport = false; // v3201 one-time local->cloud recovery upload
   let cloudLoggingOut = false;
   function resetCloudSession() {
     if (_cloudPushTimer) clearTimeout(_cloudPushTimer);
@@ -14526,7 +14536,8 @@
       const slot = Number(acct.activeCharSlot) || 0;
       const payload = JSON.parse(JSON.stringify({
         __isRoster: true, characters: chars, activeCharSlot: slot,
-        save: chars[slot] || chars[0] || null, updatedAt: Date.now()
+        save: chars[slot] || chars[0] || null, updatedAt: Date.now(),
+        __recoveryImport: pendingRecoveryImport || undefined // v3201
       }));
       const run = async () => {
         if (cloudSession !== session || currentAccount !== owner || session.blocked) return false;
@@ -14544,6 +14555,7 @@
             return false;
           }
           session.revision = j.updatedAt;
+          pendingRecoveryImport = false; // v3201 recovery upload landed
           cloudAuth.lastSaveAt = j.updatedAt;
           saveCloudAuth();
           return true;
@@ -16613,15 +16625,20 @@
           const localKey = findAccountKey(latest, user);
           const local = localKey ? latest[localKey] : null;
           const localChars = local ? ensureAccountChars(local) : [];
-          const chars = cl.data ? (Array.isArray(cl.data.characters) ? cl.data.characters : [cl.data]) : [];
-          if (!chars.length && localChars.length) {
-            if (gm) gm.textContent = '雲端沒有角色，但本機有存檔。為避免覆蓋，已保留本機資料並停止登入。';
-            return;
-          }
-          const cloudHasRegression = localChars.some(c => c && chars.some(remote => remote && remote.name === c.name && Number(remote.lv) < Number(c.lv)));
-          if (cloudHasRegression) {
-            if (gm) gm.textContent = '雲端角色等級低於本機，已保留原始資料並停止登入，請聯絡管理員確認。';
-            return;
+          const cloudChars = cl.data ? (Array.isArray(cl.data.characters) ? cl.data.characters : [cl.data]) : [];
+          // v3201: a save conflict must never block login. Merge per character
+          // name keeping the higher progress (level, then exp); local-only
+          // characters are imported into free slots. The merged roster is
+          // uploaded back as a one-time recovery import after login.
+          const progScore = c => (Number(c?.lv) || 0) * 1e12 + Math.min(1e11, Number(c?.exp) || 0);
+          const chars = cloudChars.slice();
+          let mergedFromLocal = false;
+          for (const lc of localChars) {
+            if (!lc || !lc.name) continue;
+            const i = chars.findIndex(rc => rc && rc.name === lc.name);
+            if (i >= 0) {
+              if (progScore(lc) > progScore(chars[i])) { chars[i] = lc; mergedFromLocal = true; }
+            } else if (chars.length < MAX_CHAR_SLOTS) { chars.push(lc); mergedFromLocal = true; }
           }
           const slot = Math.max(0, Math.min(chars.length - 1, Number(cl.data?.activeCharSlot) || 0));
           const acct = { passHash: simpleHash(pass), createdAt: local?.createdAt || Date.now(),
@@ -16632,12 +16649,12 @@
           }
           latest[cl.username] = acct;
           if (localKey && localKey !== cl.username) delete latest[localKey];
-          if (!AccountStore.writeAll(latest) && localChars.length) {
-            if (localKey) latest[localKey] = local;
-            if (localKey !== cl.username) delete latest[cl.username];
+          if (!AccountStore.writeAll(latest)) {
+            // v3201: storage full must not block login either; drop the old
+            // backup chain and retry once, then proceed regardless (cloud
+            // roster re-pulls next login, old local copy stays untouched).
+            if (acct.cloudRecoveryBackup) acct.cloudRecoveryBackup.previous = null;
             AccountStore.writeAll(latest);
-            if (gm) gm.textContent = '本機備份無法寫入磁碟，已停止登入；請保留瀏覽器資料。';
-            return;
           }
           setCloudSession(cl.token, cl.username, cl.revision);
           const wantRem = !!document.getElementById('gateRemember')?.checked;
@@ -16649,7 +16666,13 @@
           if (gm) gm.textContent = '';
           updateTitleAccountUI();
           startCloudAutoSave();
-          toast('☁️ 雲端角色已驗證並載入。', '#86efac');
+          if (mergedFromLocal) {
+            pendingRecoveryImport = true;
+            toast('☁️ 已自動保留進度較高的角色，正在同步回雲端…', '#86efac');
+            cloudRosterPush(true);
+          } else {
+            toast('☁️ 雲端角色已驗證並載入。', '#86efac');
+          }
         } finally { gatePending = false; }
       } catch (e) {
         const gm = document.getElementById('gateMsg');
@@ -16983,7 +17006,9 @@
     const bt = document.getElementById('wbBarTxt');
     const pt = document.getElementById('wbPart');
     const rk = document.getElementById('wbRankPanel');
-    if (nm) nm.textContent = `${mmoWorldBoss.enraged ? '🔥' : '🐉'} ${mmoWorldBoss.name} Lv.${mmoWorldBoss.lv}`;
+    if (nm) nm.textContent = el.classList.contains('minimized')
+      ? `${mmoWorldBoss.enraged ? '🔥' : '🐉'} ${String(mmoWorldBoss.name || '世界王').slice(0, 6)} ${hpPct.toFixed(0)}%` // v3203 capsule
+      : `${mmoWorldBoss.enraged ? '🔥' : '🐉'} ${mmoWorldBoss.name} Lv.${mmoWorldBoss.lv}`;
     if (tm) tm.textContent = `⏳ ${formatCountdown(mmoWorldBoss.endsAt)}`;
     if (bh) bh.style.width = `${hpPct.toFixed(1)}%`;
     if (bs) bs.style.width = `${shPct.toFixed(1)}%`;
@@ -18323,7 +18348,15 @@
       b.classList.toggle('minimized');
       const mb = document.getElementById('wbMinToggle');
       if (mb) mb.textContent = b.classList.contains('minimized') ? '展開' : '收合';
+      try { localStorage.setItem('ar_wb_min', b.classList.contains('minimized') ? '1' : '0'); } catch (e) {} // v3203
+      renderWorldBossBanner();
     });
+    try { // v3203 restore capsule preference
+      if (localStorage.getItem('ar_wb_min') === '1') {
+        document.getElementById('wbBanner')?.classList.add('minimized');
+        const mb = document.getElementById('wbMinToggle'); if (mb) mb.textContent = '展開';
+      }
+    } catch (e) {}
     updateMmoUi();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindMmoControls);
@@ -19380,7 +19413,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3203（2026-12-27）', '・世界王介面收合後改為<b>小膠囊</b>（王名＋血量%＋倒數＋展開），不再遮住任務面板；收合偏好會記住。') + card('📰 v3202（2026-12-27）', '・「更多」選單依<b>分類分組</b>：裝備養成／寵物坐騎／角色成長／每日每週／社交公會／生活／其他，搜尋保留。') + card('📰 v3201（2026-12-27）', '・修復更新後雲端等級低於本機<b>不能登入</b>：存檔衝突不再擋登入，自動保留進度較高的角色並同步回雲端，本機角色也會匯入空欄位。') + card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3185（2026-12-27）', '・新增<b>🏰 公會捐獻</b>（更多選單，每日）。') +
         card('📰 v3184（2026-12-27）', '・新增<b>🐾 寵物心情</b>（更多選單，每日互動）。') +
         card('📰 v3183（2026-12-27）', '・新增<b>🐴 坐騎特訓</b>（更多選單，每日）。') +
@@ -19927,7 +19960,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3200; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3203; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -20722,82 +20755,89 @@
   <!-- v3081: Upward More Menu Popup -->
   <div id="moreMenuPopup" class="hidden" role="menu">
     <div class="mm-search"><input id="mmSearchInput" type="search" placeholder="🔍 搜尋功能…" aria-label="搜尋功能" autocomplete="off"></div>
-    <button type="button" class="mm-item" data-mm="quest"><span class="mm-ic">📜</span><span>任務指引</span></button>
-    <button type="button" class="mm-item" data-mm="party"><span class="mm-ic">👥</span><span>隊伍組隊</span></button>
-    <button type="button" class="mm-item" data-mm="friends"><span class="mm-ic">🤝</span><span>好友密語</span></button>
-    <button type="button" class="mm-item" data-mm="guild"><span class="mm-ic">🏰</span><span>公會</span></button>
-    <button type="button" class="mm-item" data-mm="shop"><span class="mm-ic">💎</span><span>星界商城</span><span class="mm-badge"></span></button>
+    <div class="mm-cat" data-mm-cat>⚔️ 裝備養成</div>
     <button type="button" class="mm-item" data-mm="enhance"><span class="mm-ic">🔨</span><span>製作強化</span></button>
-    <button type="button" class="mm-item" data-mm="auction"><span class="mm-ic">⚖️</span><span>交易所</span></button>
-    <button type="button" class="mm-item" data-mm="rank"><span class="mm-ic">🏆</span><span>排行榜</span></button>
+    <button type="button" class="mm-item" data-mm="enchant"><span class="mm-ic">✨</span><span>裝備附魔</span></button>
+    <button type="button" class="mm-item" data-mm="gem"><span class="mm-ic">💎</span><span>寶石鑲嵌</span></button>
+    <button type="button" class="mm-item" data-mm="salvage"><span class="mm-ic">♻️</span><span>裝備分解</span></button>
+    <button type="button" class="mm-item" data-mm="geardex"><span class="mm-ic">👕</span><span>裝備圖鑑</span></button>
+    <button type="button" class="mm-item" data-mm="preset"><span class="mm-ic">👕</span><span>換裝預設</span></button>
+    <button type="button" class="mm-item" data-mm="storage"><span class="mm-ic">🏦</span><span>倉庫</span></button>
+    <button type="button" class="mm-item" data-mm="pity"><span class="mm-ic">🔨</span><span>強化保底</span></button>
+    <button type="button" class="mm-item" data-mm="exchange"><span class="mm-ic">🔄</span><span>碎片兌換</span></button>
+    <div class="mm-cat" data-mm-cat>🐾 寵物・坐騎</div>
+    <button type="button" class="mm-item" data-mm="pet"><span class="mm-ic">🐾</span><span>寵物</span></button>
+    <button type="button" class="mm-item" data-mm="expedition"><span class="mm-ic">🧭</span><span>寵物探險</span></button>
+    <button type="button" class="mm-item" data-mm="petmood"><span class="mm-ic">🐾</span><span>寵物心情</span></button>
+    <button type="button" class="mm-item" data-mm="petrename"><span class="mm-ic">🐾</span><span>寵物改名</span></button>
+    <button type="button" class="mm-item" data-mm="mount"><span class="mm-ic">🐴</span><span>坐騎</span></button>
+    <button type="button" class="mm-item" data-mm="mounttrain"><span class="mm-ic">🐴</span><span>坐騎特訓</span></button>
+    <button type="button" class="mm-item" data-mm="race"><span class="mm-ic">🏇</span><span>坐騎競速</span></button>
+    <div class="mm-cat" data-mm-cat>🌟 角色成長</div>
     <button type="button" class="mm-item" data-mm="job"><span class="mm-ic">⚔️</span><span>轉職</span></button>
     <button type="button" class="mm-item" data-mm="faith"><span class="mm-ic">✨</span><span>守護神祝福</span></button>
     <button type="button" class="mm-item" data-mm="zodiac"><span class="mm-ic">♈</span><span>星宮挑戰</span></button>
-    <button type="button" class="mm-item" data-mm="mount"><span class="mm-ic">🐴</span><span>坐騎</span></button>
-    <button type="button" class="mm-item" data-mm="pet"><span class="mm-ic">🐾</span><span>寵物</span></button>
-    <button type="button" class="mm-item" data-mm="bestiary"><span class="mm-ic">📕</span><span>怪物圖鑑</span></button>
-    <button type="button" class="mm-item" data-mm="checkin"><span class="mm-ic">📅</span><span>每日簽到</span></button>
-    <button type="button" class="mm-item" data-mm="life"><span class="mm-ic">🎣</span><span>生活技能</span></button>
-    <button type="button" class="mm-item" data-mm="mail"><span class="mm-ic">📬</span><span>信箱</span></button>
-    <button type="button" class="mm-item" data-mm="arena"><span class="mm-ic">⚔️</span><span>競技場</span></button>
-    <button type="button" class="mm-item" data-mm="bounty"><span class="mm-ic">📜</span><span>懸賞任務</span></button>
-    <button type="button" class="mm-item" data-mm="tower"><span class="mm-ic">🗼</span><span>試煉之塔</span></button>
-    <button type="button" class="mm-item" data-mm="salvage"><span class="mm-ic">♻️</span><span>裝備分解</span></button>
-    <button type="button" class="mm-item" data-mm="gem"><span class="mm-ic">💎</span><span>寶石鑲嵌</span></button>
-    <button type="button" class="mm-item" data-mm="weekly"><span class="mm-ic">🗓️</span><span>週任務</span></button>
-    <button type="button" class="mm-item" data-mm="mentor"><span class="mm-ic">🎓</span><span>師徒</span></button>
-    <button type="button" class="mm-item" data-mm="enchant"><span class="mm-ic">✨</span><span>裝備附魔</span></button>
-    <button type="button" class="mm-item" data-mm="cooking"><span class="mm-ic">🍳</span><span>烹飪</span></button>
-    <button type="button" class="mm-item" data-mm="expedition"><span class="mm-ic">🧭</span><span>寵物探險</span></button>
-    <button type="button" class="mm-item" data-mm="storage"><span class="mm-ic">🏦</span><span>倉庫</span></button>
-    <button type="button" class="mm-item" data-mm="gquest"><span class="mm-ic">🏰</span><span>公會任務</span></button>
-    <button type="button" class="mm-item" data-mm="wevent"><span class="mm-ic">🌍</span><span>世界事件</span></button>
     <button type="button" class="mm-item" data-mm="rebirth"><span class="mm-ic">🌌</span><span>星辰轉生</span></button>
-    <button type="button" class="mm-item" data-mm="cards"><span class="mm-ic">🃏</span><span>怪物卡片冊</span></button>
-    <button type="button" class="mm-item" data-mm="treasure"><span class="mm-ic">⛏️</span><span>星塵挖寶</span></button>
-    <button type="button" class="mm-item" data-mm="quiz"><span class="mm-ic">❓</span><span>每日答題</span></button>
-    <button type="button" class="mm-item" data-mm="escort"><span class="mm-ic">🐎</span><span>護送商隊</span></button>
-    <button type="button" class="mm-item" data-mm="aura"><span class="mm-ic">✨</span><span>幻化光環</span></button>
-    <button type="button" class="mm-item" data-mm="dungeon"><span class="mm-ic">🌀</span><span>星界副本</span></button>
-    <button type="button" class="mm-item" data-mm="bond"><span class="mm-ic">💞</span><span>羈絆</span></button>
-    <button type="button" class="mm-item" data-mm="territory"><span class="mm-ic">🏯</span><span>領地建設</span></button>
-    <button type="button" class="mm-item" data-mm="garden"><span class="mm-ic">🌱</span><span>家園種植</span></button>
     <button type="button" class="mm-item" data-mm="titles"><span class="mm-ic">👑</span><span>稱號收藏</span></button>
-    <button type="button" class="mm-item" data-mm="gwar"><span class="mm-ic">⚔️</span><span>公會戰</span></button>
-    <button type="button" class="mm-item" data-mm="race"><span class="mm-ic">🏇</span><span>坐騎競速</span></button>
-    <button type="button" class="mm-item" data-mm="exchange"><span class="mm-ic">🔄</span><span>碎片兌換</span></button>
-    <button type="button" class="mm-item" data-mm="lifecontest"><span class="mm-ic">🎣</span><span>生活競賽</span></button>
-    <button type="button" class="mm-item" data-mm="monthly"><span class="mm-ic">🌙</span><span>星界月卡</span></button>
-    <button type="button" class="mm-item" data-mm="wheel"><span class="mm-ic">🎡</span><span>幸運轉盤</span></button>
-    <button type="button" class="mm-item" data-mm="preset"><span class="mm-ic">👕</span><span>換裝預設</span></button>
-    <button type="button" class="mm-item" data-mm="hidehud"><span class="mm-ic">📸</span><span>隱藏介面</span></button>
-    <button type="button" class="mm-item" data-mm="activity"><span class="mm-ic">🎁</span><span>每日活躍</span></button>
-    <button type="button" class="mm-item" data-mm="screenshot"><span class="mm-ic">🖼️</span><span>截圖下載</span></button>
-    <button type="button" class="mm-item" data-mm="backup"><span class="mm-ic">💾</span><span>存檔備份</span></button>
+    <button type="button" class="mm-item" data-mm="aura"><span class="mm-ic">✨</span><span>幻化光環</span></button>
     <button type="button" class="mm-item" data-mm="battlestats"><span class="mm-ic">📊</span><span>戰鬥統計</span></button>
-    <button type="button" class="mm-item" data-mm="petrename"><span class="mm-ic">🐾</span><span>寵物改名</span></button>
-    <button type="button" class="mm-item" data-mm="hotkeys"><span class="mm-ic">⌨️</span><span>快捷鍵</span></button>
-    <button type="button" class="mm-item" data-mm="newbie"><span class="mm-ic">🌱</span><span>新手引導</span></button>
-    <button type="button" class="mm-item" data-mm="explore"><span class="mm-ic">🗺️</span><span>地圖探索</span></button>
-    <button type="button" class="mm-item" data-mm="returntown"><span class="mm-ic">🏠</span><span>快速回城</span></button>
+    <button type="button" class="mm-item" data-mm="weakness"><span class="mm-ic">🎯</span><span>弱點手冊</span></button>
+    <button type="button" class="mm-item" data-mm="skilltrial"><span class="mm-ic">🌀</span><span>技能試煉</span></button>
+    <button type="button" class="mm-item" data-mm="collection"><span class="mm-ic">🏺</span><span>收藏陳列</span></button>
+    <button type="button" class="mm-item" data-mm="cards"><span class="mm-ic">🃏</span><span>怪物卡片冊</span></button>
+    <button type="button" class="mm-item" data-mm="bestiary"><span class="mm-ic">📕</span><span>怪物圖鑑</span></button>
+    <div class="mm-cat" data-mm-cat>📅 每日・每週</div>
+    <button type="button" class="mm-item" data-mm="checkin"><span class="mm-ic">📅</span><span>每日簽到</span></button>
+    <button type="button" class="mm-item" data-mm="bounty"><span class="mm-ic">📜</span><span>懸賞任務</span></button>
+    <button type="button" class="mm-item" data-mm="weekly"><span class="mm-ic">🗓️</span><span>週任務</span></button>
+    <button type="button" class="mm-item" data-mm="quiz"><span class="mm-ic">❓</span><span>每日答題</span></button>
     <button type="button" class="mm-item" data-mm="commission"><span class="mm-ic">📋</span><span>每日委託</span></button>
+    <button type="button" class="mm-item" data-mm="activity"><span class="mm-ic">🎁</span><span>每日活躍</span></button>
+    <button type="button" class="mm-item" data-mm="dailyshop"><span class="mm-ic">🛒</span><span>每日商店</span></button>
+    <button type="button" class="mm-item" data-mm="wheel"><span class="mm-ic">🎡</span><span>幸運轉盤</span></button>
+    <button type="button" class="mm-item" data-mm="monthly"><span class="mm-ic">🌙</span><span>星界月卡</span></button>
+    <button type="button" class="mm-item" data-mm="luckynum"><span class="mm-ic">🍀</span><span>幸運數字</span></button>
     <button type="button" class="mm-item" data-mm="astrology"><span class="mm-ic">🔮</span><span>星象占卜</span></button>
     <button type="button" class="mm-item" data-mm="compass"><span class="mm-ic">🧭</span><span>尋寶羅盤</span></button>
-    <button type="button" class="mm-item" data-mm="weakness"><span class="mm-ic">🎯</span><span>弱點手冊</span></button>
-    <button type="button" class="mm-item" data-mm="collection"><span class="mm-ic">🏺</span><span>收藏陳列</span></button>
-    <button type="button" class="mm-item" data-mm="gift"><span class="mm-ic">🎁</span><span>好友贈禮</span></button>
-    <button type="button" class="mm-item" data-mm="geardex"><span class="mm-ic">👕</span><span>裝備圖鑑</span></button>
-    <button type="button" class="mm-item" data-mm="pity"><span class="mm-ic">🔨</span><span>強化保底</span></button>
-    <button type="button" class="mm-item" data-mm="skilltrial"><span class="mm-ic">🌀</span><span>技能試煉</span></button>
-    <button type="button" class="mm-item" data-mm="gatherdex"><span class="mm-ic">🌿</span><span>採集圖鑑</span></button>
-    <button type="button" class="mm-item" data-mm="dailyshop"><span class="mm-ic">🛒</span><span>每日商店</span></button>
-    <button type="button" class="mm-item" data-mm="luckynum"><span class="mm-ic">🍀</span><span>幸運數字</span></button>
-    <button type="button" class="mm-item" data-mm="streak"><span class="mm-ic">📅</span><span>登入里程碑</span></button>
-    <button type="button" class="mm-item" data-mm="mentortask"><span class="mm-ic">🎓</span><span>師徒任務</span></button>
-    <button type="button" class="mm-item" data-mm="mounttrain"><span class="mm-ic">🐴</span><span>坐騎特訓</span></button>
-    <button type="button" class="mm-item" data-mm="petmood"><span class="mm-ic">🐾</span><span>寵物心情</span></button>
-    <button type="button" class="mm-item" data-mm="guilddonate"><span class="mm-ic">🏰</span><span>公會捐獻</span></button>
+    <button type="button" class="mm-item" data-mm="treasure"><span class="mm-ic">⛏️</span><span>星塵挖寶</span></button>
+    <button type="button" class="mm-item" data-mm="escort"><span class="mm-ic">🐎</span><span>護送商隊</span></button>
+    <button type="button" class="mm-item" data-mm="arena"><span class="mm-ic">⚔️</span><span>競技場</span></button>
+    <button type="button" class="mm-item" data-mm="dungeon"><span class="mm-ic">🌀</span><span>星界副本</span></button>
+    <button type="button" class="mm-item" data-mm="tower"><span class="mm-ic">🗼</span><span>試煉之塔</span></button>
+    <button type="button" class="mm-item" data-mm="wevent"><span class="mm-ic">🌍</span><span>世界事件</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
+    <button type="button" class="mm-item" data-mm="streak"><span class="mm-ic">📅</span><span>登入里程碑</span></button>
+    <button type="button" class="mm-item" data-mm="newbie"><span class="mm-ic">🌱</span><span>新手引導</span></button>
+    <div class="mm-cat" data-mm-cat>🤝 社交・公會</div>
+    <button type="button" class="mm-item" data-mm="party"><span class="mm-ic">👥</span><span>隊伍組隊</span></button>
+    <button type="button" class="mm-item" data-mm="friends"><span class="mm-ic">🤝</span><span>好友密語</span></button>
+    <button type="button" class="mm-item" data-mm="guild"><span class="mm-ic">🏰</span><span>公會</span></button>
+    <button type="button" class="mm-item" data-mm="gquest"><span class="mm-ic">🏰</span><span>公會任務</span></button>
+    <button type="button" class="mm-item" data-mm="gwar"><span class="mm-ic">⚔️</span><span>公會戰</span></button>
+    <button type="button" class="mm-item" data-mm="guilddonate"><span class="mm-ic">🏰</span><span>公會捐獻</span></button>
+    <button type="button" class="mm-item" data-mm="mentor"><span class="mm-ic">🎓</span><span>師徒</span></button>
+    <button type="button" class="mm-item" data-mm="mentortask"><span class="mm-ic">🎓</span><span>師徒任務</span></button>
+    <button type="button" class="mm-item" data-mm="bond"><span class="mm-ic">💞</span><span>羈絆</span></button>
+    <button type="button" class="mm-item" data-mm="gift"><span class="mm-ic">🎁</span><span>好友贈禮</span></button>
+    <button type="button" class="mm-item" data-mm="rank"><span class="mm-ic">🏆</span><span>排行榜</span></button>
+    <div class="mm-cat" data-mm-cat>🎣 生活</div>
+    <button type="button" class="mm-item" data-mm="life"><span class="mm-ic">🎣</span><span>生活技能</span></button>
+    <button type="button" class="mm-item" data-mm="cooking"><span class="mm-ic">🍳</span><span>烹飪</span></button>
+    <button type="button" class="mm-item" data-mm="garden"><span class="mm-ic">🌱</span><span>家園種植</span></button>
+    <button type="button" class="mm-item" data-mm="territory"><span class="mm-ic">🏯</span><span>領地建設</span></button>
+    <button type="button" class="mm-item" data-mm="lifecontest"><span class="mm-ic">🎣</span><span>生活競賽</span></button>
+    <button type="button" class="mm-item" data-mm="gatherdex"><span class="mm-ic">🌿</span><span>採集圖鑑</span></button>
+    <div class="mm-cat" data-mm-cat>🧭 其他</div>
+    <button type="button" class="mm-item" data-mm="quest"><span class="mm-ic">📜</span><span>任務指引</span></button>
+    <button type="button" class="mm-item" data-mm="shop"><span class="mm-ic">💎</span><span>星界商城</span><span class="mm-badge"></span></button>
+    <button type="button" class="mm-item" data-mm="auction"><span class="mm-ic">⚖️</span><span>交易所</span></button>
+    <button type="button" class="mm-item" data-mm="mail"><span class="mm-ic">📬</span><span>信箱</span></button>
+    <button type="button" class="mm-item" data-mm="hidehud"><span class="mm-ic">📸</span><span>隱藏介面</span></button>
+    <button type="button" class="mm-item" data-mm="screenshot"><span class="mm-ic">🖼️</span><span>截圖下載</span></button>
+    <button type="button" class="mm-item" data-mm="backup"><span class="mm-ic">💾</span><span>存檔備份</span></button>
+    <button type="button" class="mm-item" data-mm="hotkeys"><span class="mm-ic">⌨️</span><span>快捷鍵</span></button>
+    <button type="button" class="mm-item" data-mm="explore"><span class="mm-ic">🗺️</span><span>地圖探索</span></button>
+    <button type="button" class="mm-item" data-mm="returntown"><span class="mm-ic">🏠</span><span>快速回城</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
   </div>
@@ -20854,7 +20894,7 @@
     syncDockVisibility();
 
     function closeMore() {
-      const si = document.getElementById('mmSearchInput'); if (si && si.value) { si.value = ''; popup?.querySelectorAll('.mm-item').forEach(b => { b.style.display = ''; }); } // v3134
+      const si = document.getElementById('mmSearchInput'); if (si && si.value) { si.value = ''; popup?.querySelectorAll('.mm-item,.mm-cat').forEach(b => { b.style.display = ''; }); } // v3134 v3202
       if (popup) popup.classList.add('hidden');
       if (btnMore) btnMore.classList.remove('active');
     }
@@ -20890,6 +20930,11 @@
     document.getElementById('mmSearchInput')?.addEventListener('input', (e) => {
       const q = String(e.target.value || '').trim();
       popup?.querySelectorAll('.mm-item').forEach(b => { b.style.display = (!q || b.textContent.includes(q)) ? '' : 'none'; });
+      popup?.querySelectorAll('.mm-cat').forEach(h => { // v3202 hide headers with no visible items
+        let n = h.nextElementSibling, any = false;
+        while (n && !n.classList.contains('mm-cat')) { if (n.classList.contains('mm-item') && n.style.display !== 'none') { any = true; break; } n = n.nextElementSibling; }
+        h.style.display = any ? '' : 'none';
+      });
     });
     popup?.addEventListener('click', (e) => {
       const b = e.target.closest('.mm-item');

@@ -42,6 +42,10 @@ function assertSafeWrite(previous, incoming, expectedUpdatedAt) {
     }
   }
   if (!previous) return;
+  // v3201: authenticated one-time recovery import (local progress was ahead
+  // of cloud after an update). Revision + field validation above still apply;
+  // only the regression/gain caps are skipped so login is never a dead end.
+  if (incoming.__recoveryImport === true) return;
   if (Array.isArray(previous.data?.characters) && !Array.isArray(incoming.characters)) {
     conflict('A flat save cannot replace a character roster');
   }
