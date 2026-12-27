@@ -1758,7 +1758,7 @@
   }
   .ar-title-top {
     position: relative; z-index: 4; width: 100%; display: flex; justify-content: flex-end; align-items: flex-start;
-    padding: 16px 18px; box-sizing: border-box; gap: 8px;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 16px calc(16px + env(safe-area-inset-left, 0px)); box-sizing: border-box; gap: 8px; flex-wrap: wrap; /* v3408 title buttons clear of notch */
   }
   .ar-tbtn {
     padding: 7px 13px; border-radius: 999px; font-size: 12px; font-weight: 800; cursor: pointer;
@@ -2201,6 +2201,7 @@
       .cs-actions { flex-wrap: wrap; }
       .cs-actions button { min-height: 44px; }
       #csAcctBadge { width: 100%; text-align: center; overflow-wrap: anywhere; }
+      .cs-topbar .cs-btn-back { flex: 0 0 auto; } /* v3410 logout/back never shrink away */
     }
     @media (max-width: 520px) {
       .cs-slots { gap: 6px; }
@@ -20901,6 +20902,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3408–v3410（2026-12-28）', '・標題畫面右上按鈕加上瀏海安全區間距、封面提示顯示目前版本號；選角頂部返回／登出按鈕不被擠壓消失。') +
         card('📰 v3405–v3407（2026-12-28）', '・選角「進入遊戲」按鈕不再被擠成直排；目標血條在怪物死亡瞬間立即消失不再停在 1 血；聖盾戰士握劍手掌改膚色手掌＋四指＋拇指包住劍柄；跨地圖轉場改柔和淡入不再閃全黑畫面。') +
         card('📰 v3402–v3404（2026-12-28）', '・<b>選角畫面頂部溢出修復（真機回報）</b>：直式時角色欄位／登出按鈕不再跑出畫面外——選角、創角、登入頁全部加上瀏海安全區間距，內容過高改可捲動不裁切頂部，頂部列固定可見，底部資訊卡再加一顆「登出帳號（切換帳號）」按鈕一定按得到；直式角色欄位縮小一屏看完。') +
         card('📰 v3399–v3401（2026-12-28）', '・<b>名牌不再遮臉＋朝向平滑</b>：頭頂名字/血條上移到頭頂上方，眼睛頭髮看得見；八方向朝向改累積移動方向判定，點地尋路左右移動會正確轉成側面；劍柄加握指紋路。') +
@@ -21465,7 +21467,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3407; // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3410; // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -21673,6 +21675,7 @@
   const btnEnter = document.getElementById('arBtnEnterGame');
   const btnGuide = document.getElementById('arBtnTitleGuide');
   const hint = document.getElementById('arTitleHint');
+  if (hint && window.AR_APP_VERSION) hint.textContent += '｜版本 v' + window.AR_APP_VERSION; // v3409 version visible on title cover
   const fbCanvas = document.getElementById('arTitleFallbackCanvas');
   if (!ts) return;
 
