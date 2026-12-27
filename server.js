@@ -175,6 +175,35 @@ async function saveCharSafe(userId, data, expectedUpdatedAt) {
   return db.saveCharacter(userId, data, expectedUpdatedAt);
 }
 
+// v3293 verified level: damage caps must not trust client-reported lv.
+// Level is read from the account's cloud save (matching character name);
+// unsaved/new characters count as Lv.1 until their first save lands.
+function rosterCharsOf(d) {
+  if (!d || typeof d !== 'object') return [];
+  if (Array.isArray(d.characters)) return d.characters;
+  if (Array.isArray(d.roster)) return d.roster;
+  return d.name ? [d] : [];
+}
+function verifiedLvFromData(data, name) {
+  const chars = rosterCharsOf(data);
+  const key = String(name || '').trim().toLowerCase();
+  const mine = chars.find(c => String(c && c.name || '').trim().toLowerCase() === key);
+  const lv = mine ? Number(mine.lv) : 1;
+  return Math.max(1, Math.min(250, Math.round(lv) || 1));
+}
+async function refreshVerifiedLv(p) {
+  if (!p || !p.accountId) return;
+  try {
+    const rec = await db.getCharacter(p.accountId);
+    p.verifiedLv = verifiedLvFromData(rec && rec.data, p.name);
+    if (p.lv > p.verifiedLv) p.lv = p.verifiedLv;
+  } catch { /* keep previous verifiedLv; cap falls back to Lv.1 */ }
+}
+function damageCapOf(p) {
+  const lv = Math.max(1, Math.min(250, Math.round(Number(p && p.verifiedLv) || 1)));
+  return 500 + lv * lv * 20; // verified-level damage cap (v3293)
+}
+
 // === Core Multiplayer State ===
 const players = new Map();
 const roomMobs = new Map();
@@ -995,6 +1024,7 @@ wss.on('connection', (ws) => {
         partyId: null, lastChatAt: 0,
       };
       players.set(id, p);
+      if (auth) await refreshVerifiedLv(p); // v3293
       sendRoomSnapshot(p, true);
       if (auth) send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un } });
       broadcastRoom(roomKey, { type: 'playerJoin', player: publicState(p) }, id);
@@ -1010,6 +1040,7 @@ wss.on('connection', (ws) => {
       const auth = verifyToken(msg.token);
       if (!auth) { send(ws, { type: 'error', message: '登入狀態已失效，請重新登入' }); return; }
       p.accountId = auth.uid; p.username = auth.un;
+      await refreshVerifiedLv(p); // v3293
       send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un } });
       return;
     }
@@ -1017,7 +1048,7 @@ wss.on('connection', (ws) => {
       if (!p.accountId) { send(ws, { type: 'error', message: '請先登入帳號再進行雲端存檔' }); return; }
       try {
         const updatedAt = await saveCharSafe(p.accountId, msg.data, msg.expectedUpdatedAt);
-        if (updatedAt) send(ws, { type: 'charSaved', updatedAt });
+        if (updatedAt) { p.verifiedLv = Math.max(p.verifiedLv || 1, verifiedLvFromData(msg.data, p.name)); send(ws, { type: 'charSaved', updatedAt }); } // v3293 level-ups raise cap after save
         else send(ws, { type: 'error', message: '雲端存檔失敗（資料格式無效）' });
       } catch (e) { send(ws, { type: 'error', code: (e.code === 'SAVE_CONFLICT' || e.code === 'NAME_TAKEN') ? e.code : undefined, message: e.code === 'NAME_TAKEN' ? `角色名稱「${e.charName || ''}」已被使用，請換一個名字再建立` : e.code === 'SAVE_CONFLICT' ? '雲端存檔衝突，請重新登入，原有資料未被覆蓋' : '資料庫寫入失敗，請稍後再試' }); }
       return;
@@ -1201,7 +1232,7 @@ wss.on('connection', (ws) => {
       const _wbNow = Date.now();
       if (p.lastHitAt && _wbNow - p.lastHitAt < 120) return; // hit rate limit
       p.lastHitAt = _wbNow;
-      const _wbCap = 500 + p.lv * p.lv * 20;
+      const _wbCap = damageCapOf(p);
       const rawDmg = Math.max(1, Math.min(_wbCap, Math.round(Number(msg.dmg) || 0)));
       let dmg = rawDmg;
       if (worldBoss.shield > 0) {
@@ -1275,13 +1306,13 @@ wss.on('connection', (ws) => {
       p.lastMoveAt = _now;
       p.dir = cleanText(msg.dir || p.dir, 8);
       p.isMoving = !!msg.isMoving; p.isRunning = !!msg.isRunning;
-      if (msg.lv) p.lv = Math.max(1, Math.min(250, Number(msg.lv) || p.lv));
+      if (msg.lv) p.lv = Math.max(1, Math.min(p.verifiedLv || 250, Number(msg.lv) || p.lv)); // v3293 display lv cannot exceed verified
       if (Number.isFinite(Number(msg.power))) p.power = Math.max(0, Math.round(Number(msg.power)));
       if (Number.isFinite(Number(msg.gold))) p.gold = Math.max(0, Math.round(Number(msg.gold)));
       if (Number.isFinite(Number(msg.kills))) p.kills = Math.max(0, Math.round(Number(msg.kills)));
       if (msg.cls) p.cls = cleanText(msg.cls, 18) || p.cls;
       // v3247 appearance sync (sanitized)
-      if (['bow','cat','crown','wing'].includes(msg.hairStyle)) p.hairStyle = msg.hairStyle;
+      if (['short','bob','long','ponytail','twin','spiky','bow','cat','crown','wing','none'].includes(msg.hairStyle)) p.hairStyle = msg.hairStyle; // v3293
       if (/^#[0-9a-f]{6}$/i.test(msg.hairColor || '')) p.hairColor = msg.hairColor;
       if (typeof msg.weaponIcon === 'string') p.weaponIcon = cleanText(msg.weaponIcon, 8);
       if (['common','fine','rare','legend'].includes(msg.weaponRarity)) p.weaponRarity = msg.weaponRarity; else if (msg.weaponRarity === '') p.weaponRarity = '';
@@ -1326,7 +1357,7 @@ wss.on('connection', (ws) => {
       if (p.lastHitAt && _hitNow - p.lastHitAt < 120) return; // hit rate limit
       p.lastHitAt = _hitNow;
       const uid = cleanText(String(msg.uid || ''), 32);
-      const _dmgCap = 500 + p.lv * p.lv * 20;
+      const _dmgCap = damageCapOf(p);
       const rawDmg = Math.max(1, Math.min(_dmgCap, Math.round(Number(msg.dmg) || 0)));
       if (!uid || rawDmg <= 0) return;
       const mobs = roomMobs.get(p.roomKey);
