@@ -316,7 +316,7 @@ function publicState(p) {
   return {
     id: p.id, name: p.name, cls: p.cls, lv: p.lv,
     channel: p.channel, mapId: p.mapId, gx: p.gx, gy: p.gy,
-    dir: p.dir, dir8: p.dir8 || 's', // v3357 isMoving: p.isMoving, isRunning: p.isRunning,
+    dir: p.dir, dir8: p.dir8 || 's', isMoving: p.isMoving, isRunning: p.isRunning, // v3374 comment no longer swallows movement fields
     hairStyle: p.hairStyle, hairColor: p.hairColor,
     weaponIcon: p.weaponIcon || '', weaponRarity: p.weaponRarity || '', helmetRarity: p.helmetRarity || '', // v3247
     partyId: p.partyId || null, guildName: p.guildName || null, // v3198
