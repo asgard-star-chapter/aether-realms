@@ -5665,7 +5665,7 @@
   function getEquipScore(it) {
     if (!it) return 0;
     const mult = 1 + (Number(it.plus) || 0) * 0.12;
-    return ((it.atk || 0) * 3.0 + (it.def || 0) * 2.2 + (it.hp || 0) * 0.25 + (it.mp || 0) * 0.2) * mult;
+    return ((it.atk || 0) * 3.0 + (it.def || 0) * 2.2 + (it.hp || 0) * 0.25 + (it.mp || 0) * 0.2 + (Number(it.dex) || 0) * 4 + (Number(it.lifesteal) || 0) * 60 + (Number(it.elemRes) || 0) * 40) * mult; // v3223
   }
   // v3213: bag full + better drop -> sell weakest unlocked bag item to make
   // room instead of auto-selling the better drop itself.
@@ -5771,12 +5771,15 @@
     let vit = player.stats.vit + (Number(_bs.con) || 0);
     const wis = (Number(player.stats.wis) || 10) + (Number(_bs.wis) || 0); // v3196 spirit
     const cha = (Number(player.stats.cha) || 10) + (Number(_bs.cha) || 0); // v3196 charm
-    let eqAtk = 0, eqDef = 0, eqHp = 0, eqMp = 0;
+    let eqAtk = 0, eqDef = 0, eqHp = 0, eqMp = 0, eqDex = 0, eqLifesteal = 0, eqElemRes = 0, eqStr = 0, eqInt = 0, eqVit = 0, eqCrit = 0; // v3221+v3224
     EQUIP_SLOTS.forEach(s => {
       const it = player.equip[s];
       if (!it) return;
       eqAtk += it.atk || 0; eqDef += it.def || 0; eqHp += it.hp || 0; eqMp += it.mp || 0;
+      eqDex += Number(it.dex) || 0; eqLifesteal += Number(it.lifesteal) || 0; eqElemRes += Number(it.elemRes) || 0;
+      eqStr += Number(it.str) || 0; eqInt += Number(it.int) || 0; eqVit += Number(it.vit) || 0; eqCrit += Number(it.crit) || 0; // v3224
     });
+    dex += eqDex; str += eqStr; intel += eqInt; vit += eqVit; // v3222+v3224 equip primary stats apply
     const isMag = player.classId === 'mage' || player.classId === 'cleric';
     const isDex = player.classId === 'ranger';
     let atk = (isMag ? intel * 2.6 + str * 0.5 : isDex ? dex * 2.2 + str * 1.1 : str * 2.4 + dex * 0.6) + player.lv * 3 + eqAtk;
@@ -5824,7 +5827,7 @@
     const _rb = Math.min(10, Math.max(0, Math.floor(Number(player.rebirth) || 0))); atk *= (1 + _rb * 0.02); def *= (1 + _rb * 0.02); // v3116
     const zMaxHp = Math.round(jMaxHp * (1 + (zs.hpPct || 0) + (mb.hpPct || 0) + pb.hpPct + ((player.gems && Number(player.gems.hp)) || 0) * 0.01)); // v3106
     const zMaxMp = Math.round(jMaxMp * (1 + (mb.mpPct || 0) + pb.mpPct));
-    const crit = Math.min(0.95, 0.08 + dex * 0.012 + (g.crit || 0) + petCrit + jb.crit + (zs.crit || 0) + pb.crit + (mb.crit || 0));
+    const crit = Math.min(0.95, 0.08 + dex * 0.012 + (g.crit || 0) + petCrit + jb.crit + (zs.crit || 0) + pb.crit + (mb.crit || 0) + eqCrit); // v3224
     const speed = cls.speed * (1 + (g.spdPct || 0) + (mb.spdAdd || 0) + pb.spdPct + (zs.movePct || 0)) * (player.buffGale > 0 ? 1.32 : 1);
     const atkSpd = Math.max(0.20, cls.atkSpd * (1 - Math.min(0.45, dex * 0.01 + (zs.aspdPct || 0))) * (player.buffGale > 0 ? 0.72 : 1));
     return {
@@ -5836,9 +5839,9 @@
       wis, cha,
       expPct: mb.expPct || 0,
       critDmg: mb.critDmg || 0,
-      lifesteal: Math.min(0.15, (mb.lifesteal || 0) + (zs.lifesteal || 0) + (g.lifesteal || 0)), // v3091
+      lifesteal: Math.min(0.15, (mb.lifesteal || 0) + (zs.lifesteal || 0) + (g.lifesteal || 0) + eqLifesteal / 100), // v3091+v3221
       manasteal: Math.min(0.10, zs.manasteal || 0),
-      elemRes: Math.min(0.50, (zs.elemRes || 0) + Math.max(0, wis - 10) * 0.004), // v3196 wis->resist
+      elemRes: Math.min(0.50, (zs.elemRes || 0) + Math.max(0, wis - 10) * 0.004 + eqElemRes / 100), // v3196+v3221
       matkPct: zs.matkPct || 0,
       aspdPct: zs.aspdPct || 0,
       movePct: zs.movePct || 0,
@@ -5958,7 +5961,7 @@
     else if (slot === 'necklace') { item.atk = Math.round((2.5 + lv * 1.7) * rar.mult); item.mp = Math.round((14 + lv * 7) * rar.mult); }
     else if (slot === 'earring') { item.atk = Math.round((2 + lv * 1.4) * rar.mult); item.hp = Math.round((10 + lv * 6) * rar.mult); }
     else if (slot === 'ring') { item.atk = Math.round((2 + lv * 1.5) * rar.mult); item.mp = Math.round((12 + lv * 6) * rar.mult); }
-    else if (slot === 'medal') { item.atk = Math.round((1 + lv * 1.1) * rar.mult); item.def = Math.round((1 + lv * 0.8) * rar.mult); item.hp = Math.round((14 + lv * 7) * rar.mult); item.mp = Math.round((10 + lv * 5) * rar.mult); } // v3089
+    else if (slot === 'medal') { item.atk = Math.round((1 + lv * 1.1) * rar.mult); item.def = Math.round((1 + lv * 0.8) * rar.mult); item.hp = Math.round((14 + lv * 7) * rar.mult); item.mp = Math.round((10 + lv * 5) * rar.mult); item.lifesteal = Math.round(Math.min(6, (0.5 + lv * 0.04) * rar.mult) * 10) / 10; item.elemRes = Math.round(Math.min(10, (1 + lv * 0.07) * rar.mult) * 10) / 10; } // v3089+v3221 medal lifesteal/resist %
     else if (slot === 'wing') { item.atk = Math.round((1 + lv * 0.9) * rar.mult); item.def = Math.round((1 + lv * 0.6) * rar.mult); item.hp = Math.round((10 + lv * 5) * rar.mult); item.dex = Math.round((1 + lv * 0.08) * rar.mult); } // v3099
     return item;
   }
@@ -19607,7 +19610,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3220（2026-12-27）', '・試煉之塔：塔內停用任務自動尋路（不被傳出塔）、自動狩獵清層後自動走向樓傳送圈、指南同步新塔規則。') + card('📰 v3217（2026-12-27）', '・人物不再穿過建築／石柱／雪松／水晶等實體道具（花草路牌仍可走過）；試煉之塔顯示本層剩餘魔物數。') + card('📰 v3216（2026-12-27）', '・<b>試煉之塔改為 1–100 層真地圖</b>：每層獨立塔內場景＋真怪物（走位／技能／自動狩獵），清怪出現金色上樓傳送圈，每 10 層守層 BOSS，主題怪物隨層變化，最高層存檔，死亡／離塔回城，獎勵隨層遞增。') + card('📰 v3215（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') + card('📰 v3214（2026-12-27）', '・地面掉落物上限保護，長時間掛機不卡頓。') + card('📰 v3213（2026-12-27）', '・背包已滿打到更強裝備時，改自動售出背包最弱（未鎖定）裝備騰空間，不再把更強裝備賣掉。') + card('📰 v3212（2026-12-27）', '・升級當下立即存檔同步雲端。') + card('📰 v3211（2026-12-27）', '・任務自動尋路新增卡住看門狗：無進展自動重新規劃，仍卡住會停止並提示手動移動，不再無限頂牆。') + card('📰 v3210（2026-12-27）', '・切換背景／關閉頁面時立即存檔同步，手機被系統回收也不遺失進度。') + card('📰 v3209（2026-12-27）', '・HUD 頭像不再重複載入造成介面閃爍。') + card('📰 v3208（2026-12-27）', '・頂部 HUD 加上瀏海安全區間距，不再與手機系統列重疊。') + card('📰 v3207（2026-12-27）', '・修復<b>改密碼只改本機</b>：現在真的改雲端密碼（需輸入目前密碼，快速帳號預設 guest_pass），登出後用新密碼登入。') + card('📰 v3206（2026-12-27）', '・更強裝備提醒上移至技能列上方並縮短顯示，不再擋快捷鍵。') + card('📰 v3205（2026-12-27）', '・區域橫幅手機版縮小下移、顯示更短，不再蓋任務／血條；寵物站位拉開、標籤錯層，不與角色名字重疊。') + card('📰 v3204（2026-12-27）', '・修復聊天／搜尋打字時快捷鍵誤觸（開背包、喝藥、空白攻擊）與切換視窗後移動鍵卡住。') + card('📰 v3203（2026-12-27）', '・世界王介面收合後改為<b>小膠囊</b>（王名＋血量%＋倒數＋展開），不再遮住任務面板；收合偏好會記住。') + card('📰 v3202（2026-12-27）', '・「更多」選單依<b>分類分組</b>：裝備養成／寵物坐騎／角色成長／每日每週／社交公會／生活／其他，搜尋保留。') + card('📰 v3201（2026-12-27）', '・修復更新後雲端等級低於本機<b>不能登入</b>：存檔衝突不再擋登入，自動保留進度較高的角色並同步回雲端，本機角色也會匯入空欄位。') + card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3224（2026-12-27）', '・品質巡檢：裝備上的力量／智力／體質／暴擊加成修復為真的計入角色屬性（原僅計評分）。') + card('📰 v3223（2026-12-27）', '・勳章新增<b>吸血＋元素抗性</b>特殊屬性並實際生效；翅膀的敏捷加成修復為真的生效；裝備評分計入特殊屬性。') + card('📰 v3220（2026-12-27）', '・試煉之塔：塔內停用任務自動尋路（不被傳出塔）、自動狩獵清層後自動走向樓傳送圈、指南同步新塔規則。') + card('📰 v3217（2026-12-27）', '・人物不再穿過建築／石柱／雪松／水晶等實體道具（花草路牌仍可走過）；試煉之塔顯示本層剩餘魔物數。') + card('📰 v3216（2026-12-27）', '・<b>試煉之塔改為 1–100 層真地圖</b>：每層獨立塔內場景＋真怪物（走位／技能／自動狩獵），清怪出現金色上樓傳送圈，每 10 層守層 BOSS，主題怪物隨層變化，最高層存檔，死亡／離塔回城，獎勵隨層遞增。') + card('📰 v3215（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') + card('📰 v3214（2026-12-27）', '・地面掉落物上限保護，長時間掛機不卡頓。') + card('📰 v3213（2026-12-27）', '・背包已滿打到更強裝備時，改自動售出背包最弱（未鎖定）裝備騰空間，不再把更強裝備賣掉。') + card('📰 v3212（2026-12-27）', '・升級當下立即存檔同步雲端。') + card('📰 v3211（2026-12-27）', '・任務自動尋路新增卡住看門狗：無進展自動重新規劃，仍卡住會停止並提示手動移動，不再無限頂牆。') + card('📰 v3210（2026-12-27）', '・切換背景／關閉頁面時立即存檔同步，手機被系統回收也不遺失進度。') + card('📰 v3209（2026-12-27）', '・HUD 頭像不再重複載入造成介面閃爍。') + card('📰 v3208（2026-12-27）', '・頂部 HUD 加上瀏海安全區間距，不再與手機系統列重疊。') + card('📰 v3207（2026-12-27）', '・修復<b>改密碼只改本機</b>：現在真的改雲端密碼（需輸入目前密碼，快速帳號預設 guest_pass），登出後用新密碼登入。') + card('📰 v3206（2026-12-27）', '・更強裝備提醒上移至技能列上方並縮短顯示，不再擋快捷鍵。') + card('📰 v3205（2026-12-27）', '・區域橫幅手機版縮小下移、顯示更短，不再蓋任務／血條；寵物站位拉開、標籤錯層，不與角色名字重疊。') + card('📰 v3204（2026-12-27）', '・修復聊天／搜尋打字時快捷鍵誤觸（開背包、喝藥、空白攻擊）與切換視窗後移動鍵卡住。') + card('📰 v3203（2026-12-27）', '・世界王介面收合後改為<b>小膠囊</b>（王名＋血量%＋倒數＋展開），不再遮住任務面板；收合偏好會記住。') + card('📰 v3202（2026-12-27）', '・「更多」選單依<b>分類分組</b>：裝備養成／寵物坐騎／角色成長／每日每週／社交公會／生活／其他，搜尋保留。') + card('📰 v3201（2026-12-27）', '・修復更新後雲端等級低於本機<b>不能登入</b>：存檔衝突不再擋登入，自動保留進度較高的角色並同步回雲端，本機角色也會匯入空欄位。') + card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3185（2026-12-27）', '・新增<b>🏰 公會捐獻</b>（更多選單，每日）。') +
         card('📰 v3184（2026-12-27）', '・新增<b>🐾 寵物心情</b>（更多選單，每日互動）。') +
         card('📰 v3183（2026-12-27）', '・新增<b>🐴 坐騎特訓</b>（更多選單，每日）。') +
@@ -20154,7 +20157,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3220; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3224; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
