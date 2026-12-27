@@ -798,6 +798,7 @@ const STATIC_FILES = new Map([
   ['/icon-192.png', { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
   ['/icon-512.png', { file: 'icon-512.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
   ['/apple-touch-icon.png', { file: 'apple-touch-icon.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
+  ['/vanguard-atlas.webp', { file: 'vanguard-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3460 atlas
   ['/favicon.ico', { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
 ]);
 const _gzipCache = new Map();
