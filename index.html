@@ -11409,6 +11409,11 @@
           gatherdex: typeof openGatherDexModal === 'function' ? openGatherDexModal : null, // v3178
           dailyshop: typeof openDailyShopModal === 'function' ? openDailyShopModal : null, // v3179
           luckynum: typeof openLuckyNumModal === 'function' ? openLuckyNumModal : null, // v3180
+          streak: typeof openLoginStreakModal === 'function' ? openLoginStreakModal : null, // v3181
+          mentortask: typeof openMentorTaskModal === 'function' ? openMentorTaskModal : null, // v3182
+          mounttrain: typeof openMountTrainModal === 'function' ? openMountTrainModal : null, // v3183
+          petmood: typeof openPetMoodModal === 'function' ? openPetMoodModal : null, // v3184
+          guilddonate: typeof openGuildDonateModal === 'function' ? openGuildDonateModal : null, // v3185
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -13612,6 +13617,48 @@
         const n = Number(btn.dataset.lucky);
         if (n === target) { qolReward(0, 0, 5); toast('🍀 猜中幸運數字！+💎5', '#fde047'); } else { qolReward(0, 30, 0); toast(`🍀 今日幸運數字是 ${target}，安慰獎 +30 信仰`, '#fde047'); }
         openLuckyNumModal(); }));
+    });
+  }
+
+
+  // v3181 連續登入里程碑（依簽到累計天數）
+  function openLoginStreakModal() {
+    const total = (player.checkIn && player.checkIn.total) || 0;
+    const tiers = [3, 7, 14, 30];
+    const rows = tiers.map(t => { const ok = total >= t; const claimed = !!qolFlags()['perm:streak' + t];
+      return `<div class="list-row"><div><div style="font-size:11px;font-weight:800;color:#92400e;">累計簽到 ${t} 天（${Math.min(total,t)}/${t}）</div><div style="font-size:10px;color:#5c4228;">獎勵 💎${t}</div></div>`
+        + (claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : `<button data-streak="${t}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${ok ? '' : 'disabled'}>領取</button>`) + '</div>'; }).join('');
+    openModal('📅 登入里程碑', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">累計簽到 <b>${total}</b> 天，達標領鑽石（每階一次）。</div>` + rows, (body) => {
+      body.querySelectorAll('[data-streak]').forEach(btn => btn.addEventListener('click', () => { const t = Number(btn.dataset.streak);
+        if (qolFlags()['perm:streak' + t]) return; qolFlags()['perm:streak' + t] = 1; qolReward(0, 0, t);
+        toast(`📅 登入里程碑：+💎${t}`, '#fde047'); openLoginStreakModal(); }));
+    });
+  }
+
+  // v3182 師徒每日任務
+  function openMentorTaskModal() {
+    qolClaimModal('🎓 師徒任務', '每日與師父／徒弟交流心得（象徵性），領取修行獎勵。', 'mentortask', '70 信仰', () => { qolReward(0, 70, 0); toast('🎓 師徒交流完成：+70 信仰', '#fde047'); openMentorTaskModal(); });
+  }
+
+  // v3183 坐騎特訓（每日）
+  function openMountTrainModal() {
+    qolClaimModal('🐴 坐騎特訓', '每日帶坐騎特訓一圈，獲得金幣獎勵。', 'mounttrain', '900G', () => { qolReward(900, 0, 0); toast('🐴 特訓完成：+900G', '#fde047'); openMountTrainModal(); });
+  }
+
+  // v3184 寵物心情（每日互動）
+  function openPetMoodModal() {
+    const moods = ['開心地搖尾巴','打了個大哈欠','眼睛閃閃發亮','蹭了蹭你的手','精神飽滿'];
+    const idx = qolToday().split('-').reduce((a,c) => a + Number(c), 0) % moods.length;
+    qolClaimModal('🐾 寵物心情', `你的寵物今天${moods[idx]}。每日互動一次，獲得信仰。`, 'petmood', '45 信仰', () => { qolReward(0, 45, 0); toast('🐾 互動完成：+45 信仰', '#fde047'); openPetMoodModal(); });
+  }
+
+  // v3185 公會捐獻（每日金幣換信仰，需公會）
+  function openGuildDonateModal() {
+    const cost = 3000, has = !!player.guildName;
+    openModal('🏰 公會捐獻', `<div style="font-size:11px;color:#6b4f2f;line-height:1.7;margin-bottom:8px;">${has ? `捐獻 <b>${cost.toLocaleString()}G</b> 給公會「${player.guildName}」，回饋 <b>150 信仰</b>（每日一次）。` : '尚未加入公會，先加入或建立公會再來捐獻。'}<br>目前金幣：${(player.gold||0).toLocaleString()}G</div>`
+      + `<button data-gdonate class="metal-btn" style="width:100%;padding:10px;font-size:12px;" ${(qolDone('guilddonate') || !has || (player.gold||0) < cost) ? 'disabled' : ''}>${qolDone('guilddonate') ? '✅ 今日已捐獻' : '捐獻'}</button>`, (body) => {
+      const b = body.querySelector('[data-gdonate]'); if (!b) return;
+      b.addEventListener('click', () => { if (qolDone('guilddonate') || !player.guildName || player.gold < cost) return; qolMark('guilddonate'); player.gold -= cost; qolReward(0, 150, 0); toast('🏰 捐獻成功：+150 信仰', '#fde047'); openGuildDonateModal(); });
     });
   }
 
@@ -19191,6 +19238,12 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3185（2026-12-27）', '・新增<b>🏰 公會捐獻</b>（更多選單，每日）。') +
+        card('📰 v3184（2026-12-27）', '・新增<b>🐾 寵物心情</b>（更多選單，每日互動）。') +
+        card('📰 v3183（2026-12-27）', '・新增<b>🐴 坐騎特訓</b>（更多選單，每日）。') +
+        card('📰 v3182（2026-12-27）', '・新增<b>🎓 師徒任務</b>（更多選單，每日）。') +
+        card('📰 v3181（2026-12-27）', '・新增<b>📅 登入里程碑</b>（更多選單）：累計簽到達標領鑽石。') +
         card('📰 v3180（2026-12-27）', '・新增<b>🍀 幸運數字</b>（更多選單，每日猜數）。') +
         card('📰 v3179（2026-12-27）', '・新增<b>🛒 每日商店</b>（更多選單，每日特惠）。') +
         card('📰 v3178（2026-12-27）', '・新增<b>🌿 採集圖鑑</b>（更多選單）：生活技能總覽。') +
@@ -19732,7 +19785,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3180; // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3186; // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -20597,6 +20650,11 @@
     <button type="button" class="mm-item" data-mm="gatherdex"><span class="mm-ic">🌿</span><span>採集圖鑑</span></button>
     <button type="button" class="mm-item" data-mm="dailyshop"><span class="mm-ic">🛒</span><span>每日商店</span></button>
     <button type="button" class="mm-item" data-mm="luckynum"><span class="mm-ic">🍀</span><span>幸運數字</span></button>
+    <button type="button" class="mm-item" data-mm="streak"><span class="mm-ic">📅</span><span>登入里程碑</span></button>
+    <button type="button" class="mm-item" data-mm="mentortask"><span class="mm-ic">🎓</span><span>師徒任務</span></button>
+    <button type="button" class="mm-item" data-mm="mounttrain"><span class="mm-ic">🐴</span><span>坐騎特訓</span></button>
+    <button type="button" class="mm-item" data-mm="petmood"><span class="mm-ic">🐾</span><span>寵物心情</span></button>
+    <button type="button" class="mm-item" data-mm="guilddonate"><span class="mm-ic">🏰</span><span>公會捐獻</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
