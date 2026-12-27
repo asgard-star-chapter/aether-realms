@@ -244,6 +244,18 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     const helperLoot = await socket2.take('lootShare', m => m.uid === 'boss-test-1');
     assert.ok(Array.isArray(helperLoot.dropItems) && !helperLoot.dropItems.includes('legend'));
     assert.equal(helperLoot.isKiller, false);
+    // v3350 AoE batch: one mob_hits message damages every target (shared rate limit used to drop all but first).
+    socket.send({ type: 'move', mapId: 'aoetest', channel: 1, gx: 18, gy: 18 });
+    await socket.take('snapshot', m => m.mapId === 'aoetest');
+    socket.send({ type: 'seed_mobs', seedMobs: [1,2,3].map(i => ({ uid: 'aoe-' + i, type: 'x', name: '範圍怪' + i, lv: 5, gx: 18, gy: 18, hp: 100, maxHp: 100, isBoss: false, exp: 1, gold: 1, faith: 1 })) });
+    await socket.take('mobSnapshot', m => m.mobs.some(x => x.uid === 'aoe-3'));
+    socket.send({ type: 'mob_hits', hits: [1,2,3].map(i => ({ uid: 'aoe-' + i, dmg: 10, gx: 18, gy: 18 })) });
+    for (const i of [1,2,3]) {
+      const upd = await socket.take('mobUpdate', m => m.uid === 'aoe-' + i);
+      assert.equal(upd.hp, 90, 'AoE target aoe-' + i + ' must take damage');
+    }
+    socket.send({ type: 'move', mapId: 'town', channel: 1, gx: 18, gy: 18 });
+    await socket.take('snapshot', m => m.mapId === 'town');
     // Guests cannot move assets.
     const guest = socketClient(server.base);
     await once(guest.ws, 'open');
