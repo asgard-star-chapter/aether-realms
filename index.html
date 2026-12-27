@@ -11330,6 +11330,12 @@
           territory: typeof openTerritoryModal === 'function' ? openTerritoryModal : null, // v3124
           garden: typeof openGardenModal === 'function' ? openGardenModal : null, // v3125
           titles: typeof openTitleModal === 'function' ? openTitleModal : null, // v3126
+          gwar: typeof openGuildWarModal === 'function' ? openGuildWarModal : null, // v3127
+          race: typeof openRaceModal === 'function' ? openRaceModal : null, // v3128
+          exchange: typeof openExchangeModal === 'function' ? openExchangeModal : null, // v3129
+          lifecontest: typeof openLifeContestModal === 'function' ? openLifeContestModal : null, // v3130
+          monthly: typeof openMonthlyCardModal === 'function' ? openMonthlyCardModal : null, // v3131
+          wheel: typeof openWheelModal === 'function' ? openWheelModal : null, // v3132
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -12904,6 +12910,185 @@
     });
   }
 
+
+  // v3127 公會戰：每週一次依戰力模擬公會戰（需已加入公會）
+  function ensureGuildWar() {
+    const wk = (typeof weeklyKey === 'function') ? weeklyKey() : dailyToday();
+    if (!player.guildWar || player.guildWar.week !== wk) player.guildWar = { week: wk, done: false, wins: player.guildWar?.wins || 0 };
+    return player.guildWar;
+  }
+  function openGuildWarModal(resultText) {
+    const gw = ensureGuildWar(); const inGuild = !!player.guildName;
+    const d = getDerivedStats(); const power = Math.round(d.atk + d.def * 1.5);
+    openModal('⚔️ 公會戰', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">${inGuild ? `所屬公會：<b>${player.guildName}</b>` : '尚未加入公會（更多選單「🏰 公會」）'}｜本週${gw.done ? '已參戰' : '尚未參戰'}｜累計勝利 ${gw.wins || 0} 場｜你的戰力 ${power.toLocaleString()}</div>`
+      + (resultText ? `<div style="font-size:11px;background:rgba(20,62,40,0.12);border:1px solid #15803d;border-radius:8px;padding:6px 8px;margin-bottom:6px;">${resultText}</div>` : '')
+      + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">⚔️ 參加本週公會戰</div>
+         <div style="font-size:10px;color:#5c4228;">勝利 +12,000G / 400 信仰 / 寶石碎片 ×8；落敗亦有參戰獎勵</div></div>
+         <button data-gwar="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${inGuild && !gw.done ? '' : 'disabled'}>參戰</button></div>`, (body) => {
+      body.querySelectorAll('[data-gwar]').forEach(btn => btn.addEventListener('click', () => {
+        const ee = ensureGuildWar(); if (!player.guildName || ee.done) return;
+        ee.done = true;
+        const dd = getDerivedStats(); const pw = dd.atk + dd.def * 1.5;
+        const rate = Math.min(0.9, Math.max(0.25, pw / 4000 * 0.6));
+        let text;
+        if (Math.random() < rate) { ee.wins = (ee.wins || 0) + 1; player.gold += 12000; player.faithPts += 400; player.gemShards = (Number(player.gemShards) || 0) + 8; text = '🏆 公會戰勝利：+12,000G、+400 信仰、寶石碎片 ×8。'; try { AudioFX.levelUp(); } catch (e) {} }
+        else { player.gold += 3000; player.faithPts += 120; text = '⚔️ 公會戰落敗，參戰獎勵 +3,000G、+120 信仰。下週再戰！'; }
+        toast(text, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openGuildWarModal(text);
+      }));
+    });
+  }
+
+  // v3128 坐騎競速：每日 2 場，依移速與等級競速
+  function ensureRace() {
+    const today = dailyToday();
+    if (!player.race || player.race.date !== today) player.race = { date: today, used: 0, wins: player.race?.wins || 0 };
+    return player.race;
+  }
+  function openRaceModal(resultText) {
+    const rc = ensureRace(); const left = Math.max(0, 2 - rc.used);
+    openModal('🏇 坐騎競速', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">今日剩餘 <b>${left}</b> 場（台北午夜重置）｜累計冠軍 ${rc.wins || 0} 次｜騎乘坐騎可提升勝率</div>`
+      + (resultText ? `<div style="font-size:11px;background:rgba(20,62,40,0.12);border:1px solid #15803d;border-radius:8px;padding:6px 8px;margin-bottom:6px;">${resultText}</div>` : '')
+      + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🏇 參加晨曦競速</div>
+         <div style="font-size:10px;color:#5c4228;">冠軍 +3,000G / 100 信仰；完賽亦有獎勵</div></div>
+         <button data-race="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${left <= 0 ? 'disabled' : ''}>出賽</button></div>`, (body) => {
+      body.querySelectorAll('[data-race]').forEach(btn => btn.addEventListener('click', () => {
+        const ee = ensureRace(); if (ee.used >= 2) return; ee.used++;
+        const d = getDerivedStats();
+        const score = d.speed * 100 + player.lv + (player.riding ? 30 : 0) + Math.random() * 60;
+        let text;
+        if (score >= 210) { ee.wins = (ee.wins || 0) + 1; player.gold += 3000; player.faithPts += 100; text = '🏆 競速冠軍：+3,000G、+100 信仰。'; try { AudioFX.levelUp(); } catch (e) {} }
+        else if (score >= 170) { player.gold += 1500; player.faithPts += 50; text = '🥈 競速亞軍：+1,500G、+50 信仰。'; }
+        else { player.gold += 600; text = '🏇 完賽獎勵 +600G。提升移速/騎乘坐騎再挑戰！'; }
+        toast(text, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openRaceModal(text);
+      }));
+    });
+  }
+
+  // v3129 碎片兌換：寶石碎片與鑽石/金幣互換（遊戲內貨幣，無真實金流）
+  function openExchangeModal() {
+    const shards = Number(player.gemShards) || 0, dia = Number(player.diamonds) || 0;
+    openModal('🔄 碎片兌換', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">持有寶石碎片 <b>${shards}</b>｜鑽石 💎${dia}｜金幣 ${player.gold.toLocaleString()}G</div>
+      <div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">💎 20 碎片 → 1 鑽石</div></div>
+      <button data-exchange="shard2dia" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${shards < 20 ? 'disabled' : ''}>兌換</button></div>
+      <div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🔷 5,000G → 3 碎片</div></div>
+      <button data-exchange="gold2shard" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${player.gold < 5000 ? 'disabled' : ''}>兌換</button></div>`, (body) => {
+      body.querySelectorAll('[data-exchange]').forEach(btn => btn.addEventListener('click', () => {
+        if (btn.dataset.exchange === 'shard2dia') {
+          if ((Number(player.gemShards) || 0) < 20) return;
+          player.gemShards -= 20; player.diamonds = (Number(player.diamonds) || 0) + 1;
+          toast('🔄 兌換完成：-20 碎片、+💎1', '#fde047');
+        } else {
+          if (player.gold < 5000) return;
+          player.gold -= 5000; player.gemShards = (Number(player.gemShards) || 0) + 3;
+          toast('🔄 兌換完成：-5,000G、+3 碎片', '#fde047');
+        }
+        try { AudioFX.coin(); } catch (e) {}
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openExchangeModal();
+      }));
+    });
+  }
+
+  // v3130 生活競賽：依釣魚/採集累計次數領取里程碑獎勵
+  const LIFE_CONTEST = [
+    { id:'lc20', need:20, gold:2000, faith:80 }, { id:'lc100', need:100, gold:10000, faith:350 },
+    { id:'lc300', need:300, gold:35000, faith:1000 },
+  ];
+  function openLifeContestModal() {
+    if (!Array.isArray(player.lifeContestClaimed)) player.lifeContestClaimed = [];
+    const ls = player.lifeSkills || {};
+    const total = ((ls.fish?.count) || 0) + ((ls.gather?.count) || 0);
+    const rows = LIFE_CONTEST.map(m => {
+      const claimed = player.lifeContestClaimed.includes(m.id), ready = total >= m.need && !claimed;
+      return `<div class="list-row" style="${ready ? 'border-color:#15803d;' : claimed ? 'opacity:0.7;' : ''}"><div>
+        <div style="font-weight:800;color:#92400e;font-size:12px;">🎣 生活達人・${m.need} 次（${Math.min(total, m.need)}/${m.need}）</div>
+        <div style="font-size:10px;color:#5c4228;">獎勵 ${m.gold.toLocaleString()}G / ${m.faith} 信仰</div></div>
+        ${claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : `<button data-lifecontest="${m.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${ready ? '' : 'disabled'}>領取</button>`}</div>`;
+    }).join('');
+    openModal('🎣 生活競賽', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">釣魚＋採集累計 <b>${total}</b> 次（更多選單「🎣 生活技能」累積）。</div>` + rows, (body) => {
+      body.querySelectorAll('[data-lifecontest]').forEach(btn => btn.addEventListener('click', () => {
+        const m = LIFE_CONTEST.find(x => x.id === btn.dataset.lifecontest);
+        const l2 = player.lifeSkills || {}; const t = ((l2.fish?.count) || 0) + ((l2.gather?.count) || 0);
+        if (!m || player.lifeContestClaimed.includes(m.id) || t < m.need) return;
+        player.lifeContestClaimed.push(m.id); player.gold += m.gold; player.faithPts += m.faith;
+        try { AudioFX.coin(); } catch (e) {}
+        toast(`🎣 生活競賽【${m.need} 次】獎勵已領取`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openLifeContestModal();
+      }));
+    });
+  }
+
+  // v3131 星界月卡：以遊戲鑽石購買 30 天，每日領取（無真實金流）
+  function ensureMonthlyCard() {
+    if (!player.monthlyCard || typeof player.monthlyCard !== 'object') player.monthlyCard = { until: 0, lastClaim: '' };
+    return player.monthlyCard;
+  }
+  function openMonthlyCardModal() {
+    const mc = ensureMonthlyCard(); const today = dailyToday();
+    const active = mc.until > Date.now();
+    const daysLeft = active ? Math.ceil((mc.until - Date.now()) / 86400000) : 0;
+    const dia = Number(player.diamonds) || 0;
+    openModal('🌙 星界月卡', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">以遊戲內鑽石購買（無真實金流）｜持有 💎${dia}${active ? `｜月卡剩餘 ${daysLeft} 天` : ''}</div>
+      <div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🌙 ${active ? '續購月卡 30 天' : '購買月卡 30 天'}（💎30）</div>
+      <div style="font-size:10px;color:#5c4228;">每日可領 2,000G / 80 信仰 / 生命藥水 ×3</div></div>
+      <button data-monthly-buy="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${dia < 30 ? 'disabled' : ''}>購買</button></div>
+      <div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🎁 領取今日月卡獎勵</div>
+      <div style="font-size:10px;color:#5c4228;">${!active ? '尚未購買月卡' : mc.lastClaim === today ? '今日已領取' : '可領取'}</div></div>
+      <button data-monthly-claim="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${active && mc.lastClaim !== today ? '' : 'disabled'}>領取</button></div>`, (body) => {
+      body.querySelectorAll('[data-monthly-buy]').forEach(btn => btn.addEventListener('click', () => {
+        if ((Number(player.diamonds) || 0) < 30) return;
+        player.diamonds -= 30;
+        const ee = ensureMonthlyCard();
+        ee.until = Math.max(Date.now(), ee.until || 0) + 30 * 86400000;
+        toast('🌙 星界月卡已生效 30 天', '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openMonthlyCardModal();
+      }));
+      body.querySelectorAll('[data-monthly-claim]').forEach(btn => btn.addEventListener('click', () => {
+        const ee = ensureMonthlyCard(); const t = dailyToday();
+        if (ee.until <= Date.now() || ee.lastClaim === t) return;
+        ee.lastClaim = t; player.gold += 2000; player.faithPts += 80; player.potHp = (Number(player.potHp) || 0) + 3;
+        try { AudioFX.coin(); } catch (e) {}
+        toast('🎁 月卡每日獎勵：+2,000G、+80 信仰、生命藥水 ×3', '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openMonthlyCardModal();
+      }));
+    });
+  }
+
+  // v3132 幸運轉盤：每日免費 1 次
+  function ensureWheel() {
+    const today = dailyToday();
+    if (!player.wheel || player.wheel.date !== today) player.wheel = { date: today, used: 0 };
+    return player.wheel;
+  }
+  function openWheelModal(resultText) {
+    const wh = ensureWheel(); const left = Math.max(0, 1 - wh.used);
+    openModal('🎡 幸運轉盤', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">每日免費 <b>${left}</b> 次（台北午夜重置）｜獎品：金幣、信仰、藥水、寶石碎片、稀有鑽石。</div>`
+      + (resultText ? `<div style="font-size:11px;background:rgba(20,62,40,0.12);border:1px solid #15803d;border-radius:8px;padding:6px 8px;margin-bottom:6px;">${resultText}</div>` : '')
+      + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🎡 轉動幸運轉盤</div></div>
+         <button data-wheel="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${left <= 0 ? 'disabled' : ''}>轉動</button></div>`, (body) => {
+      body.querySelectorAll('[data-wheel]').forEach(btn => btn.addEventListener('click', () => {
+        const ee = ensureWheel(); if (ee.used >= 1) return; ee.used++;
+        const roll = Math.random(); let text;
+        if (roll < 0.05) { player.diamonds = (Number(player.diamonds) || 0) + 3; text = '🎡 大獎：💎+3！'; }
+        else if (roll < 0.25) { player.gemShards = (Number(player.gemShards) || 0) + 5; text = '🎡 寶石碎片 ×5！'; }
+        else if (roll < 0.55) { const g = 1000 + player.lv * 40; player.gold += g; text = `🎡 金幣 +${g.toLocaleString()}G！`; }
+        else if (roll < 0.8) { player.faithPts += 120; text = '🎡 信仰 +120！'; }
+        else { player.potHp = (Number(player.potHp) || 0) + 5; player.potMp = (Number(player.potMp) || 0) + 3; text = '🎡 生命藥水 ×5、魔力藥水 ×3！'; }
+        try { AudioFX.coin(); } catch (e) {}
+        toast(text, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openWheelModal(text);
+      }));
+    });
+  }
+
   function dailyToday() {
     try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -13420,6 +13605,11 @@
       bonds: player.bonds && typeof player.bonds === 'object' ? JSON.parse(JSON.stringify(player.bonds)) : null, // v3123
       territory: player.territory && typeof player.territory === 'object' ? JSON.parse(JSON.stringify(player.territory)) : null, // v3124
       garden: player.garden && typeof player.garden === 'object' ? JSON.parse(JSON.stringify(player.garden)) : null, // v3125
+      guildWar: player.guildWar && typeof player.guildWar === 'object' ? JSON.parse(JSON.stringify(player.guildWar)) : null, // v3127
+      race: player.race && typeof player.race === 'object' ? JSON.parse(JSON.stringify(player.race)) : null, // v3128
+      lifeContestClaimed: Array.isArray(player.lifeContestClaimed) ? player.lifeContestClaimed.slice() : [], // v3130
+      monthlyCard: player.monthlyCard && typeof player.monthlyCard === 'object' ? JSON.parse(JSON.stringify(player.monthlyCard)) : null, // v3131
+      wheel: player.wheel && typeof player.wheel === 'object' ? JSON.parse(JSON.stringify(player.wheel)) : null, // v3132
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -13531,6 +13721,11 @@
     player.bonds = data.bonds && typeof data.bonds === 'object' ? data.bonds : null; // v3123
     player.territory = data.territory && typeof data.territory === 'object' ? data.territory : null; // v3124
     player.garden = data.garden && typeof data.garden === 'object' ? data.garden : null; // v3125
+    player.guildWar = data.guildWar && typeof data.guildWar === 'object' ? data.guildWar : null; // v3127
+    player.race = data.race && typeof data.race === 'object' ? data.race : null; // v3128
+    player.lifeContestClaimed = Array.isArray(data.lifeContestClaimed) ? data.lifeContestClaimed.slice() : []; // v3130
+    player.monthlyCard = data.monthlyCard && typeof data.monthlyCard === 'object' ? data.monthlyCard : null; // v3131
+    player.wheel = data.wheel && typeof data.wheel === 'object' ? data.wheel : null; // v3132
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -18428,6 +18623,12 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3132（2026-12-27）', '・新增<b>🎡 幸運轉盤</b>（更多選單）：每日免費轉一次。') +
+        card('📰 v3131（2026-12-27）', '・新增<b>🌙 星界月卡</b>（更多選單）：遊戲鑽石購買 30 天，每日領獎（無真實金流）。') +
+        card('📰 v3130（2026-12-27）', '・新增<b>🎣 生活競賽</b>（更多選單）：釣魚採集累計里程碑獎勵。') +
+        card('📰 v3129（2026-12-27）', '・新增<b>🔄 碎片兌換</b>（更多選單）：碎片/鑽石/金幣互換。') +
+        card('📰 v3128（2026-12-27）', '・新增<b>🏇 坐騎競速</b>（更多選單）：每日 2 場競速。') +
+        card('📰 v3127（2026-12-27）', '・新增<b>⚔️ 公會戰</b>（更多選單）：每週參戰領獎。') +
         card('📰 v3126（2026-12-27）', '・新增<b>👑 稱號收藏</b>（更多選單）：依等級/討伐/轉生解鎖稱號並顯示於名牌。') +
         card('📰 v3125（2026-12-27）', '・新增<b>🌱 家園種植</b>（更多選單）：種星塵種子 4 小時後收穫。') +
         card('📰 v3124（2026-12-27）', '・新增<b>🏯 領地建設</b>（更多選單）：升級領地並每日領取收益。') +
@@ -18915,7 +19116,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3126; // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3132; // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -19750,6 +19951,12 @@
     <button type="button" class="mm-item" data-mm="territory"><span class="mm-ic">🏯</span><span>領地建設</span></button>
     <button type="button" class="mm-item" data-mm="garden"><span class="mm-ic">🌱</span><span>家園種植</span></button>
     <button type="button" class="mm-item" data-mm="titles"><span class="mm-ic">👑</span><span>稱號收藏</span></button>
+    <button type="button" class="mm-item" data-mm="gwar"><span class="mm-ic">⚔️</span><span>公會戰</span></button>
+    <button type="button" class="mm-item" data-mm="race"><span class="mm-ic">🏇</span><span>坐騎競速</span></button>
+    <button type="button" class="mm-item" data-mm="exchange"><span class="mm-ic">🔄</span><span>碎片兌換</span></button>
+    <button type="button" class="mm-item" data-mm="lifecontest"><span class="mm-ic">🎣</span><span>生活競賽</span></button>
+    <button type="button" class="mm-item" data-mm="monthly"><span class="mm-ic">🌙</span><span>星界月卡</span></button>
+    <button type="button" class="mm-item" data-mm="wheel"><span class="mm-ic">🎡</span><span>幸運轉盤</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
