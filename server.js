@@ -289,6 +289,7 @@ function publicState(p) {
     channel: p.channel, mapId: p.mapId, gx: p.gx, gy: p.gy,
     dir: p.dir, isMoving: p.isMoving, isRunning: p.isRunning,
     hairStyle: p.hairStyle, hairColor: p.hairColor,
+    weaponIcon: p.weaponIcon || '', weaponRarity: p.weaponRarity || '', helmetRarity: p.helmetRarity || '', // v3247
     partyId: p.partyId || null, guildName: p.guildName || null, // v3198
   };
 }
@@ -1226,6 +1227,12 @@ wss.on('connection', (ws) => {
       if (Number.isFinite(Number(msg.gold))) p.gold = Math.max(0, Math.round(Number(msg.gold)));
       if (Number.isFinite(Number(msg.kills))) p.kills = Math.max(0, Math.round(Number(msg.kills)));
       if (msg.cls) p.cls = cleanText(msg.cls, 18) || p.cls;
+      // v3247 appearance sync (sanitized)
+      if (['bow','cat','crown','wing'].includes(msg.hairStyle)) p.hairStyle = msg.hairStyle;
+      if (/^#[0-9a-f]{6}$/i.test(msg.hairColor || '')) p.hairColor = msg.hairColor;
+      if (typeof msg.weaponIcon === 'string') p.weaponIcon = cleanText(msg.weaponIcon, 8);
+      if (['common','fine','rare','legend'].includes(msg.weaponRarity)) p.weaponRarity = msg.weaponRarity; else if (msg.weaponRarity === '') p.weaponRarity = '';
+      if (['common','fine','rare','legend'].includes(msg.helmetRarity)) p.helmetRarity = msg.helmetRarity; else if (msg.helmetRarity === '') p.helmetRarity = '';
       if (msg.name) p.name = cleanText(msg.name, 18) || p.name;
 
       if (nextRoom !== p.roomKey) {
