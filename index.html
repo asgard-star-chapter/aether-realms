@@ -11532,7 +11532,7 @@
         }
       }
       // AI Mode: 'free' (fan out & hunt monsters across the screen) vs 'follow' (tight formation)
-      const _freeHunt = (player.partyAiMode || 'free') === 'free';
+      const _freeHunt = (player.partyAiMode || 'free') === 'free' && !(typeof modalOpen !== 'undefined' && modalOpen && !autoHunt); // v3363 panel open pauses AI party hunting
       const _formX = player.gx + offs[idx][0], _formY = player.gy + offs[idx][1];
       const _distPlayer = Math.hypot(player.gx - st.gx, player.gy - st.gy);
       const _isRanged = (def.clsId === 'mage' || def.clsId === 'ranger' || def.clsId === 'cleric' || def.clsId === 'bard' || def.clsId === 'druid');
@@ -11586,7 +11586,7 @@
         } else {
           st.walkAnim = 0;
         }
-        if (st.atkTimer <= 0 && !_freeHunt) {
+        if (st.atkTimer <= 0 && !_freeHunt && !(typeof modalOpen !== 'undefined' && modalOpen && !autoHunt)) { // v3363
           const m = findNearest(4.4);
           if (m && m.hp > 0) {
             st.atkTimer = def.cd;
@@ -21100,7 +21100,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3362; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3363; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
