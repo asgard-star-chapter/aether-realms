@@ -11391,6 +11391,8 @@
           screenshot: typeof downloadScreenshot === 'function' ? downloadScreenshot : null, // v3147
           backup: typeof exportSaveBackup === 'function' ? exportSaveBackup : null, // v3148
           battlestats: typeof openBattleStatsModal === 'function' ? openBattleStatsModal : null, // v3152
+          petrename: typeof openPetRenameModal === 'function' ? openPetRenameModal : null, // v3158
+          hotkeys: typeof openHotkeyHelpModal === 'function' ? openHotkeyHelpModal : null, // v3160
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -13386,6 +13388,41 @@
       });
   }
 
+
+  // v3158 寵物自訂名字（隨存檔保存，顯示於寵物小屋）
+  function petDisplayName(id) {
+    const custom = player.petCustomNames && player.petCustomNames[id];
+    return custom || (PETS[id] && PETS[id].name) || id;
+  }
+  function openPetRenameModal() {
+    if (!player.petCustomNames || typeof player.petCustomNames !== 'object') player.petCustomNames = {};
+    const owned = (player.ownedPets && player.ownedPets.length ? player.ownedPets : [player.activePet || 'lumi']).filter(id => PETS[id]);
+    const rows = owned.map(id => `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">${PETS[id].icon || '🐾'} ${petDisplayName(id)}</div>
+      <div style="font-size:10px;color:#5c4228;">原名：${PETS[id].name}・Lv.${(player.petLevels && player.petLevels[id]) || 1}</div></div>
+      <span style="display:flex;gap:4px;"><input data-pet-name="${id}" maxlength="10" value="${(player.petCustomNames[id] || '').replace(/"/g,'&quot;')}" placeholder="輸入新名字" style="width:96px;padding:6px;border:1.5px solid #c8ab72;border-radius:8px;font-size:11px;">
+      <button data-pet-save="${id}" class="metal-btn" style="padding:6px 10px;font-size:11px;">儲存</button></span></div>`).join('');
+    openModal('🐾 寵物改名', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">為寵物取專屬名字（最多 10 字，留空恢復原名），隨角色存檔保存。</div>` + rows, (body) => {
+      body.querySelectorAll('[data-pet-save]').forEach(btn => btn.addEventListener('click', () => {
+        const id = btn.dataset.petSave;
+        const inp = body.querySelector(`[data-pet-name="${id}"]`);
+        const v = (inp && inp.value || '').trim().slice(0, 10);
+        if (v) player.petCustomNames[id] = v; else delete player.petCustomNames[id];
+        toast(v ? `🐾 已改名為【${v}】` : '🐾 已恢復原名', '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        openPetRenameModal();
+      }));
+    });
+  }
+
+  // v3160 快捷鍵說明面板
+  function openHotkeyHelpModal() {
+    const row = (k,v) => `<div class="list-row"><div style="font-weight:900;color:#92400e;font-size:12px;">${k}</div><div style="font-size:11px;color:#5c4228;">${v}</div></div>`;
+    openModal('⌨️ 快捷鍵說明',
+      row('WASD / 方向鍵','移動（手機可用浮動搖桿或點地尋路）') + row('1 – 4','施放技能') + row('5 – 8','自訂快捷列（技能／藥水／自動）')
+      + row('Q / E','生命藥水 / 魔力藥水') + row('Z','自動狩獵開關') + row('I','背包與裝備') + row('C','角色配點') + row('G','信仰／守護神')
+      + row('/w 名字 訊息','密語（/r 回覆上一位）') + row('長按快捷格','設定自訂快捷列'));
+  }
+
   function dailyToday() {
     try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -13913,6 +13950,7 @@
       vibrateOn: player.vibrateOn !== false, // v3146
       weatherOn: player.weatherOn !== false, // v3151
       lowHpWarn: player.lowHpWarn !== false, // v3154
+      petCustomNames: player.petCustomNames && typeof player.petCustomNames === 'object' ? JSON.parse(JSON.stringify(player.petCustomNames)) : {}, // v3158
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -14048,6 +14086,7 @@
     player.vibrateOn = data.vibrateOn !== false; // v3146
     player.weatherOn = data.weatherOn !== false; // v3151
     player.lowHpWarn = data.lowHpWarn !== false; // v3154
+    player.petCustomNames = data.petCustomNames && typeof data.petCustomNames === 'object' ? data.petCustomNames : {}; // v3158
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -15507,7 +15546,7 @@
     const bagHtml = player.inventory.length === 0
       ? `<div style="text-align:center;color:#b89c6d;padding:16px;font-size:11.5px;">背包是空的，狩獵魔物會掉落裝備喔！</div>`
       : player.inventory.map(it => {
-          const st = []; if (it.atk) st.push(`攻+${it.atk}`); if (it.def) st.push(`防+${it.def}`); if (it.hp) st.push(`HP+${it.hp}`); if (it.mp) st.push(`MP+${it.mp}`);
+          const st = []; try { const _cur = player.equip[it.slot]; const _diff = Math.round(calcGearScore(it) - (_cur ? calcGearScore(_cur) : 0)); st.push(_diff > 0 ? `評分+${_diff}▲` : _diff < 0 ? `評分${_diff}▼` : '評分相同'); } catch (e) {} if (it.atk) st.push(`攻+${it.atk}`); // v3157 if (it.def) st.push(`防+${it.def}`); if (it.hp) st.push(`HP+${it.hp}`); if (it.mp) st.push(`MP+${it.mp}`);
           const rc = _rarLight(it.rarity);
           const sName = EQUIP_META[it.slot]?.name || '裝備';
           return `<div class="asgard-bag-row" data-bag-name="${(sName + ' ' + (it.name||'')).toLowerCase()}"> // v3153<div style="display:flex;align-items:center;gap:8px;min-width:0;"><div class="asgard-bag-ic ${rarFrameClass(it)}" style="border:1.5px solid ${rc};">${getEquipIconSvg(it.slot, it, 28)}${enhBadgeHtml(it)}</div><div style="min-width:0;"><div style="font-weight:800;color:${rc};font-size:11.5px;text-shadow:0 1px 2px #000;">[${sName}] ${it.name}${it.risk === 'death-drop' ? ' <span style="color:#fca5a5;">⚠️失落</span>' : ''}</div><div style="font-size:10px;color:#cfc0a3;">${st.join(' / ')}${it.risk === 'death-drop' ? '・<span style="color:#fca5a5;">裝備中死亡會掉落</span>' : ''}</div></div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-eq="${it.uid}" class="mini-btn blue">裝備</button><button data-sell="${it.uid}" class="mini-btn amber">售${it.price}</button></div></div>`;
@@ -17345,7 +17384,8 @@
     div.dataset.ch = _ch;
     const _curTab = window.__activeChatTab || 'all';
     if (_curTab !== 'all' && _curTab !== _ch) div.classList.add('ch-hidden');
-    div.innerHTML = `<span class="mmo-tag" style="color:${color};">${escapeMmoHtml(tag)}</span><span>${escapeMmoHtml(text)}</span>`;
+    const _ts = new Date().toLocaleTimeString('zh-TW',{hour12:false,hour:'2-digit',minute:'2-digit'}); // v3159
+    div.innerHTML = `<span style="color:#94a3b8;font-size:9px;">${_ts}</span> <span class="mmo-tag" style="color:${color};">${escapeMmoHtml(tag)}</span><span>${escapeMmoHtml(text)}</span>`;
     log.appendChild(div);
     while (log.children.length > 60) log.removeChild(log.firstChild);
     log.scrollTop = log.scrollHeight;
@@ -18953,6 +18993,12 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3162（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3161（2026-12-27）', '・效能巡檢：天氣粒子固定數量、低幀率省電建議維持。') +
+        card('📰 v3160（2026-12-27）', '・新增<b>⌨️ 快捷鍵說明</b>（更多選單）。') +
+        card('📰 v3159（2026-12-27）', '・聊天訊息加上<b>時間</b>顯示。') +
+        card('📰 v3158（2026-12-27）', '・新增<b>🐾 寵物改名</b>（更多選單），隨存檔保存。') +
+        card('📰 v3157（2026-12-27）', '・背包裝備顯示與目前穿戴的<b>評分差 ▲▼</b>。') +
         card('📰 v3156（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3155（2026-12-27）', '・戰鬥統計顯示<b>本次登入時間</b>。') +
         card('📰 v3154（2026-12-27）', '・<b>低血量警告</b>：血量低於 25% 畫面邊緣紅色脈動（可於戰鬥統計開關）。') +
@@ -19470,7 +19516,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3156; // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3162; // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -20318,6 +20364,8 @@
     <button type="button" class="mm-item" data-mm="screenshot"><span class="mm-ic">🖼️</span><span>截圖下載</span></button>
     <button type="button" class="mm-item" data-mm="backup"><span class="mm-ic">💾</span><span>存檔備份</span></button>
     <button type="button" class="mm-item" data-mm="battlestats"><span class="mm-ic">📊</span><span>戰鬥統計</span></button>
+    <button type="button" class="mm-item" data-mm="petrename"><span class="mm-ic">🐾</span><span>寵物改名</span></button>
+    <button type="button" class="mm-item" data-mm="hotkeys"><span class="mm-ic">⌨️</span><span>快捷鍵</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
