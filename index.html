@@ -5773,6 +5773,7 @@
     def *= (1 + (Number(_gems.def) || 0) * 0.01); // v3106
     const _ench = (player.enchants && typeof player.enchants === 'object') ? player.enchants : {}; // v3109
     atk *= (1 + (Number(_ench.weapon) || 0) * 0.015); def *= (1 + (Number(_ench.armor) || 0) * 0.015); // v3109
+    const _rb = Math.min(10, Math.max(0, Math.floor(Number(player.rebirth) || 0))); atk *= (1 + _rb * 0.02); def *= (1 + _rb * 0.02); // v3116
     const zMaxHp = Math.round(jMaxHp * (1 + (zs.hpPct || 0) + (mb.hpPct || 0) + pb.hpPct + ((player.gems && Number(player.gems.hp)) || 0) * 0.01)); // v3106
     const zMaxMp = Math.round(jMaxMp * (1 + (mb.mpPct || 0) + pb.mpPct));
     const crit = Math.min(0.95, 0.08 + dex * 0.012 + (g.crit || 0) + petCrit + jb.crit + (zs.crit || 0) + pb.crit + (mb.crit || 0));
@@ -11317,6 +11318,11 @@
           storage: typeof openStorageModal === 'function' ? openStorageModal : null, // v3112
           gquest: typeof openGuildQuestModal === 'function' ? openGuildQuestModal : null, // v3113
           wevent: typeof openWorldEventModal === 'function' ? openWorldEventModal : null, // v3114
+          rebirth: typeof openRebirthModal === 'function' ? openRebirthModal : null, // v3116
+          cards: typeof openCardAlbumModal === 'function' ? openCardAlbumModal : null, // v3117
+          treasure: typeof openTreasureModal === 'function' ? openTreasureModal : null, // v3118
+          quiz: typeof openQuizModal === 'function' ? openQuizModal : null, // v3119
+          escort: typeof openEscortModal === 'function' ? openEscortModal : null, // v3120
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -12532,6 +12538,165 @@
     });
   }
 
+
+  // v3116 星辰轉生：Lv.100 起可轉生（最高 10 次），每次攻防 +2%，不重置等級/裝備
+  function ensureRebirth() { player.rebirth = Math.min(10, Math.max(0, Math.floor(Number(player.rebirth) || 0))); return player.rebirth; }
+  function openRebirthModal() {
+    const rb = ensureRebirth(); const reqLv = 100 + rb * 15; const cost = 500 * (rb + 1);
+    const maxed = rb >= 10; const ready = !maxed && player.lv >= reqLv && player.faithPts >= cost;
+    openModal('🌌 星辰轉生', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">目前轉生 <b>${rb}</b> 次（攻防 +${rb * 2}%）｜目前 Lv.${player.lv}｜信仰 ${player.faithPts.toLocaleString()}<br/>轉生不重置等級、裝備與任務，純粹累積星辰之力。</div>
+      <div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🌌 ${maxed ? '已達最高轉生' : `第 ${rb + 1} 次轉生`}</div>
+      <div style="font-size:10px;color:#5c4228;">${maxed ? '攻防共 +20%' : `需 Lv.${reqLv}＋信仰 ${cost.toLocaleString()}，完成後攻防 +${(rb + 1) * 2}%`}</div></div>
+      <button data-rebirth="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${ready ? '' : 'disabled'}>轉生</button></div>`, (body) => {
+      body.querySelectorAll('[data-rebirth]').forEach(btn => btn.addEventListener('click', () => {
+        const cur = ensureRebirth(); if (cur >= 10 || player.lv < 100 + cur * 15 || player.faithPts < 500 * (cur + 1)) return;
+        player.faithPts -= 500 * (cur + 1); player.rebirth = cur + 1;
+        try { AudioFX.levelUp(); } catch (e) {}
+        toast(`🌌 轉生成功！第 ${player.rebirth} 次，攻防 +${player.rebirth * 2}%`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openRebirthModal();
+      }));
+    });
+  }
+
+  // v3117 怪物卡片冊：累計討伐里程碑卡片，領取寶石碎片/金幣
+  const CARD_MILESTONES = [
+    { id:'c100', need:100, gold:1500, shards:2 }, { id:'c500', need:500, gold:6000, shards:5 },
+    { id:'c2000', need:2000, gold:20000, shards:12 }, { id:'c5000', need:5000, gold:50000, shards:25 },
+    { id:'c10000', need:10000, gold:120000, shards:50 },
+  ];
+  function openCardAlbumModal() {
+    if (!Array.isArray(player.cardClaimed)) player.cardClaimed = [];
+    const total = Object.values(player.kills || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+    const rows = CARD_MILESTONES.map(m => {
+      const claimed = player.cardClaimed.includes(m.id), ready = total >= m.need && !claimed;
+      return `<div class="list-row" style="${ready ? 'border-color:#15803d;' : claimed ? 'opacity:0.7;' : ''}"><div>
+        <div style="font-weight:800;color:#92400e;font-size:12px;">🃏 討伐卡・${m.need.toLocaleString()} 隻（${Math.min(total, m.need).toLocaleString()}/${m.need.toLocaleString()}）</div>
+        <div style="font-size:10px;color:#5c4228;">獎勵 ${m.gold.toLocaleString()}G / 寶石碎片 ×${m.shards}</div></div>
+        ${claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : `<button data-card="${m.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${ready ? '' : 'disabled'}>領取</button>`}</div>`;
+    }).join('');
+    openModal('🃏 怪物卡片冊', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">累計討伐 <b>${total.toLocaleString()}</b> 隻，達成里程碑即可收集卡片領獎。</div>` + rows, (body) => {
+      body.querySelectorAll('[data-card]').forEach(btn => btn.addEventListener('click', () => {
+        const m = CARD_MILESTONES.find(x => x.id === btn.dataset.card);
+        const t = Object.values(player.kills || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+        if (!m || player.cardClaimed.includes(m.id) || t < m.need) return;
+        player.cardClaimed.push(m.id); player.gold += m.gold; player.gemShards = (Number(player.gemShards) || 0) + m.shards;
+        try { AudioFX.coin(); } catch (e) {}
+        toast(`🃏 收集討伐卡 ${m.need}：+${m.gold.toLocaleString()}G、寶石碎片 ×${m.shards}`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openCardAlbumModal();
+      }));
+    });
+  }
+
+  // v3118 挖寶：每日 3 次挖掘星塵寶藏
+  function ensureTreasure() {
+    const today = dailyToday();
+    if (!player.treasure || player.treasure.date !== today) player.treasure = { date: today, used: 0 };
+    return player.treasure;
+  }
+  function openTreasureModal(resultText) {
+    const tr = ensureTreasure(); const left = Math.max(0, 3 - tr.used);
+    openModal('⛏️ 星塵挖寶', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">今日剩餘 <b>${left}</b> 次（台北午夜重置）｜可能挖到金幣、信仰、藥水，稀有寶石碎片。</div>`
+      + (resultText ? `<div style="font-size:11px;background:rgba(20,62,40,0.12);border:1px solid #15803d;border-radius:8px;padding:6px 8px;margin-bottom:6px;">${resultText}</div>` : '')
+      + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">⛏️ 挖掘一處星塵藏點</div>
+         <div style="font-size:10px;color:#5c4228;">等級越高，寶藏越豐厚</div></div>
+         <button data-treasure="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${left <= 0 ? 'disabled' : ''}>挖掘</button></div>`, (body) => {
+      body.querySelectorAll('[data-treasure]').forEach(btn => btn.addEventListener('click', () => {
+        const ee = ensureTreasure(); if (ee.used >= 3) return; ee.used++;
+        const gold = Math.round((150 + player.lv * 25) * (0.7 + Math.random() * 0.9));
+        const faith = 10 + Math.floor(player.lv / 2);
+        player.gold += gold; player.faithPts += faith;
+        let extra = '';
+        if (Math.random() < 0.3) { player.gemShards = (Number(player.gemShards) || 0) + 2; extra = '、寶石碎片 ×2'; }
+        else if (Math.random() < 0.5) { player.potHp = (Number(player.potHp) || 0) + 3; extra = '、生命藥水 ×3'; }
+        const text = `⛏️ 挖到寶藏：+${gold.toLocaleString()}G、+${faith} 信仰${extra}。`;
+        try { AudioFX.coin(); } catch (e) {}
+        toast(text, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openTreasureModal(text);
+      }));
+    });
+  }
+
+  // v3119 每日答題：每日 3 題星界常識，答對領獎
+  const QUIZ_BANK = [
+    { q:'晨曦廣場中央的地標是什麼？', opts:['噴泉','燈塔','火山'], a:0 },
+    { q:'裝備附魔最高可升到幾級？', opts:['5 級','10 級','20 級'], a:1 },
+    { q:'每日維護公告的預定時間（台北）是？', opts:['00:00','04:00','12:00'], a:1 },
+    { q:'世界王碎片集滿幾枚可保證兌換傳說武器？', opts:['5 枚','10 枚','20 枚'], a:1 },
+    { q:'倉庫最多可存放幾件裝備？', opts:['30 件','60 件','100 件'], a:1 },
+    { q:'星辰轉生最高可轉生幾次？', opts:['3 次','5 次','10 次'], a:2 },
+  ];
+  function ensureQuiz() {
+    const today = dailyToday();
+    if (!player.quiz || player.quiz.date !== today) player.quiz = { date: today, idx: 0, correct: 0 };
+    return player.quiz;
+  }
+  function openQuizModal(resultText) {
+    const qz = ensureQuiz(); const done = qz.idx >= 3;
+    const seed = Number(dailyToday().replace(/-/g, '')) || 0;
+    const cur = done ? null : QUIZ_BANK[(seed + qz.idx * 2) % QUIZ_BANK.length];
+    let html = `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">今日進度 ${Math.min(qz.idx, 3)}/3 題｜答對 ${qz.correct} 題（每題答對 +800G / 40 信仰，台北午夜重置）</div>`;
+    if (resultText) html += `<div style="font-size:11px;background:rgba(20,62,40,0.12);border:1px solid #15803d;border-radius:8px;padding:6px 8px;margin-bottom:6px;">${resultText}</div>`;
+    if (done) html += '<div style="font-size:12px;color:#92400e;font-weight:800;">🎉 今日答題已完成，明天再來！</div>';
+    else html += `<div style="font-weight:800;color:#92400e;font-size:13px;margin-bottom:6px;">❓ ${cur.q}</div>`
+      + cur.opts.map((o, i) => `<div class="list-row"><div style="font-size:12px;color:#5c4228;">${['A','B','C'][i]}. ${o}</div><button data-quiz="${i}" class="metal-btn" style="padding:6px 12px;font-size:11px;">作答</button></div>`).join('');
+    openModal('❓ 每日答題', html, (body) => {
+      body.querySelectorAll('[data-quiz]').forEach(btn => btn.addEventListener('click', () => {
+        const ee = ensureQuiz(); if (ee.idx >= 3) return;
+        const sd = Number(dailyToday().replace(/-/g, '')) || 0;
+        const qq = QUIZ_BANK[(sd + ee.idx * 2) % QUIZ_BANK.length];
+        const ok = Number(btn.dataset.quiz) === qq.a;
+        ee.idx++;
+        let text;
+        if (ok) { ee.correct++; player.gold += 800; player.faithPts += 40; text = '✅ 答對了！+800G、+40 信仰。'; try { AudioFX.coin(); } catch (e) {} }
+        else text = `❌ 答錯了，正確答案是「${qq.opts[qq.a]}」。`;
+        toast(text, ok ? '#fde047' : '#fca5a5');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openQuizModal(text);
+      }));
+    });
+  }
+
+  // v3120 護送商隊：每日 2 次，依戰力模擬護送成功率
+  function ensureEscort() {
+    const today = dailyToday();
+    if (!player.escort || player.escort.date !== today) player.escort = { date: today, used: 0, wins: 0 };
+    return player.escort;
+  }
+  function openEscortModal(resultText) {
+    const es = ensureEscort(); const left = Math.max(0, 2 - es.used);
+    const d = getDerivedStats(); const power = Math.round(d.atk + d.def * 1.5);
+    const routes = [
+      { id:'near', name:'近郊商路', need:200, gold:1200, faith:50 },
+      { id:'far', name:'星塵遠路', need:1500, gold:5000, faith:180 },
+      { id:'royal', name:'王室秘運', need:6000, gold:16000, faith:500 },
+    ];
+    const rows = routes.map(r => {
+      const rate = Math.min(95, Math.max(20, Math.round(power / r.need * 60)));
+      return `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🐎 ${r.name}</div>
+        <div style="font-size:10px;color:#5c4228;">建議戰力 ${r.need.toLocaleString()}（你 ${power.toLocaleString()}，成功率約 ${rate}%）｜成功 +${r.gold.toLocaleString()}G / ${r.faith} 信仰</div></div>
+        <button data-escort="${r.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${left <= 0 ? 'disabled' : ''}>護送</button></div>`;
+    }).join('');
+    openModal('🐎 護送商隊', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">今日剩餘 <b>${left}</b> 次（台北午夜重置）｜累計成功 ${es.wins} 次</div>`
+      + (resultText ? `<div style="font-size:11px;background:rgba(20,62,40,0.12);border:1px solid #15803d;border-radius:8px;padding:6px 8px;margin-bottom:6px;">${resultText}</div>` : '') + rows, (body) => {
+      body.querySelectorAll('[data-escort]').forEach(btn => btn.addEventListener('click', () => {
+        const ee = ensureEscort(); if (ee.used >= 2) return;
+        const r = routes.find(x => x.id === btn.dataset.escort); if (!r) return;
+        ee.used++;
+        const dd = getDerivedStats(); const pw = dd.atk + dd.def * 1.5;
+        const rate = Math.min(0.95, Math.max(0.2, pw / r.need * 0.6));
+        let text;
+        if (Math.random() < rate) { ee.wins++; player.gold += r.gold; player.faithPts += r.faith; text = `🐎 護送【${r.name}】成功：+${r.gold.toLocaleString()}G、+${r.faith} 信仰。`; try { AudioFX.coin(); } catch (e) {} }
+        else { const g = Math.round(r.gold * 0.2); player.gold += g; text = `⚔️ 護送【${r.name}】途中遇襲，僅保住部分貨物 +${g.toLocaleString()}G。`; }
+        toast(text, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openEscortModal(text);
+      }));
+    });
+  }
+
   function dailyToday() {
     try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -13037,6 +13202,12 @@
       storage: Array.isArray(player.storage) ? player.storage.slice(0, 60).map(it => Object.assign({}, it)) : [], // v3112
       guildQuest: player.guildQuest && typeof player.guildQuest === 'object' ? JSON.parse(JSON.stringify(player.guildQuest)) : null, // v3113
       worldEventClaimed: player.worldEventClaimed || '', // v3114
+      guildName: player.guildName || '', // v3115
+      rebirth: Math.min(10, Math.max(0, Math.floor(Number(player.rebirth) || 0))), // v3116
+      cardClaimed: Array.isArray(player.cardClaimed) ? player.cardClaimed.slice() : [], // v3117
+      treasure: player.treasure && typeof player.treasure === 'object' ? JSON.parse(JSON.stringify(player.treasure)) : null, // v3118
+      quiz: player.quiz && typeof player.quiz === 'object' ? JSON.parse(JSON.stringify(player.quiz)) : null, // v3119
+      escort: player.escort && typeof player.escort === 'object' ? JSON.parse(JSON.stringify(player.escort)) : null, // v3120
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -13137,6 +13308,12 @@
     player.storage = Array.isArray(data.storage) ? data.storage.slice(0, 60) : []; // v3112
     player.guildQuest = data.guildQuest && typeof data.guildQuest === 'object' ? data.guildQuest : null; // v3113
     player.worldEventClaimed = typeof data.worldEventClaimed === 'string' ? data.worldEventClaimed : ''; // v3114
+    player.guildName = typeof data.guildName === 'string' ? data.guildName.slice(0, 24) : ''; // v3115
+    player.rebirth = Math.min(10, Math.max(0, Math.floor(Number(data.rebirth) || 0))); // v3116
+    player.cardClaimed = Array.isArray(data.cardClaimed) ? data.cardClaimed.slice() : []; // v3117
+    player.treasure = data.treasure && typeof data.treasure === 'object' ? data.treasure : null; // v3118
+    player.quiz = data.quiz && typeof data.quiz === 'object' ? data.quiz : null; // v3119
+    player.escort = data.escort && typeof data.escort === 'object' ? data.escort : null; // v3120
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -18034,6 +18211,12 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3120（2026-12-27）', '・新增<b>🐎 護送商隊</b>（更多選單）：每日 2 次依戰力護送商隊領獎。') +
+        card('📰 v3119（2026-12-27）', '・新增<b>❓ 每日答題</b>（更多選單）：每日 3 題星界常識，答對領獎。') +
+        card('📰 v3118（2026-12-27）', '・新增<b>⛏️ 星塵挖寶</b>（更多選單）：每日 3 次挖掘寶藏。') +
+        card('📰 v3117（2026-12-27）', '・新增<b>🃏 怪物卡片冊</b>（更多選單）：累計討伐里程碑收集卡片領獎。') +
+        card('📰 v3116（2026-12-27）', '・新增<b>🌌 星辰轉生</b>（更多選單）：Lv.100 起最高轉生 10 次，每次攻防 +2%。') +
+        card('📰 v3115（2026-12-27）', '・修復<b>公會名稱未存檔</b>：重登後公會任務領獎不再需要等待伺服器回填。') +
         card('📰 v3114（2026-12-27）', '・新增<b>🌍 世界事件</b>（更多選單）：每 4 小時輪替事件，今日討伐 10 隻可領獎勵。') +
         card('📰 v3113（2026-12-27）', '・新增<b>🏰 公會任務</b>（更多選單）：每日公會討伐目標，加入公會後領獎。') +
         card('📰 v3112（2026-12-27）', '・新增<b>🏦 倉庫</b>（更多選單）：背包與倉庫存取裝備，上限 60 件隨存檔保存。') +
@@ -18509,7 +18692,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3114; // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3120; // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -19333,6 +19516,11 @@
     <button type="button" class="mm-item" data-mm="storage"><span class="mm-ic">🏦</span><span>倉庫</span></button>
     <button type="button" class="mm-item" data-mm="gquest"><span class="mm-ic">🏰</span><span>公會任務</span></button>
     <button type="button" class="mm-item" data-mm="wevent"><span class="mm-ic">🌍</span><span>世界事件</span></button>
+    <button type="button" class="mm-item" data-mm="rebirth"><span class="mm-ic">🌌</span><span>星辰轉生</span></button>
+    <button type="button" class="mm-item" data-mm="cards"><span class="mm-ic">🃏</span><span>怪物卡片冊</span></button>
+    <button type="button" class="mm-item" data-mm="treasure"><span class="mm-ic">⛏️</span><span>星塵挖寶</span></button>
+    <button type="button" class="mm-item" data-mm="quiz"><span class="mm-ic">❓</span><span>每日答題</span></button>
+    <button type="button" class="mm-item" data-mm="escort"><span class="mm-ic">🐎</span><span>護送商隊</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
