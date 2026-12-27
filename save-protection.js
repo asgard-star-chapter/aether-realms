@@ -29,15 +29,21 @@ function assertSafeWrite(previous, incoming, expectedUpdatedAt) {
     }
     if (Number(c.gold || 0) > 2000000000) conflict('Gold cap exceeded');
     const inv = Array.isArray(c.inventory) ? c.inventory : [];
-    if (inv.length > 300) conflict('Inventory too large');
-    for (const it of [...inv, ...Object.values(c.equipment || {})]) {
+    // v3423 clamp/trim instead of rejecting the whole save forever: one
+    // over-cap item or a full bag must not permanently block cloud saving.
+    if (inv.length > 300) {
+      const score = it => (it && typeof it === 'object') ? Number(it.lv || it.level || 1) * 1000 + Number(it.atk || 0) + Number(it.def || 0) : -1;
+      c.inventory = [...inv].sort((a, b) => score(b) - score(a)).slice(0, 300);
+    }
+    for (const it of [...(c.inventory || []), ...Object.values(c.equipment || {})]) {
       if (!it || typeof it !== 'object') continue;
       const ilv = Math.max(1, Number(it.lv || it.level || 1));
+      const cap = 100 + ilv * ilv * 5;
       for (const k of ['atk','def','hp','mp','crit','power']) {
-        if (it[k] !== undefined && Number(it[k]) > 100 + ilv * ilv * 5) conflict('Item stat cap exceeded');
+        if (it[k] !== undefined && Number(it[k]) > cap) it[k] = cap; // v3423 clamp
       }
       if (it.stats && typeof it.stats === 'object') {
-        for (const v of Object.values(it.stats)) if (Number(v) > 100 + ilv * ilv * 5) conflict('Item stat cap exceeded');
+        for (const k of Object.keys(it.stats)) if (Number(it.stats[k]) > cap) it.stats[k] = cap; // v3423 clamp
       }
     }
   }

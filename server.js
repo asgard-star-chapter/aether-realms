@@ -985,7 +985,7 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, { ok: true, updatedAt });
     } catch (e) {
       if (e.code === 'NAME_TAKEN') sendJson(res, 409, { ok: false, code: e.code, error: `角色名稱「${e.charName || ''}」已被使用，請換一個名字再建立` });
-      else if (e.code === 'SAVE_CONFLICT') sendJson(res, 409, { ok: false, code: e.code, error: '雲端存檔衝突，請重新登入後再試，原有資料未被覆蓋' });
+      else if (e.code === 'SAVE_CONFLICT') sendJson(res, 409, { ok: false, code: e.code, reason: e.message, error: '雲端存檔衝突（' + e.message + '），原有資料未被覆蓋' }); // v3424 reason detail
       else sendJson(res, e.message === 'PAYLOAD_TOO_LARGE' ? 413 : 500, { ok: false, error: '雲端存檔失敗' });
     }
     return;
