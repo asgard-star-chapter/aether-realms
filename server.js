@@ -302,6 +302,7 @@ function publicMob(m) {
   };
 }
 function getRoomMobsList(roomKey) {
+  ensureRoomMobs(roomKey, String(roomKey).split(':')[1] || ''); // v3291
   const map = roomMobs.get(roomKey);
   if (!map) return [];
   // v3290 relog guarantee: a joining player must never see an empty map.
@@ -324,6 +325,44 @@ function getRoomMobsList(roomKey) {
   const out = [];
   for (const m of map.values()) if (m.hp > 0) out.push(publicMob(m));
   return out;
+}
+// v3291 server-authoritative monster spawn: the server owns the spawn table
+// (mirrors client MAPS.spawns / MONSTER_TYPES, generated) and creates every
+// shared-room monster itself. Clients no longer seed monsters; a forged
+// seed_mobs payload cannot create fake bosses or inflated rewards.
+const SERVER_MOB_TABLE = {"abyssslime": {"name": "龍淵史萊姆", "lv": 92, "hp": 52000, "exp": 26000, "gold": 13800, "faith": 230, "isBoss": false}, "astralguard": {"name": "星界聖衛", "lv": 85, "hp": 38000, "exp": 19500, "gold": 10200, "faith": 195, "isBoss": false}, "auroralord": {"name": "晨曦天尊・歐洛拉", "lv": 125, "hp": 1740000, "exp": 504000, "gold": 270000, "faith": 5760, "isBoss": true}, "b_alfking": {"name": "輝光聖王・亞爾夫", "lv": 95, "hp": 555000, "exp": 158400, "gold": 82800, "faith": 2430, "isBoss": true}, "b_fenrir": {"name": "巨狼・芬里爾幼體", "lv": 30, "hp": 36000, "exp": 9360, "gold": 5040, "faith": 432, "isBoss": true}, "b_garm": {"name": "冥界守犬・加姆", "lv": 245, "hp": 17400000, "exp": 5310000, "gold": 2916000, "faith": 31500, "isBoss": true}, "b_nidhogg": {"name": "毒龍・尼德霍格", "lv": 215, "hp": 11700000, "exp": 3510000, "gold": 1890000, "faith": 23040, "isBoss": true}, "b_njord": {"name": "古森之神・尼約德", "lv": 65, "hp": 138000, "exp": 37800, "gold": 19800, "faith": 936, "isBoss": true}, "b_odin": {"name": "神王化身・奧丁之影", "lv": 250, "hp": 23400000, "exp": 7560000, "gold": 4320000, "faith": 45000, "isBoss": true}, "b_sindri": {"name": "熔鐵巨神・辛德里", "lv": 125, "hp": 1860000, "exp": 558000, "gold": 297000, "faith": 6300, "isBoss": true}, "b_surtr": {"name": "炎魔之王・蘇爾特爾", "lv": 185, "hp": 7050000, "exp": 2124000, "gold": 1116000, "faith": 15840, "isBoss": true}, "b_ymir": {"name": "霜巨之王・尤彌爾", "lv": 155, "hp": 3750000, "exp": 1116000, "gold": 594000, "faith": 10080, "isBoss": true}, "boltbeast": {"name": "疾電魔狼", "lv": 40, "hp": 5200, "exp": 2650, "gold": 1380, "faith": 68, "isBoss": false}, "boss": {"name": "墮落星龍・艾瑟隆", "lv": 10, "hp": 7350, "exp": 1710, "gold": 936, "faith": 117, "isBoss": true}, "chaoslord": {"name": "混沌主宰・阿薩托", "lv": 225, "hp": 14400000, "exp": 4320000, "gold": 2340000, "faith": 26100, "isBoss": true}, "chaosslime": {"name": "混沌史萊姆", "lv": 205, "hp": 1050000, "exp": 520000, "gold": 280000, "faith": 1650, "isBoss": false}, "darkslime": {"name": "暗影史萊姆", "lv": 5, "hp": 220, "exp": 95, "gold": 45, "faith": 6, "isBoss": false}, "dawnslime": {"name": "曙光史萊姆", "lv": 105, "hp": 92000, "exp": 48000, "gold": 25000, "faith": 340, "isBoss": false}, "dragonkin": {"name": "赤焰龍裔", "lv": 96, "hp": 72000, "exp": 35000, "gold": 19000, "faith": 280, "isBoss": false}, "eternaldragon": {"name": "星界龍皇・艾特諾", "lv": 100, "hp": 960000, "exp": 270000, "gold": 144000, "faith": 3600, "isBoss": true}, "forgegolem": {"name": "神爐炎偶", "lv": 190, "hp": 820000, "exp": 410000, "gold": 220000, "faith": 1350, "isBoss": false}, "genesisdragon": {"name": "創世神龍・阿爾法", "lv": 250, "hp": 21600000, "exp": 6840000, "gold": 3780000, "faith": 39600, "isBoss": true}, "genesisslime": {"name": "創世光球", "lv": 230, "hp": 1750000, "exp": 880000, "gold": 460000, "faith": 2400, "isBoss": false}, "golem": {"name": "石碑守衛", "lv": 7, "hp": 440, "exp": 190, "gold": 90, "faith": 12, "isBoss": false}, "icegolem": {"name": "寒冰巨偶", "lv": 10, "hp": 820, "exp": 360, "gold": 180, "faith": 20, "isBoss": false}, "iceslime": {"name": "雪球史萊姆", "lv": 8, "hp": 460, "exp": 210, "gold": 105, "faith": 12, "isBoss": false}, "imp": {"name": "火炎惡魔", "lv": 12, "hp": 1060, "exp": 510, "gold": 260, "faith": 28, "isBoss": false}, "jadeslime": {"name": "翡翠史萊姆", "lv": 18, "hp": 1600, "exp": 820, "gold": 420, "faith": 35, "isBoss": false}, "lavaslime": {"name": "熔岩史萊姆", "lv": 11, "hp": 880, "exp": 410, "gold": 210, "faith": 24, "isBoss": false}, "leviathan": {"name": "深海利維坦・諾亞", "lv": 150, "hp": 3150000, "exp": 936000, "gold": 504000, "faith": 8640, "isBoss": true}, "m_bloomsprite": {"name": "花靈妖精", "lv": 58, "hp": 9800, "exp": 5100, "gold": 2650, "faith": 98, "isBoss": false}, "m_cinderhound": {"name": "熾焰獵犬", "lv": 176, "hp": 590000, "exp": 295000, "gold": 155000, "faith": 1090, "isBoss": false}, "m_draugr": {"name": "幽冥英靈", "lv": 222, "hp": 1480000, "exp": 740000, "gold": 395000, "faith": 2080, "isBoss": false}, "m_dwarfmech": {"name": "矮人齒輪兵", "lv": 108, "hp": 98000, "exp": 52000, "gold": 27000, "faith": 360, "isBoss": false}, "m_einherjar": {"name": "英靈殿武士", "lv": 230, "hp": 1780000, "exp": 900000, "gold": 480000, "faith": 2450, "isBoss": false}, "m_feydeer": {"name": "翡翠神鹿", "lv": 48, "hp": 6200, "exp": 3400, "gold": 1750, "faith": 75, "isBoss": false}, "m_firegiant": {"name": "火炎巨人", "lv": 166, "hp": 480000, "exp": 245000, "gold": 128000, "faith": 980, "isBoss": false}, "m_frostgiant": {"name": "冰霜巨漢", "lv": 136, "hp": 215000, "exp": 110000, "gold": 58000, "faith": 580, "isBoss": false}, "m_frostwyrm": {"name": "寒淵幼龍", "lv": 206, "hp": 1180000, "exp": 590000, "gold": 315000, "faith": 1760, "isBoss": false}, "m_icebeast": {"name": "極地雪獸", "lv": 146, "hp": 295000, "exp": 148000, "gold": 78000, "faith": 700, "isBoss": false}, "m_lightelf": {"name": "光精靈哨兵", "lv": 76, "hp": 22000, "exp": 11800, "gold": 6100, "faith": 145, "isBoss": false}, "m_mistwraith": {"name": "冰霧幽靈", "lv": 196, "hp": 920000, "exp": 460000, "gold": 245000, "faith": 1480, "isBoss": false}, "m_prismmoth": {"name": "稜光蝶仙", "lv": 86, "hp": 35000, "exp": 18200, "gold": 9600, "faith": 185, "isBoss": false}, "m_runeconstruct": {"name": "符文鍛造偶", "lv": 118, "hp": 142000, "exp": 74000, "gold": 39000, "faith": 440, "isBoss": false}, "m_soulkeeper": {"name": "守魂法師", "lv": 232, "hp": 1850000, "exp": 920000, "gold": 490000, "faith": 2480, "isBoss": false}, "m_troll": {"name": "丘陵巨魔", "lv": 16, "hp": 1400, "exp": 720, "gold": 360, "faith": 28, "isBoss": false}, "m_valk_squire": {"name": "英靈見習", "lv": 24, "hp": 2300, "exp": 1180, "gold": 600, "faith": 42, "isBoss": false}, "m_valkyrie": {"name": "女武神侍衛", "lv": 242, "hp": 2350000, "exp": 1220000, "gold": 660000, "faith": 3050, "isBoss": false}, "magmadragon": {"name": "炎獄巨龍・伊格納", "lv": 14, "hp": 13800, "exp": 3420, "gold": 1764, "faith": 216, "isBoss": true}, "mirrorqueen": {"name": "千面鏡皇・伊芙", "lv": 175, "hp": 5550000, "exp": 1656000, "gold": 864000, "faith": 12960, "isBoss": true}, "mirrorslime": {"name": "鏡晶史萊姆", "lv": 155, "hp": 340000, "exp": 170000, "gold": 90000, "faith": 780, "isBoss": false}, "mummyguard": {"name": "古墓守衛", "lv": 56, "hp": 10200, "exp": 5100, "gold": 2650, "faith": 95, "isBoss": false}, "pharaoh": {"name": "太陽法老・阿蒙", "lv": 60, "hp": 126000, "exp": 33300, "gold": 17100, "faith": 864, "isBoss": true}, "prismwraith": {"name": "稜鏡幻影", "lv": 165, "hp": 460000, "exp": 230000, "gold": 120000, "faith": 940, "isBoss": false}, "reefguard": {"name": "滄溟海衛", "lv": 140, "hp": 255000, "exp": 128000, "gold": 68000, "faith": 640, "isBoss": false}, "riftwalker": {"name": "裂隙行者", "lv": 70, "hp": 19800, "exp": 9800, "gold": 5100, "faith": 135, "isBoss": false}, "sandslime": {"name": "流沙史萊姆", "lv": 50, "hp": 7400, "exp": 3900, "gold": 2000, "faith": 80, "isBoss": false}, "seraphguard": {"name": "熾天聖衛", "lv": 240, "hp": 2250000, "exp": 1150000, "gold": 620000, "faith": 2900, "isBoss": false}, "shroom": {"name": "跳跳蘑菇", "lv": 2, "hp": 54, "exp": 40, "gold": 18, "faith": 3, "isBoss": false}, "skeleton": {"name": "古墓劍士", "lv": 6, "hp": 280, "exp": 125, "gold": 58, "faith": 8, "isBoss": false}, "skyknight": {"name": "天穹翼衛", "lv": 115, "hp": 132000, "exp": 68000, "gold": 36000, "faith": 420, "isBoss": false}, "slime": {"name": "果凍史萊姆", "lv": 1, "hp": 34, "exp": 28, "gold": 12, "faith": 2, "isBoss": false}, "solarslime": {"name": "烈陽史萊姆", "lv": 180, "hp": 620000, "exp": 310000, "gold": 165000, "faith": 1120, "isBoss": false}, "solartitan": {"name": "焚天泰坦・赫利歐", "lv": 200, "hp": 9300000, "exp": 2790000, "gold": 1476000, "faith": 18900, "isBoss": true}, "sprite": {"name": "風之精靈", "lv": 3, "hp": 76, "exp": 58, "gold": 28, "faith": 4, "isBoss": false}, "starempress": {"name": "星界女皇・塞萊絲", "lv": 90, "hp": 480000, "exp": 129600, "gold": 68400, "faith": 1980, "isBoss": true}, "starslime": {"name": "星殞史萊姆", "lv": 79, "hp": 28000, "exp": 14800, "gold": 7600, "faith": 165, "isBoss": false}, "stormslime": {"name": "雷鳴史萊姆", "lv": 34, "hp": 3600, "exp": 1950, "gold": 980, "faith": 55, "isBoss": false}, "thundergiant": {"name": "雷霆巨人・托蘭", "lv": 45, "hp": 66000, "exp": 16560, "gold": 8640, "faith": 576, "isBoss": true}, "tideslime": {"name": "深淵水母怪", "lv": 130, "hp": 185000, "exp": 92000, "gold": 48000, "faith": 520, "isBoss": false}, "treeguard": {"name": "翡翠古樹王", "lv": 30, "hp": 33000, "exp": 8640, "gold": 4320, "faith": 360, "isBoss": true}, "voidfiend": {"name": "蝕星魔將", "lv": 215, "hp": 1380000, "exp": 680000, "gold": 360000, "faith": 1950, "isBoss": false}, "voidlord": {"name": "虛空魔君・薩洛斯", "lv": 75, "hp": 246000, "exp": 64800, "gold": 33300, "faith": 1260, "isBoss": true}, "voidslime": {"name": "虛空史萊姆", "lv": 64, "hp": 14500, "exp": 7600, "gold": 3900, "faith": 115, "isBoss": false}, "windsprite": {"name": "風語精靈獸", "lv": 24, "hp": 2400, "exp": 1250, "gold": 640, "faith": 45, "isBoss": false}, "wolf": {"name": "冰霜雪狼", "lv": 9, "hp": 580, "exp": 270, "gold": 135, "faith": 15, "isBoss": false}};
+const SERVER_MAP_SPAWNS = {"meadow": {"size": 36, "spawns": [["slime", 32], ["shroom", 26], ["sprite", 18]]}, "ruins": {"size": 36, "spawns": [["darkslime", 28], ["skeleton", 26], ["golem", 18]]}, "frost": {"size": 36, "spawns": [["iceslime", 30], ["wolf", 24], ["icegolem", 16]]}, "volcano": {"size": 36, "spawns": [["lavaslime", 28], ["imp", 22], ["magmadragon", 1]]}, "skyforest": {"size": 15, "spawns": [["jadeslime", 20], ["windsprite", 16], ["treeguard", 1]]}, "stormpeak": {"size": 15, "spawns": [["stormslime", 20], ["boltbeast", 16], ["thundergiant", 1]]}, "sandtomb": {"size": 15, "spawns": [["sandslime", 20], ["mummyguard", 16], ["pharaoh", 1]]}, "voidrift": {"size": 15, "spawns": [["voidslime", 20], ["riftwalker", 16], ["voidlord", 1]]}, "starfall": {"size": 15, "spawns": [["starslime", 20], ["astralguard", 16], ["starempress", 1]]}, "eternal": {"size": 15, "spawns": [["abyssslime", 20], ["dragonkin", 16], ["eternaldragon", 1]]}, "dawncrest": {"size": 15, "spawns": [["dawnslime", 20], ["skyknight", 16], ["auroralord", 1]]}, "abysssea": {"size": 15, "spawns": [["tideslime", 20], ["reefguard", 16], ["leviathan", 1]]}, "mirrorvale": {"size": 15, "spawns": [["mirrorslime", 20], ["prismwraith", 16], ["mirrorqueen", 1]]}, "solarforge": {"size": 15, "spawns": [["solarslime", 20], ["forgegolem", 16], ["solartitan", 1]]}, "chaosrift": {"size": 15, "spawns": [["chaosslime", 20], ["voidfiend", 16], ["chaoslord", 1]]}, "r_midgard": {"size": 15, "spawns": [["m_troll", 18], ["m_valk_squire", 14], ["b_fenrir", 1]]}, "r_vanaheim": {"size": 15, "spawns": [["m_feydeer", 18], ["m_bloomsprite", 14], ["b_njord", 1]]}, "r_alfheim": {"size": 15, "spawns": [["m_lightelf", 18], ["m_prismmoth", 14], ["b_alfking", 1]]}, "r_svartalfheim": {"size": 15, "spawns": [["m_dwarfmech", 18], ["m_runeconstruct", 14], ["b_sindri", 1]]}, "r_jotunheim": {"size": 15, "spawns": [["m_frostgiant", 18], ["m_icebeast", 14], ["b_ymir", 1]]}, "r_muspelheim": {"size": 15, "spawns": [["m_firegiant", 18], ["m_cinderhound", 14], ["b_surtr", 1]]}, "r_niflheim": {"size": 15, "spawns": [["m_mistwraith", 18], ["m_frostwyrm", 14], ["b_nidhogg", 1]]}, "r_helheim": {"size": 15, "spawns": [["m_draugr", 18], ["m_soulkeeper", 14], ["b_garm", 1]]}, "r_asgard": {"size": 15, "spawns": [["m_einherjar", 18], ["m_valkyrie", 14], ["b_odin", 1]]}, "genesis": {"size": 15, "spawns": [["genesisslime", 20], ["seraphguard", 16], ["genesisdragon", 1]]}, "sanctum": {"size": 14, "spawns": [["boss", 1]]}};
+function serverMobStatCaps(lv, isBoss) {
+  const L = Math.max(1, Number(lv) || 1);
+  return isBoss
+    ? { hp: Math.round((300 * L + 1200) * (1 + L / 250)) }
+    : { hp: Math.round((70 * L + 100) * (1 + L / 250)) };
+}
+function ensureRoomMobs(roomKey, mapId) {
+  const def = SERVER_MAP_SPAWNS[mapId];
+  if (!def) return false; // town/tower/unknown: no shared spawns
+  const existing = roomMobs.get(roomKey);
+  if (existing && existing.size > 0) return false;
+  const map = new Map();
+  let n = 0;
+  for (const [type, count] of def.spawns) {
+    const t = SERVER_MOB_TABLE[type];
+    if (!t) continue;
+    const hp = Math.min(t.hp, serverMobStatCaps(t.lv, t.isBoss).hp);
+    for (let i = 0; i < count && map.size < MAX_MOBS_PER_ROOM; i++) {
+      const gx = t.isBoss ? def.size / 2 : 2.6 + Math.random() * (def.size - 5.2);
+      const gy = t.isBoss ? def.size * 0.36 : 2.6 + Math.random() * (def.size - 5.2);
+      const uid = `s_${mapId}_${n++}`;
+      map.set(uid, {
+        uid, type, name: t.name, lv: t.lv, gx, gy, homeX: gx, homeY: gy,
+        hp, maxHp: hp, shield: 0, bossPhase70: false, bossPhase35: false, enraged: false,
+        isBoss: !!t.isBoss, exp: t.exp, gold: t.gold, faith: t.faith,
+        respawnAt: 0, damageMap: new Map(),
+      });
+    }
+  }
+  if (map.size > 0) { roomMobs.set(roomKey, map); return true; }
+  return false;
 }
 function seedRoomMobs(roomKey, rawMobs) {
   if (!Array.isArray(rawMobs) || rawMobs.length === 0) return false;
@@ -956,7 +995,6 @@ wss.on('connection', (ws) => {
         partyId: null, lastChatAt: 0,
       };
       players.set(id, p);
-      if (Array.isArray(msg.seedMobs)) seedRoomMobs(roomKey, msg.seedMobs);
       sendRoomSnapshot(p, true);
       if (auth) send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un } });
       broadcastRoom(roomKey, { type: 'playerJoin', player: publicState(p) }, id);
@@ -1211,7 +1249,6 @@ wss.on('connection', (ws) => {
       broadcastRoom(oldRoom, { type: 'playerLeave', id }, id);
       p.channel = nextCh; p.roomKey = nextRoom;
       pruneEmptyRoom(oldRoom);
-      if (Array.isArray(msg.seedMobs)) seedRoomMobs(nextRoom, msg.seedMobs);
       sendRoomSnapshot(p, false);
       broadcastRoom(nextRoom, { type: 'playerJoin', player: publicState(p) }, id);
       broadcastChannels();
@@ -1259,15 +1296,14 @@ wss.on('connection', (ws) => {
         p.mapId = nextMap; p.channel = nextCh; p.roomKey = nextRoom;
         broadcastRoom(oldRoom, { type: 'playerLeave', id }, id);
         pruneEmptyRoom(oldRoom);
-        if (Array.isArray(msg.seedMobs)) seedRoomMobs(nextRoom, msg.seedMobs);
-        sendRoomSnapshot(p, false);
+          sendRoomSnapshot(p, false);
         broadcastRoom(nextRoom, { type: 'playerJoin', player: publicState(p) }, id);
         if (chChanged) broadcastChannels();
         if (p.partyId) sendPartyState(p.partyId);
       } else {
-        // A client may join before its local monsters exist; its later move
-        // messages carry seedMobs, so let them fill an empty room.
-        if (Array.isArray(msg.seedMobs) && seedRoomMobs(p.roomKey, msg.seedMobs)) {
+        // v3291: server spawns shared monsters; if this move filled an
+        // empty room, push the authoritative snapshot to everyone in it.
+        if (ensureRoomMobs(p.roomKey, p.mapId)) {
           broadcastRoom(p.roomKey, { type: 'mobSnapshot', mapId: p.mapId, mobs: getRoomMobsList(p.roomKey) });
         }
         broadcastRoom(p.roomKey, { type: 'playerUpdate', player: publicState(p) }, id);
@@ -1276,9 +1312,11 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'seed_mobs') {
-      if (Array.isArray(msg.seedMobs) && seedRoomMobs(p.roomKey, msg.seedMobs)) {
-        broadcastRoom(p.roomKey, { type: 'mobSnapshot', mapId: p.mapId, mobs: getRoomMobsList(p.roomKey) });
-      }
+      // v3291: client seed payloads are ignored for known maps (server
+      // spawn table is authoritative); only unknown maps keep legacy seed.
+      if (!SERVER_MAP_SPAWNS[p.mapId] && Array.isArray(msg.seedMobs)) seedRoomMobs(p.roomKey, msg.seedMobs);
+      ensureRoomMobs(p.roomKey, p.mapId);
+      broadcastRoom(p.roomKey, { type: 'mobSnapshot', mapId: p.mapId, mobs: getRoomMobsList(p.roomKey) });
       return;
     }
 
