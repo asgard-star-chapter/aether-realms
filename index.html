@@ -6047,6 +6047,7 @@
     const map = MAPS[mapId];
     if (!map) return;
     currentMapId = mapId;
+    try { if (!Array.isArray(player.visitedMaps)) player.visitedMaps = []; if (!player.visitedMaps.includes(mapId)) player.visitedMaps.push(mapId); } catch (e) {} // v3164
     portalCooldown = 2.0;
     portalHoldGuard = new Set();
     if (Array.isArray(map.portals)) {
@@ -11393,6 +11394,9 @@
           battlestats: typeof openBattleStatsModal === 'function' ? openBattleStatsModal : null, // v3152
           petrename: typeof openPetRenameModal === 'function' ? openPetRenameModal : null, // v3158
           hotkeys: typeof openHotkeyHelpModal === 'function' ? openHotkeyHelpModal : null, // v3160
+          newbie: typeof openNewbieGuideModal === 'function' ? openNewbieGuideModal : null, // v3163
+          explore: typeof openExploreModal === 'function' ? openExploreModal : null, // v3164
+          returntown: typeof quickReturnTown === 'function' ? quickReturnTown : null, // v3165
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -13379,7 +13383,7 @@
     openModal('📊 戰鬥統計',
       row('⚔️ 累計討伐', (ls.kills||0).toLocaleString()) + row('👑 累計 BOSS 討伐', (ls.boss||0).toLocaleString())
       + row('🔨 累計強化', (ls.enhance||0).toLocaleString()) + row('🛡️ 目前攻 / 防', `${d.atk||0} / ${d.def||0}`)
-      + row('👕 總裝備評分', Math.round(gear).toLocaleString()) + row('⏱️ 本次登入時間', mins + ' 分鐘')
+      + row('👕 總裝備評分', Math.round(gear).toLocaleString()) + row('📖 圖鑑種類', Object.keys(player.kills || {}).length + ' 種') // v3167 + row('⏱️ 本次登入時間', mins + ' 分鐘')
       + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🌦️ 天氣與晝夜特效</div><div style="font-size:10px;color:#5c4228;">依地圖下雪／花瓣／火星／雨，夜晚色調變化</div></div><button data-weather-toggle="1" class="metal-btn" style="padding:6px 12px;font-size:11px;">${player.weatherOn === false ? '已關閉' : '已開啟'}</button></div>`
       + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🩸 低血量警告邊框</div><div style="font-size:10px;color:#5c4228;">血量低於 25% 時畫面邊緣紅色脈動</div></div><button data-lowhp-toggle="1" class="metal-btn" style="padding:6px 12px;font-size:11px;">${player.lowHpWarn === false ? '已關閉' : '已開啟'}</button></div>`,
       (body) => {
@@ -13421,6 +13425,61 @@
       row('WASD / 方向鍵','移動（手機可用浮動搖桿或點地尋路）') + row('1 – 4','施放技能') + row('5 – 8','自訂快捷列（技能／藥水／自動）')
       + row('Q / E','生命藥水 / 魔力藥水') + row('Z','自動狩獵開關') + row('I','背包與裝備') + row('C','角色配點') + row('G','信仰／守護神')
       + row('/w 名字 訊息','密語（/r 回覆上一位）') + row('長按快捷格','設定自訂快捷列'));
+  }
+
+
+  // v3163 新手引導清單（依實際進度打勾）
+  function openNewbieGuideModal() {
+    const ls = (typeof ensureLife === 'function') ? ensureLife() : {kills:0,boss:0,enhance:0};
+    const items = [
+      ['完成第一個主線任務', (typeof questIdx !== 'undefined' && questIdx > 0)],
+      ['討伐 10 隻魔物', (ls.kills || 0) >= 10],
+      ['穿上第一件裝備', EQUIP_SLOTS.some(sl => !!player.equip[sl])],
+      ['強化裝備 1 次', (ls.enhance || 0) >= 1],
+      ['加入或建立公會', !!player.guildName],
+      ['探索 3 張地圖', Array.isArray(player.visitedMaps) && player.visitedMaps.length >= 3],
+      ['討伐 1 隻 BOSS', (ls.boss || 0) >= 1],
+      ['達到 Lv.10', (player.lv || 1) >= 10],
+    ];
+    const done = items.filter(i => i[1]).length;
+    openModal('🌱 新手引導', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">完成進度 <b>${done}/${items.length}</b>，跟著清單一步步熟悉星界吧！</div>`
+      + items.map(([t,ok]) => `<div class="list-row"><div style="font-weight:800;color:${ok ? '#15803d' : '#92400e'};font-size:12px;">${ok ? '✅' : '⬜'} ${t}</div></div>`).join(''));
+  }
+
+  // v3164 地圖探索進度＋v3166 探索里程碑獎勵
+  const EXPLORE_TIERS = [
+    { id:'ex5', need:5, gold:3000, faith:100 }, { id:'ex10', need:10, gold:9000, faith:300 },
+    { id:'ex18', need:18, gold:25000, faith:800 },
+  ];
+  function openExploreModal() {
+    if (!Array.isArray(player.visitedMaps)) player.visitedMaps = [currentMapId];
+    if (!Array.isArray(player.exploreClaimed)) player.exploreClaimed = [];
+    const total = Object.keys(MAPS).length, got = player.visitedMaps.length;
+    const rows = EXPLORE_TIERS.map(t => {
+      const claimed = player.exploreClaimed.includes(t.id), ready = got >= t.need && !claimed;
+      return `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🗺️ 探索 ${t.need} 張地圖（${Math.min(got,t.need)}/${t.need}）</div>
+        <div style="font-size:10px;color:#5c4228;">獎勵 ${t.gold.toLocaleString()}G / ${t.faith} 信仰</div></div>
+        ${claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : `<button data-explore="${t.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${ready ? '' : 'disabled'}>領取</button>`}</div>`;
+    }).join('');
+    const names = player.visitedMaps.map(id => (MAPS[id] && MAPS[id].name) || id).join('、');
+    openModal('🗺️ 地圖探索', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">已探索 <b>${got}/${total}</b> 張地圖</div>` + rows
+      + `<div style="font-size:10px;color:#5c4228;margin-top:6px;line-height:1.6;">已到訪：${names}</div>`, (body) => {
+      body.querySelectorAll('[data-explore]').forEach(btn => btn.addEventListener('click', () => {
+        const t = EXPLORE_TIERS.find(x => x.id === btn.dataset.explore);
+        if (!t || player.exploreClaimed.includes(t.id) || player.visitedMaps.length < t.need) return;
+        player.exploreClaimed.push(t.id); player.gold += t.gold; player.faithPts += t.faith;
+        toast(`🗺️ 探索獎勵：+${t.gold.toLocaleString()}G、+${t.faith} 信仰`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openExploreModal();
+      }));
+    });
+  }
+
+  // v3165 快速回城
+  function quickReturnTown() {
+    if (currentMapId === 'town') { toast('已經在晨曦廣場了', '#fde047'); return; }
+    changeMap('town', 8, 10.2);
+    toast('🏠 已回到晨曦廣場', '#fde047');
   }
 
   function dailyToday() {
@@ -13951,6 +14010,8 @@
       weatherOn: player.weatherOn !== false, // v3151
       lowHpWarn: player.lowHpWarn !== false, // v3154
       petCustomNames: player.petCustomNames && typeof player.petCustomNames === 'object' ? JSON.parse(JSON.stringify(player.petCustomNames)) : {}, // v3158
+      visitedMaps: Array.isArray(player.visitedMaps) ? player.visitedMaps.slice() : [], // v3164
+      exploreClaimed: Array.isArray(player.exploreClaimed) ? player.exploreClaimed.slice() : [], // v3166
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -14087,6 +14148,8 @@
     player.weatherOn = data.weatherOn !== false; // v3151
     player.lowHpWarn = data.lowHpWarn !== false; // v3154
     player.petCustomNames = data.petCustomNames && typeof data.petCustomNames === 'object' ? data.petCustomNames : {}; // v3158
+    player.visitedMaps = Array.isArray(data.visitedMaps) ? data.visitedMaps.filter(id => MAPS[id]) : []; // v3164
+    player.exploreClaimed = Array.isArray(data.exploreClaimed) ? data.exploreClaimed : []; // v3166
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -18993,6 +19056,12 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3168（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3167（2026-12-27）', '・戰鬥統計新增<b>圖鑑種類</b>。') +
+        card('📰 v3166（2026-12-27）', '・地圖探索里程碑獎勵（5／10／18 張）。') +
+        card('📰 v3165（2026-12-27）', '・新增<b>🏠 快速回城</b>（更多選單）。') +
+        card('📰 v3164（2026-12-27）', '・新增<b>🗺️ 地圖探索</b>（更多選單）：到訪地圖自動記錄，隨存檔保存。') +
+        card('📰 v3163（2026-12-27）', '・新增<b>🌱 新手引導</b>（更多選單）：依實際進度打勾的清單。') +
         card('📰 v3162（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3161（2026-12-27）', '・效能巡檢：天氣粒子固定數量、低幀率省電建議維持。') +
         card('📰 v3160（2026-12-27）', '・新增<b>⌨️ 快捷鍵說明</b>（更多選單）。') +
@@ -19516,7 +19585,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3162; // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3168; // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -20366,6 +20435,9 @@
     <button type="button" class="mm-item" data-mm="battlestats"><span class="mm-ic">📊</span><span>戰鬥統計</span></button>
     <button type="button" class="mm-item" data-mm="petrename"><span class="mm-ic">🐾</span><span>寵物改名</span></button>
     <button type="button" class="mm-item" data-mm="hotkeys"><span class="mm-ic">⌨️</span><span>快捷鍵</span></button>
+    <button type="button" class="mm-item" data-mm="newbie"><span class="mm-ic">🌱</span><span>新手引導</span></button>
+    <button type="button" class="mm-item" data-mm="explore"><span class="mm-ic">🗺️</span><span>地圖探索</span></button>
+    <button type="button" class="mm-item" data-mm="returntown"><span class="mm-ic">🏠</span><span>快速回城</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
