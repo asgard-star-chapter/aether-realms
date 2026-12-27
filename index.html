@@ -11403,6 +11403,12 @@
           weakness: typeof openWeaknessModal === 'function' ? openWeaknessModal : null, // v3172
           collection: typeof openCollectionModal === 'function' ? openCollectionModal : null, // v3173
           gift: typeof openGiftModal === 'function' ? openGiftModal : null, // v3174
+          geardex: typeof openGearDexModal === 'function' ? openGearDexModal : null, // v3175
+          pity: typeof openEnhancePityModal === 'function' ? openEnhancePityModal : null, // v3176
+          skilltrial: typeof openSkillTrialModal === 'function' ? openSkillTrialModal : null, // v3177
+          gatherdex: typeof openGatherDexModal === 'function' ? openGatherDexModal : null, // v3178
+          dailyshop: typeof openDailyShopModal === 'function' ? openDailyShopModal : null, // v3179
+          luckynum: typeof openLuckyNumModal === 'function' ? openLuckyNumModal : null, // v3180
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -13547,6 +13553,66 @@
   // v3174 好友贈禮（每日寄出祝福）
   function openGiftModal() {
     qolClaimModal('🎁 好友贈禮', '每日寄出一份星界祝福給好友們（象徵性），自己也獲得回禮信仰。', 'gift', '50 信仰', () => { qolReward(0, 50, 0); toast('🎁 祝福已寄出，回禮 +50 信仰', '#fde047'); openGiftModal(); });
+  }
+
+
+  // v3175 裝備圖鑑（依背包＋穿戴稀有度統計）
+  function openGearDexModal() {
+    const all = [].concat(player.inventory || [], Object.values(player.equip || {}).filter(Boolean));
+    const byR = {}; all.forEach(it => { const r = (it && it.rarity) || 'normal'; byR[r] = (byR[r] || 0) + 1; });
+    const rows = Object.keys(byR).map(r => `<div class="list-row"><div style="font-size:11px;font-weight:800;color:#92400e;">${r}</div><div style="font-size:10px;color:#5c4228;">${byR[r]} 件</div></div>`).join('');
+    openModal('👕 裝備圖鑑', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">持有裝備共 <b>${all.length}</b> 件（背包＋穿戴中）</div>` + (rows || '<div style="font-size:11px;color:#5c4228;">尚無裝備。</div>'));
+  }
+
+  // v3176 強化保底進度（依終身強化次數里程碑）
+  function openEnhancePityModal() {
+    const ls = (typeof ensureLife === 'function') ? ensureLife() : { enhance: 0 };
+    const tiers = [10, 30, 60, 100, 200];
+    const rows = tiers.map(t => { const ok = (ls.enhance || 0) >= t; const claimed = !!qolFlags()['perm:pity' + t];
+      return `<div class="list-row"><div><div style="font-size:11px;font-weight:800;color:#92400e;">累計強化 ${t} 次（${Math.min(ls.enhance||0,t)}/${t}）</div><div style="font-size:10px;color:#5c4228;">獎勵 ${(t*100).toLocaleString()}G</div></div>`
+        + (claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : `<button data-pity="${t}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${ok ? '' : 'disabled'}>領取</button>`) + '</div>'; }).join('');
+    openModal('🔨 強化保底', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">強化之路不孤單，累計次數達標領保底獎勵（每階一次）。</div>` + rows, (body) => {
+      body.querySelectorAll('[data-pity]').forEach(btn => btn.addEventListener('click', () => { const t = Number(btn.dataset.pity);
+        if (qolFlags()['perm:pity' + t]) return; qolFlags()['perm:pity' + t] = 1; qolReward(t * 100, 0, 0);
+        toast(`🔨 保底獎勵：+${(t*100).toLocaleString()}G`, '#fde047'); openEnhancePityModal(); }));
+    });
+  }
+
+  // v3177 技能試煉（每日一次依等級結算）
+  function openSkillTrialModal() {
+    const g = 500 + (player.lv || 1) * 30;
+    qolClaimModal('🌀 技能試煉', `在試煉場演練技能（依等級 Lv.${player.lv || 1} 結算），每日一次。`, 'skilltrial', g.toLocaleString() + 'G', () => { qolReward(g, 0, 0); toast(`🌀 試煉完成：+${g.toLocaleString()}G`, '#fde047'); openSkillTrialModal(); });
+  }
+
+  // v3178 採集圖鑑（生活技能總覽）
+  function openGatherDexModal() {
+    const ls = player.lifeSkills || {};
+    const rows = Object.keys(ls).map(k => { const v = ls[k] || {}; return `<div class="list-row"><div style="font-size:11px;font-weight:800;color:#92400e;">${k}</div><div style="font-size:10px;color:#5c4228;">Lv.${v.lv || 1}・累計 ${v.count || 0} 次</div></div>`; }).join('');
+    openModal('🌿 採集圖鑑', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">生活技能進度總覽（釣魚／採集等）</div>` + (rows || '<div style="font-size:11px;color:#5c4228;">尚未進行生活技能，去更多選單試試釣魚／採集。</div>'));
+  }
+
+  // v3179 每日限時商店（金幣換信仰，每日一次）
+  function openDailyShopModal() {
+    const cost = 2000;
+    openModal('🛒 每日商店', `<div style="font-size:11px;color:#6b4f2f;line-height:1.7;margin-bottom:8px;">今日特惠：<b>${cost.toLocaleString()}G 換 120 信仰</b>（每日一次）<br>目前金幣：${(player.gold||0).toLocaleString()}G</div>`
+      + `<button data-dshop class="metal-btn" style="width:100%;padding:10px;font-size:12px;" ${(qolDone('dailyshop') || (player.gold||0) < cost) ? 'disabled' : ''}>${qolDone('dailyshop') ? '✅ 今日已購買' : '購買'}</button>`, (body) => {
+      const b = body.querySelector('[data-dshop]'); if (!b) return;
+      b.addEventListener('click', () => { if (qolDone('dailyshop') || player.gold < cost) return; qolMark('dailyshop'); player.gold -= cost; qolReward(0, 120, 0); toast('🛒 購買成功：+120 信仰', '#fde047'); openDailyShopModal(); });
+    });
+  }
+
+  // v3180 幸運數字（每日猜數，中獎鑽石）
+  function openLuckyNumModal() {
+    const target = (qolToday().split('-').reduce((a,c) => a + Number(c) * 7, 3) % 9) + 1;
+    const done = qolDone('luckynum');
+    const btns = [1,2,3,4,5,6,7,8,9].map(n => `<button data-lucky="${n}" class="metal-btn" style="padding:10px 0;font-size:13px;" ${done ? 'disabled' : ''}>${n}</button>`).join('');
+    openModal('🍀 幸運數字', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:8px;">猜今日幸運數字（1～9），猜中得 <b>💎5</b>，沒中也有 30 信仰安慰獎。每日一次。</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">${btns}</div>`
+      + (done ? '<div style="font-size:11px;color:#15803d;font-weight:800;margin-top:8px;">✅ 今日已猜過，明天再來！</div>' : ''), (body) => {
+      body.querySelectorAll('[data-lucky]').forEach(btn => btn.addEventListener('click', () => { if (qolDone('luckynum')) return; qolMark('luckynum');
+        const n = Number(btn.dataset.lucky);
+        if (n === target) { qolReward(0, 0, 5); toast('🍀 猜中幸運數字！+💎5', '#fde047'); } else { qolReward(0, 30, 0); toast(`🍀 今日幸運數字是 ${target}，安慰獎 +30 信仰`, '#fde047'); }
+        openLuckyNumModal(); }));
+    });
   }
 
   function dailyToday() {
@@ -19125,6 +19191,12 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3180（2026-12-27）', '・新增<b>🍀 幸運數字</b>（更多選單，每日猜數）。') +
+        card('📰 v3179（2026-12-27）', '・新增<b>🛒 每日商店</b>（更多選單，每日特惠）。') +
+        card('📰 v3178（2026-12-27）', '・新增<b>🌿 採集圖鑑</b>（更多選單）：生活技能總覽。') +
+        card('📰 v3177（2026-12-27）', '・新增<b>🌀 技能試煉</b>（更多選單，每日結算）。') +
+        card('📰 v3176（2026-12-27）', '・新增<b>🔨 強化保底</b>（更多選單）：累計強化里程碑獎勵。') +
+        card('📰 v3175（2026-12-27）', '・新增<b>👕 裝備圖鑑</b>（更多選單）：依稀有度統計持有裝備。') +
         card('📰 v3174（2026-12-27）', '・新增<b>🎁 好友贈禮</b>（更多選單，每日）。') +
         card('📰 v3173（2026-12-27）', '・新增<b>🏺 收藏陳列</b>（更多選單，每日鑑賞）。') +
         card('📰 v3172（2026-12-27）', '・新增<b>🎯 弱點手冊</b>（更多選單）：依討伐數顯示弱點熟練度。') +
@@ -19660,7 +19732,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3174; // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3180; // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -20519,6 +20591,12 @@
     <button type="button" class="mm-item" data-mm="weakness"><span class="mm-ic">🎯</span><span>弱點手冊</span></button>
     <button type="button" class="mm-item" data-mm="collection"><span class="mm-ic">🏺</span><span>收藏陳列</span></button>
     <button type="button" class="mm-item" data-mm="gift"><span class="mm-ic">🎁</span><span>好友贈禮</span></button>
+    <button type="button" class="mm-item" data-mm="geardex"><span class="mm-ic">👕</span><span>裝備圖鑑</span></button>
+    <button type="button" class="mm-item" data-mm="pity"><span class="mm-ic">🔨</span><span>強化保底</span></button>
+    <button type="button" class="mm-item" data-mm="skilltrial"><span class="mm-ic">🌀</span><span>技能試煉</span></button>
+    <button type="button" class="mm-item" data-mm="gatherdex"><span class="mm-ic">🌿</span><span>採集圖鑑</span></button>
+    <button type="button" class="mm-item" data-mm="dailyshop"><span class="mm-ic">🛒</span><span>每日商店</span></button>
+    <button type="button" class="mm-item" data-mm="luckynum"><span class="mm-ic">🍀</span><span>幸運數字</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
