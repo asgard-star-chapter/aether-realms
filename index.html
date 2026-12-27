@@ -129,6 +129,8 @@
     .metal-chip:hover { border-color: var(--gold-1); transform: translateY(-1px); }
 
     .hidden { display: none !important; }
+    body.hud-hidden #gameHud, body.hud-hidden #bottomDock, body.hud-hidden #mmoChatBox, body.hud-hidden #moreMenuPopup { display: none !important; } /* v3141 */
+    .mm-search { padding: 6px; } .mm-search input { width: 100%; padding: 7px 10px; border-radius: 9px; border: 1.5px solid #a67228; background: rgba(8,12,22,0.9); color: #fff0b8; font-size: 13px; } /* v3134 */
 
     /* Title Overlay */
     #titleScreen {
@@ -11383,6 +11385,7 @@
           monthly: typeof openMonthlyCardModal === 'function' ? openMonthlyCardModal : null, // v3131
           wheel: typeof openWheelModal === 'function' ? openWheelModal : null, // v3132
           preset: typeof openPresetModal === 'function' ? openPresetModal : null, // v3138
+          hidehud: typeof toggleHideHud === 'function' ? toggleHideHud : null, // v3141
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -12238,6 +12241,12 @@
   }
   // v3137 裝備鎖定：鎖定裝備不可分解（防誤刪），隨存檔保存
   function lockedUidSet() { if (!Array.isArray(player.lockedUids)) player.lockedUids = []; return new Set(player.lockedUids.map(String)); }
+  // v3139 背包整理：依稀有度→部位→等級排序
+  function sortInventory() {
+    const rank = { mythic: 5, legend: 4, epic: 3, rare: 3, fine: 2, uncommon: 2, common: 1 };
+    player.inventory.sort((a, b) => (rank[String(b.rarity||'common').toLowerCase()]||1) - (rank[String(a.rarity||'common').toLowerCase()]||1)
+      || String(a.slot||'').localeCompare(String(b.slot||'')) || (Number(b.lv)||0) - (Number(a.lv)||0));
+  }
   function openSalvageModal() {
     const inv = Array.isArray(player.inventory) ? player.inventory : [];
     const rows = inv.length ? inv.map(it => {
@@ -12247,6 +12256,7 @@
         <button data-lock="${it.uid}" class="metal-btn" style="padding:6px 8px;font-size:11px;">${lockedUidSet().has(String(it.uid)) ? '🔒' : '🔓'}</button><button data-salvage="${it.uid}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${lockedUidSet().has(String(it.uid)) ? 'disabled' : ''}>分解</button></div>`;
     }).join('') : '<div style="font-size:11px;color:#6b4f2f;">背包沒有可分解的裝備（已穿戴裝備不會出現在這裡）。</div>';
     const html = `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">持有寶石碎片 <b>${Number(player.gemShards) || 0}</b>｜分解不可復原，傳說裝備會再確認。</div>`
+      + (inv.length ? `<button data-sort-inv="1" class="metal-btn" style="padding:6px 12px;font-size:11px;margin-bottom:6px;margin-right:6px;">🧹 整理背包</button>` : '')
       + (inv.length ? `<button data-salvage-bulk="1" class="metal-btn" style="padding:6px 12px;font-size:11px;margin-bottom:6px;">♻️ 一鍵分解普通＋精良</button>` : '') + rows;
     openModal('♻️ 裝備分解', html, (body) => {
       const doSalvage = (items) => {
@@ -12272,6 +12282,11 @@
         if (!it || lockedUidSet().has(String(it.uid))) return; // v3137
         if (String(it.rarity).toLowerCase() === 'legend' && !confirm(`確定分解傳說裝備【${it.name}】？此操作不可復原。`)) return;
         doSalvage([it]);
+      }));
+      body.querySelectorAll('[data-sort-inv]').forEach(btn => btn.addEventListener('click', () => {
+        sortInventory(); toast('🧹 背包已整理（稀有度→部位→等級）', '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        openSalvageModal();
       }));
       body.querySelectorAll('[data-salvage-bulk]').forEach(btn => btn.addEventListener('click', () => {
         const items = player.inventory.filter(i => ['common','fine'].includes(String(i.rarity || 'common').toLowerCase()) && !lockedUidSet().has(String(i.uid))); // v3137 鎖定不分解
@@ -13190,6 +13205,50 @@
     });
   }
 
+  // v3140 世界王降臨提醒：降臨前 5 分鐘 toast（可於更多選單開關）
+  let _wbRemindedFor = 0;
+  function checkWorldBossReminder() {
+    try {
+      if (!gameStarted || player.wbRemind === false) return;
+      const at = Number(mmoWorldBoss?.nextSpawnAt) || 0;
+      if (!at || mmoWorldBoss?.active) return;
+      const left = at - Date.now();
+      if (left > 0 && left <= 5 * 60 * 1000 && _wbRemindedFor !== at) {
+        _wbRemindedFor = at;
+        toast(`🐉 世界王將於 ${Math.max(1, Math.ceil(left / 60000))} 分鐘後降臨，準備集合！`, '#fca5a5');
+      }
+    } catch (e) {}
+  }
+  setInterval(checkWorldBossReminder, 60 * 1000);
+
+  // v3141 隱藏介面（截圖模式）：隱藏 HUD/底欄/聊天，右下浮動鈕還原
+  function toggleHideHud() {
+    const on = document.body.classList.toggle('hud-hidden');
+    let btn = document.getElementById('hudRestoreBtn');
+    if (on && !btn) {
+      btn = document.createElement('button');
+      btn.id = 'hudRestoreBtn'; btn.type = 'button'; btn.textContent = '📸 顯示介面';
+      btn.style.cssText = 'position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:9999;padding:8px 12px;border-radius:999px;border:1.5px solid #a67228;background:rgba(22,30,48,0.92);color:#fff0b8;font-weight:800;font-size:12px;';
+      btn.addEventListener('click', toggleHideHud);
+      document.body.appendChild(btn);
+    }
+    if (btn) btn.style.display = on ? '' : 'none';
+    toast(on ? '📸 已隱藏介面（點右下按鈕還原）' : '📸 已顯示介面', '#fde047');
+  }
+
+  // v3143 低幀率自動建議省電：連續低幀時提示一次開啟省電模式
+  let _fpsFrames = 0, _fpsSince = 0, _fpsWarned = false;
+  function sampleFpsForPowerSaver(now) {
+    if (_fpsWarned || player.powerSaver || !gameStarted) return;
+    if (!_fpsSince) { _fpsSince = now; _fpsFrames = 0; return; }
+    _fpsFrames++;
+    if (now - _fpsSince >= 5000) {
+      const fps = _fpsFrames * 1000 / (now - _fpsSince);
+      if (fps < 22) { _fpsWarned = true; toast('🔋 畫面幀率偏低，可開啟右上「省電」模式降低發熱與卡頓', '#fde68a'); }
+      _fpsSince = now; _fpsFrames = 0;
+    }
+  }
+
   function dailyToday() {
     try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -13713,6 +13772,7 @@
       wheel: player.wheel && typeof player.wheel === 'object' ? JSON.parse(JSON.stringify(player.wheel)) : null, // v3132
       lockedUids: Array.isArray(player.lockedUids) ? player.lockedUids.slice() : [], // v3137
       equipPresets: Array.isArray(player.equipPresets) ? JSON.parse(JSON.stringify(player.equipPresets)) : [null, null, null], // v3138
+      wbRemind: player.wbRemind !== false, // v3140
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -13844,6 +13904,7 @@
     player.wheel = data.wheel && typeof data.wheel === 'object' ? data.wheel : null; // v3132
     player.lockedUids = Array.isArray(data.lockedUids) ? data.lockedUids.slice() : []; // v3137
     player.equipPresets = Array.isArray(data.equipPresets) ? data.equipPresets.slice(0, 3) : [null, null, null]; // v3138
+    player.wbRemind = data.wbRemind !== false; // v3140
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -14974,6 +15035,8 @@
     });
   }
 
+  // v3142 圖鑑搜尋：依怪物名稱過濾
+  function bestiaryMatches(name) { const q = String(window._bestiaryQuery || '').trim(); return !q || String(name || '').includes(q); }
   function openBestiaryModal(filter = 'all') {
     const monToMaps = {};
     Object.values(MAPS).forEach(mp => {
@@ -14983,7 +15046,7 @@
       });
     });
     const entries = Object.entries(MONSTER_TYPES).sort((a, b) => a[1].lv - b[1].lv);
-    const filtered = entries.filter(([k, d]) => filter === 'boss' ? !!d.isBoss : filter === 'normal' ? !d.isBoss : true);
+    const filtered = entries.filter(([k, d]) => (filter === 'boss' ? !!d.isBoss : filter === 'normal' ? !d.isBoss : true) && bestiaryMatches(d.name)); // v3142
     const totalDiscovered = entries.filter(([k]) => (player.kills?.[k] || 0) > 0).length;
     const rows = filtered.map(([k, d]) => {
       const kc = player.kills?.[k] || 0;
@@ -15044,7 +15107,9 @@
         <button data-bf="normal" class="auth-tab ${filter === 'normal' ? 'active' : ''}" style="padding:5px;font-size:11px;">一般魔物</button>
         <button data-bf="boss" class="auth-tab ${filter === 'boss' ? 'active' : ''}" style="padding:5px;font-size:11px;">頭目 BOSS</button>
       </div>
+      <div style="margin-bottom:8px;"><input id="bestiarySearch" type="search" placeholder="🔍 搜尋怪物名稱…" value="${String(window._bestiaryQuery || '').replace(/"/g, '&quot;')}" style="width:100%;padding:7px 10px;border-radius:9px;border:1.5px solid #a67228;font-size:13px;"></div>
       ${rows}`, (body) => {
+      body.querySelector('#bestiarySearch')?.addEventListener('change', (e) => { window._bestiaryQuery = e.target.value; openBestiaryModal(filter); }); // v3142
       body.querySelectorAll('[data-brw]').forEach(btn => btn.addEventListener('click', () => {
         const r = rewards.find(x => x.id === btn.dataset.brw);
         if (!r || player.bestiaryClaimed.includes(r.id) || totalDiscovered < r.need) return;
@@ -16308,6 +16373,7 @@
       if (!lastTime) lastTime = ts;
       const dt = Math.min(0.05, (ts - lastTime) / 1000);
       lastTime = ts;
+      if (typeof sampleFpsForPowerSaver === 'function') sampleFpsForPowerSaver(ts); // v3143
       update(dt);
       render();
       renderSpriteStripPreview();
@@ -18742,6 +18808,12 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3144（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3143（2026-12-27）', '・<b>低幀率提醒</b>：畫面卡頓時提示開啟省電模式。') +
+        card('📰 v3142（2026-12-27）', '・怪物圖鑑支援<b>名稱搜尋</b>過濾。') +
+        card('📰 v3141（2026-12-27）', '・新增<b>📸 隱藏介面</b>（更多選單）：截圖模式，右下按鈕還原。') +
+        card('📰 v3140（2026-12-27）', '・<b>世界王降臨提醒</b>：降臨前 5 分鐘跳出提醒。') +
+        card('📰 v3139（2026-12-27）', '・<b>🧹 整理背包</b>（分解面板）：依稀有度→部位→等級排序。') +
         card('📰 v3138（2026-12-27）', '・新增<b>👕 換裝預設組</b>（更多選單）：3 組一鍵保存／套用穿戴。') +
         card('📰 v3137（2026-12-27）', '・<b>裝備鎖定</b>：分解面板可 🔒 鎖定裝備，鎖定件不可分解（含一鍵分解）。') +
         card('📰 v3136（2026-12-27）', '・<b>存檔遷移守門</b>：舊存檔自動補齊新欄位，更新不遺失角色。') +
@@ -19241,7 +19313,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3138; // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3144; // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -20084,6 +20156,7 @@
     <button type="button" class="mm-item" data-mm="monthly"><span class="mm-ic">🌙</span><span>星界月卡</span></button>
     <button type="button" class="mm-item" data-mm="wheel"><span class="mm-ic">🎡</span><span>幸運轉盤</span></button>
     <button type="button" class="mm-item" data-mm="preset"><span class="mm-ic">👕</span><span>換裝預設</span></button>
+    <button type="button" class="mm-item" data-mm="hidehud"><span class="mm-ic">📸</span><span>隱藏介面</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
