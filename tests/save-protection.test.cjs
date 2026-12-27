@@ -61,3 +61,11 @@ test('save field validation rejects cheated values', () => {
   assert.throws(() => assertSafeWrite({ data: make(2, 612), updatedAt: 5 }, bad, 5), { code: 'SAVE_CONFLICT' });
   assert.doesNotThrow(() => assertSafeWrite({ data: make(2, 612), updatedAt: 5 }, make(3, 1500), 5));
 });
+
+test('recovery import bypasses gain caps but not revision/field checks (v3201)', () => {
+  const rec = make(50, 999999); rec.__recoveryImport = true;
+  assert.doesNotThrow(() => assertSafeWrite({ data: make(2, 612), updatedAt: 5 }, rec, 5));
+  assert.throws(() => assertSafeWrite({ data: make(2, 612), updatedAt: 5 }, rec, 4), { code: 'SAVE_CONFLICT' });
+  const bad = make(999, 120); bad.__recoveryImport = true;
+  assert.throws(() => assertSafeWrite(null, bad, null), { code: 'SAVE_CONFLICT' });
+});
