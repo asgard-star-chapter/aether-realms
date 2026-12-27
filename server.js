@@ -803,13 +803,16 @@ function serveStatic(req, res, pathname) {
   const filePath = path.join(__dirname, entry.file);
   fs.stat(filePath, (err, stat) => {
     if (err || !stat.isFile()) { res.writeHead(404); res.end('Not Found'); return; }
-    const wantsGzip = /gzip/.test(String(req.headers['accept-encoding'] || '')) && entry.type.startsWith('text/');
+    const ae = String(req.headers['accept-encoding'] || '');
+    const wantsBr = /\bbr\b/.test(ae) && entry.type.startsWith('text/') && typeof zlib.brotliCompressSync === 'function'; // v3300 brotli preferred
+    const wantsGzip = !wantsBr && /gzip/.test(ae) && entry.type.startsWith('text/');
     const headers = { 'Content-Type': entry.type, 'Cache-Control': entry.cache, 'X-Content-Type-Options': 'nosniff', 'Vary': 'Accept-Encoding' };
-    if (wantsGzip) {
-      const key = entry.file + ':' + stat.mtimeMs + ':' + stat.size;
+    if (wantsBr || wantsGzip) {
+      const enc = wantsBr ? 'br' : 'gzip';
+      const key = enc + ':' + entry.file + ':' + stat.mtimeMs + ':' + stat.size;
       let gz = _gzipCache.get(key);
-      if (!gz) { gz = zlib.gzipSync(fs.readFileSync(filePath), { level: 9 }); _gzipCache.clear(); _gzipCache.set(key, gz); }
-      headers['Content-Encoding'] = 'gzip'; headers['Content-Length'] = gz.length;
+      if (!gz) { const raw = fs.readFileSync(filePath); gz = wantsBr ? zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }) : zlib.gzipSync(raw, { level: 9 }); if (_gzipCache.size > 8) _gzipCache.clear(); _gzipCache.set(key, gz); }
+      headers['Content-Encoding'] = enc; headers['Content-Length'] = gz.length;
       res.writeHead(200, headers);
       res.end(req.method === 'HEAD' ? undefined : gz);
       return;
