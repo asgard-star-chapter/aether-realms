@@ -10296,7 +10296,7 @@
             ctx.save(); ctx.translate(p.x, p.y);
             ctx.fillStyle = 'rgba(18, 28, 16, 0.24)'; ctx.beginPath(); ctx.ellipse(0, 3, 14 * pEvo.scale, 6 * pEvo.scale, 0, 0, Math.PI * 2); ctx.fill();
             const isFloatPet = (pd.id === 'lumi' || pd.floatPet);
-            const pHop = isFloatPet ? -18 + Math.sin(bobP) * 6.5 : -Math.abs(Math.sin(bobP * 1.25)) * 7;
+            const pHop = isFloatPet ? -18 + Math.sin(bobP * 0.6) * 2.2 : -Math.abs(Math.sin(bobP * 0.7)) * 2.4; // v3191 calm pet
             const pTilt = Math.sin(bobP * 1.1) * (isFloatPet ? 0.08 : 0.1);
             const pLunge = pet.atkTimer > 0.7 ? Math.sin((pet.atkTimer - 0.7) * 6) * 5 : 0;
           // Pet ground aura ring (+ evolution halo)
@@ -11987,7 +11987,7 @@
     if (!m) { wrap.classList.add('hidden'); return; }
     wrap.classList.remove('hidden');
     document.getElementById('targetName').textContent = m.name;
-    document.getElementById('targetLv').textContent = `Lv.${m.lv}`;
+    document.getElementById('targetLv').textContent = `Lv.${m.lv} · ${Math.max(0, Math.ceil(m.hp))}/${m.maxHp}`; // v3192 numeric hp
     document.getElementById('targetHpBar').style.width = `${Math.max(0, (m.hp / m.maxHp) * 100)}%`;
   }
 
@@ -19287,7 +19287,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3185（2026-12-27）', '・新增<b>🏰 公會捐獻</b>（更多選單，每日）。') +
         card('📰 v3184（2026-12-27）', '・新增<b>🐾 寵物心情</b>（更多選單，每日互動）。') +
         card('📰 v3183（2026-12-27）', '・新增<b>🐴 坐騎特訓</b>（更多選單，每日）。') +
@@ -19834,7 +19834,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3190; // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3193; // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
