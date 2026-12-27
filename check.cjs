@@ -18,6 +18,7 @@ async function run(characterResponse) {
   const ctx = {
     MAX_CHAR_SLOTS: 3,
     getCloudApiBase: () => 'https://test.invalid',
+    cloudFetchRetryWake: async (url, opts, ms) => { calls.push(ms); return { ok: true, json: async () => ({ ok: true, token: 'test', user: { username: 'hero' } }) }; },
     cloudFetchWithTimeout: async (url, opts, ms) => {
       calls.push(ms);
       return url.endsWith('/login')
