@@ -1603,7 +1603,8 @@
       bottom: 84px;
       width: min(270px, calc(100vw - 24px));
       z-index: 18;
-      background: rgba(34, 25, 16, 0.9);
+      background: rgba(34, 25, 16, 0.72); /* v3329 translucent chat */
+      transition: opacity 0.6s ease;
       border: 1.5px solid #9d7d47;
       border-radius: 9px;
       box-shadow: inset 0 1px 0 rgba(245, 214, 138, 0.25), 0 4px 12px rgba(0, 0, 0, 0.45);
@@ -1613,6 +1614,14 @@
       pointer-events: auto;
     }
     #mmoChatBox.collapsed #mmoChatBody { display: none; }
+    #mmoChatBox.chat-idle { opacity: 0.5; } /* v3329 idle fade, wakes on message/hover/focus */
+    /* v3334 right icon rail, collapsible, remembered */
+    #rightRail { position: fixed; right: 6px; top: 34%; z-index: 17; display: flex; flex-direction: column; gap: 5px; }
+    #rightRail button { width: 40px; height: 40px; border-radius: 11px; border: 1.5px solid #9d7d47; background: rgba(34,25,16,0.78); color: #f5d88b; font-size: 17px; cursor: pointer; touch-action: manipulation; }
+    #rightRail.rail-min button:not(#railToggle) { display: none; }
+    body:has(#titleScreen:not(.hidden)) #rightRail, body.hud-hidden #rightRail { display: none !important; }
+    @media (max-width: 640px) and (orientation: portrait) { #rightRail { top: 30%; } #rightRail button { width: 34px; height: 34px; font-size: 15px; } }
+    #mmoChatBox:hover, #mmoChatBox:focus-within { opacity: 1; }
     body:has(#titleScreen:not(.hidden)) #mmoChatBox { display: none !important; }
     #mmoChatHead {
       display: flex;
@@ -11241,19 +11250,23 @@
           miniCtx.beginPath(); miniCtx.arc(pp.x, pp.y, 2.8, 0, Math.PI * 2); miniCtx.fill();
         }
       }
-      if (Array.isArray(map.npcs)) {
-        miniCtx.fillStyle = '#fde047';
+      if (Array.isArray(map.npcs)) { // v3330 NPC dots with outline
         for (const n of map.npcs) {
           const pp = toMm(n.gx, n.gy);
-          miniCtx.beginPath(); miniCtx.arc(pp.x, pp.y, 2.0, 0, Math.PI * 2); miniCtx.fill();
+          miniCtx.fillStyle = '#fde047'; miniCtx.strokeStyle = '#92400e'; miniCtx.lineWidth = 0.8;
+          miniCtx.beginPath(); miniCtx.arc(pp.x, pp.y, 2.1, 0, Math.PI * 2); miniCtx.fill(); miniCtx.stroke();
         }
       }
-      if (Array.isArray(entities) && entities.length) {
-        miniCtx.fillStyle = '#f87171';
+      if (Array.isArray(entities) && entities.length) { // v3330 boss bigger, target ring pulses
         for (const e of entities) {
           if (e.dead) continue;
           const pp = toMm(e.gx, e.gy);
-          miniCtx.beginPath(); miniCtx.arc(pp.x, pp.y, 1.5, 0, Math.PI * 2); miniCtx.fill();
+          miniCtx.fillStyle = e.isBoss ? '#c084fc' : '#f87171';
+          miniCtx.beginPath(); miniCtx.arc(pp.x, pp.y, e.isBoss ? 2.6 : 1.5, 0, Math.PI * 2); miniCtx.fill();
+          if (String(e.uid) === String(player.targetId)) {
+            miniCtx.strokeStyle = '#ffffff'; miniCtx.lineWidth = 1.2;
+            miniCtx.beginPath(); miniCtx.arc(pp.x, pp.y, 3.6 + Math.sin(globalTime * 6) * 0.7, 0, Math.PI * 2); miniCtx.stroke();
+          }
         }
       }
       const plMm = toMm(player.gx, player.gy);
@@ -12217,6 +12230,8 @@
       btn.className = 'skill-slot';
       btn.title = `${sk.name} (${sk.mp}MP)\n${sk.desc}`;
       btn.innerHTML = `<span class="skill-icon">${getSkillIconHtml(sk, 32)}</span><span class="skill-label">${sk.name}</span><span class="skill-key">${i + 1}</span><div id="cd_${i}" class="cd-overlay hidden"></div>`;
+      btn.draggable = true; // v3333 drag skill onto a custom hotbar slot
+      btn.addEventListener('dragstart', (ev) => { try { ev.dataTransfer.setData('text/plain', 'skill:' + i); } catch (e) {} });
       btn.addEventListener('click', () => useSkill(i));
       bar.appendChild(btn);
     });
@@ -12241,7 +12256,7 @@
     pb.className = 'skill-slot';
     pb.style.borderColor = pSk.color;
     pb.title = `寵物技能：${pSk.name}（自動助戰${petAssist ? '開啟' : '關閉'}）`;
-    pb.innerHTML = `<span class="skill-icon">${pSk.icon}</span><span class="skill-label">寵技</span><span class="skill-key">V</span>`;
+    pb.innerHTML = `<span class="skill-icon">${pSk.icon}</span><span class="skill-label">寵技</span><span class="skill-key">寵</span>`;
     pb.addEventListener('click', () => { if (!castPetSkill(false)) toast(`寵物技能冷卻中 (${petSkillCd.toFixed(1)}s)`, '#cbd5e1'); });
     bar.appendChild(pb);
     renderHotBar();
@@ -12286,6 +12301,19 @@
       btn.title = `自訂快捷 ${i + 5}：${m.label}（長按設定）`;
       const cnt = a === 'potHp' ? player.potHp : a === 'potMp' ? player.potMp : null;
       btn.innerHTML = `<span class="skill-icon">${m.icon}</span><span class="skill-label">${cnt !== null ? cnt : m.label}</span><span class="skill-key">${i + 5}</span>`;
+      btn.draggable = true; // v3333 drag to swap slots / drop skills here
+      btn.addEventListener('dragstart', (ev) => { try { ev.dataTransfer.setData('text/plain', 'hot:' + i); } catch (e) {} });
+      btn.addEventListener('dragover', (ev) => ev.preventDefault());
+      btn.addEventListener('drop', (ev) => {
+        ev.preventDefault();
+        let data = ''; try { data = ev.dataTransfer.getData('text/plain'); } catch (e) {}
+        const slots = hotbarSlots();
+        if (data.startsWith('hot:')) { const j = Number(data.slice(4)); const tmp = slots[i]; slots[i] = slots[j]; slots[j] = tmp; }
+        else if (data.startsWith('skill:')) slots[i] = 'skill' + data.slice(6);
+        else return;
+        renderHotBar(); try { saveCurrentAccount(true); } catch (e) {}
+        toast('快捷列已更新（隨存檔保存）', '#86efac');
+      });
       let lp = null;
       btn.addEventListener('pointerdown', () => { lp = setTimeout(() => { lp = 'fired'; openHotbarModal(); }, 600); });
       btn.addEventListener('pointerup', () => { if (lp && lp !== 'fired') { clearTimeout(lp); runHotbar(i); } lp = null; });
@@ -13790,7 +13818,12 @@
         <div style="font-size:10px;color:#5c4228;">獎勵 ${t.gold.toLocaleString()}G / ${t.faith} 信仰</div></div>
         ${claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : `<button data-act="${t.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${ready ? '' : 'disabled'}>開啟</button>`}</div>`;
     }).join('');
-    openModal('🎁 每日活躍', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">今日活躍度 <b>${pts}</b>（討伐 +1、BOSS +10、強化 +5；台北午夜重置）</div>` + rows
+    const _actMax = ACTIVITY_TIERS[ACTIVITY_TIERS.length - 1].need; // v3331 cumulative reward card row
+    const _actCards = `<div style="display:flex;gap:6px;margin-bottom:6px;">` + ACTIVITY_TIERS.map(t => {
+      const claimed = player.daily.actClaimed.includes(t.id), ready = pts >= t.need && !claimed;
+      return `<div style="flex:1;text-align:center;padding:7px 2px;border-radius:9px;border:1.5px solid ${ready ? '#15803d' : claimed ? '#a8a29e' : '#c8ab72'};background:${ready ? '#dcfce7' : claimed ? '#e7e5e4' : '#fffbeb'};opacity:${claimed ? 0.65 : 1};"><div style="font-size:16px;">${claimed ? '✅' : ready ? '🎁' : '🔒'}</div><div style="font-size:10px;font-weight:900;color:#92400e;">活躍 ${t.need}</div><div style="font-size:9.5px;color:#5c4228;">${t.gold.toLocaleString()}G・信仰${t.faith}</div></div>`;
+    }).join('') + `</div><div style="height:8px;border-radius:99px;background:#e7dcc3;overflow:hidden;margin-bottom:7px;"><div style="height:100%;width:${Math.min(100, Math.round(pts / _actMax * 100))}%;background:linear-gradient(90deg,#f59e0b,#16a34a);"></div></div>`;
+    openModal('🎁 每日活躍', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">今日活躍度 <b>${pts}</b>（討伐 +1、BOSS +10、強化 +5；台北午夜重置）</div>` + _actCards + rows
       + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">📳 任務完成震動</div>
          <div style="font-size:10px;color:#5c4228;">手機完成任務時震動提示</div></div>
          <button data-vibrate-toggle="1" class="metal-btn" style="padding:6px 12px;font-size:11px;">${player.vibrateOn === false ? '已關閉' : '已開啟'}</button></div>`, (body) => {
@@ -13932,7 +13965,7 @@
     openModal('⌨️ 快捷鍵說明',
       row('WASD / 方向鍵','移動（手機可用浮動搖桿或點地尋路）') + row('1 – 4','施放技能') + row('5 – 8','自訂快捷列（技能／藥水／自動）')
       + row('Q / E','生命藥水 / 魔力藥水') + row('Z','自動狩獵開關') + row('I','背包與裝備') + row('C','角色配點') + row('G','信仰／守護神')
-      + row('P / J / K / B','寵物 / 任務 / 魔法 / 怪物圖鑑') + row('V / Shift','上下馬 / 坐騎衝刺') + row('Esc','返回上一層面板／關閉面板')
+      + row('P / J / K / B','寵物 / 任務 / 魔法 / 怪物圖鑑') + row('Tab / R','循環切換鎖定怪物 / 鎖定最近怪物') + row('N','地圖傳送清單（點選前往）') + row('拖放快捷格','拖曳技能或快捷格到虛線快捷列交換配置') + row('V / Shift','上下馬 / 坐騎衝刺') + row('Esc','返回上一層面板／關閉面板')
       + row('/w 名字 訊息','密語（/r 回覆上一位）') + row('長按快捷格','設定自訂快捷列')); // v3317
   }
 
@@ -14608,7 +14641,8 @@
         </div>
         <button data-goto="${bestRec.map.id}" class="metal-btn" style="padding:5px 11px;font-size:11px;background:#0284c7;color:#fff;border-color:#0369a1;" ${bestRec.map.id === currentMapId ? 'disabled' : ''}>${bestRec.map.id === currentMapId ? '已在圖中' : '一鍵前往'}</button>
       </div>` : '';
-    const html = recBanner + Object.values(MAPS).filter(m => !m.hidden).map(m => { // v3216 試煉之塔不進傳送清單
+    const legend = `<div style="font-size:10.5px;color:#6b4f2f;margin-bottom:6px;">小地圖圖例：<b style="color:#b45309;">● NPC</b>　<b style="color:#dc2626;">● 魔物</b>　<b style="color:#9333ea;">● BOSS</b>　<b style="color:#0284c7;">● 傳送點</b>　<b>◎ 目前鎖定</b>（Tab 切換）</div>`; // v3330
+    const html = recBanner + legend + Object.values(MAPS).filter(m => !m.hidden).map(m => { // v3216 試煉之塔不進傳送清單
       const r = getMapRecLv(m);
       let badge = '';
       if (m.safe) {
@@ -16303,9 +16337,10 @@
     bingoLines.push({ id: 'diag1', label: '副對角線', idx: [4,8,12,16,20], gold: 1500, faith: 120 });
     bingoLines.push({ id: 'full', label: '全卡制霸', idx: bingoCells.map((_, i) => i), gold: 10000, faith: 800 });
     const bingoDone = bingoLines.filter(L => L.idx.every(i => bingoHit[i]));
+    const bingoLineCells = new Set(); bingoDone.forEach(L => L.idx.forEach(i => bingoLineCells.add(i))); // v3332
     const bingoHtml = `<div style="margin-bottom:8px;padding:6px;border-radius:10px;background:rgba(255,250,238,0.88);border:1px solid rgba(230,184,92,0.35);">
       <div style="font-size:10.5px;color:#8a4b06;font-weight:800;margin-bottom:4px;">🎴 圖鑑連線卡（討伐過即點亮，連成一線領獎勵；已完成 ${bingoDone.length}/${bingoLines.length} 線）</div>
-      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin-bottom:5px;">${bingoCells.map(([k, d], i) => `<div title="${d.name}" style="padding:3px 1px;border-radius:5px;text-align:center;font-size:8.5px;line-height:1.25;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:${bingoHit[i] ? '#bbf7d0' : '#e7dcc3'};border:1px solid ${bingoHit[i] ? '#16a34a' : '#c8ab72'};color:${bingoHit[i] ? '#14532d' : '#8a6a44'};font-weight:${bingoHit[i] ? '800' : '400'};">${bingoHit[i] ? '✓' : '？'} Lv.${d.lv}<br/>${d.name}</div>`).join('')}</div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin-bottom:5px;">${bingoCells.map(([k, d], i) => `<div title="${d.name}" style="padding:3px 1px;border-radius:5px;text-align:center;font-size:8.5px;line-height:1.25;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:${bingoLineCells.has(i) ? '#fde68a' : bingoHit[i] ? '#bbf7d0' : '#e7dcc3'};border:${bingoLineCells.has(i) ? '2px solid #d97706' : '1px solid ' + (bingoHit[i] ? '#16a34a' : '#c8ab72')};color:${bingoHit[i] ? '#14532d' : '#8a6a44'};font-weight:${bingoHit[i] ? '800' : '400'};">${bingoHit[i] ? '✓' : '？'} Lv.${d.lv}<br/>${d.name}</div>`).join('')}</div>
       <div style="display:flex;gap:4px;flex-wrap:wrap;">${bingoLines.map(L => { const claimed = player.bestiaryBingoClaimed.includes(L.id); const ready = L.idx.every(i => bingoHit[i]) && !claimed; return `<button data-bingo="${L.id}" class="mini-btn ${ready ? 'amber' : ''}" style="font-size:9px;padding:3px 6px;${claimed ? 'opacity:0.5;' : ready ? 'border-color:#9c5700;font-weight:800;' : 'opacity:0.65;'}" ${ready ? '' : 'disabled'}>${L.label} ${claimed ? '✓' : ready ? '領取!' : `${L.gold}G`}</button>`; }).join('')}</div>
     </div>`;
     openModal(`📕 怪物圖鑑（已紀錄 ${totalDiscovered}/${totalCnt}）`, `
@@ -17234,6 +17269,20 @@
       if (autoQuest) stopAutoQuest(); player.moveTarget = { gx: Math.max(getMapMin(map), Math.min(getMapMax(map), gx)), gy: Math.max(getMapMin(map), Math.min(getMapMax(map), gy)) };
     });
 
+    // v3328 Tab cycles targets by distance, R picks nearest (reference hotkey logic)
+    function cycleTarget(nearestOnly) {
+      const alive = entities.filter(en => !en.dead && en.hp > 0)
+        .sort((a, b) => Math.hypot(a.gx - player.gx, a.gy - player.gy) - Math.hypot(b.gx - player.gx, b.gy - player.gy));
+      if (!alive.length) { toast('附近沒有可鎖定的怪物', '#cbd5e1'); return; }
+      let pick = alive[0];
+      if (!nearestOnly) {
+        const cur = alive.findIndex(en => String(en.uid) === String(player.targetId));
+        if (cur >= 0) pick = alive[(cur + 1) % alive.length];
+      }
+      player.targetId = pick.uid;
+      player.facing = getFacingFromDelta(pick.gx - player.gx, pick.gy - player.gy);
+      toast(`🎯 鎖定【${pick.name || '魔物'}】Lv.${pick.lv || '?'}`, '#fde047');
+    }
     window.addEventListener('keydown', (e) => {
       // v3204: typing in any input (chat/search/forms) must not trigger
       // skills/potions/modals or stick movement keys.
@@ -17246,7 +17295,10 @@
       if (!gameStarted) return;
       if (e.code === 'Escape') { if (_modalStack.length) modalGoBack(); else closeModal(); return; } // v3290
       if (modalOpen) return; // v3317 panel open: hotkeys must not fire skills/potions or stack panels
-      if (e.code === 'Digit1') useSkill(0);
+      if (e.code === 'Tab') { e.preventDefault(); cycleTarget(false); } // v3328
+      else if (e.code === 'KeyR') cycleTarget(true);
+      else if (e.code === 'KeyN') openMapModal();
+      else if (e.code === 'Digit1') useSkill(0);
       else if (e.code === 'Digit2') useSkill(1);
       else if (e.code === 'Digit3') useSkill(2);
       else if (e.code === 'Digit4') useSkill(3);
@@ -18595,6 +18647,30 @@
     return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
+  let _chatIdleTimer = null;
+  let _railBound = false;
+  function bindRightRail() { // v3334 right icon rail shortcuts + collapse memory
+    if (_railBound) return;
+    const rail = document.getElementById('rightRail');
+    if (!rail) return;
+    _railBound = true;
+    try { if (__arStore.getItem('ar_rail_min') === '1') rail.classList.add('rail-min'); } catch (e) {}
+    rail.querySelector('#railToggle')?.addEventListener('click', () => {
+      rail.classList.toggle('rail-min');
+      try { __arStore.setItem('ar_rail_min', rail.classList.contains('rail-min') ? '1' : '0'); } catch (e) {}
+    });
+    const acts = { bag: () => openInventoryModal(), quest: () => openQuestModal(), magic: () => openMagicBookModal(), map: () => openMapModal(),
+      more: () => document.getElementById('bdBtnMore')?.click() };
+    rail.querySelectorAll('[data-rail]').forEach(b => b.addEventListener('click', () => { if (gameStarted && acts[b.dataset.rail]) acts[b.dataset.rail](); }));
+  }
+  function wakeChatBox() { // v3329 translucent chat wakes, then fades when idle
+    bindRightRail(); // v3334
+    const box = document.getElementById('mmoChatBox');
+    if (!box) return;
+    box.classList.remove('chat-idle');
+    clearTimeout(_chatIdleTimer);
+    _chatIdleTimer = setTimeout(() => box.classList.add('chat-idle'), 9000);
+  }
   function appendMmoChat(tag, text, color = '#f3ead5') {
     const log = document.getElementById('mmoChatLog');
     if (!log) return;
@@ -18609,9 +18685,11 @@
     log.appendChild(div);
     while (log.children.length > 60) log.removeChild(log.firstChild);
     log.scrollTop = log.scrollHeight;
+    wakeChatBox(); // v3329
   }
 
   function updateMmoUi() {
+    bindRightRail(); // v3334
     const btn = document.getElementById('btnMmo');
     const title = document.getElementById('mmoChatTitle');
     if (btn) {
@@ -20343,7 +20421,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3327（2026-12-27）', '・表情氣球加強：顯示時間延長、氣球放大，並跳提示文字，點了立刻看得到反應。') + card('📰 v3326（2026-12-27）', '・手機直式殘留修復（依真機複驗）：<b>小地圖外框不再拉成橢圓</b>（地圖名移到圓圖下方）、<b>技能列右緣寵技不再被裁切</b>（直式技能格自動均分全寬、隱藏與藥水／奧義／寵技重複的自訂快捷格，設定改從「更多」進）、<b>AI 隊友名牌錯層</b>不再互相重疊。・「更多」選單補回隱藏工具列入口：<b>表情／虛晃／上馬／頭頂血條／技能特效／怪物血條／地板掉落／省電／音樂／音效／自訂快捷列</b>（原按鈕在已隱藏的舊工具列，玩家進不去）。') + card('📰 v3323（2026-12-27）', '・任務卡收合與底部血條去重改為<b>所有版面</b>生效（寬版面實測發現收合無效、底部仍重複血條）。') + card('📰 v3322（2026-12-27）', '・<b>手機直式介面精簡</b>（依真機截圖）：左上角色卡／守護神／任務卡縮小不再佔半屏，任務卡可按 ▾ 收合並記住；底部 Dock 不再重複顯示血條魔力（上方角色卡已有）；搖桿縮小、聊天條縮窄不再遮 NPC 名牌；小地圖顯示地圖名。・修復<b>開闊廣場點地跳「沒有可通行路線」</b>：站在 NPC 旁、點到地圖邊緣外、或路線規劃失敗時都會先朝點擊處移動（自動繞開障礙），真的卡住 2.5 秒才提示。') + card('📰 v3319（2026-12-27）', '・<b>回到上一頁全面修復</b>：交易所／排行榜／連線／外觀／星宮／坐騎／節日等面板從子面板按「‹ 返回」後按鈕恢復可點（原返回後按鈕失效）。・修復 <b>V 鍵同時觸發寵物技能與上下馬</b>（V 保留上下馬，寵物技能用按鈕／自訂快捷列）；面板開啟時快捷鍵不再誤觸技能藥水；快捷鍵說明補齊。・「更多」選單補回<b>🌐 連線分流／🎨 外觀自訂／💬 線上客服</b>入口（原按鈕在已隱藏的舊工具列，玩家進不去）。') + card('📰 v3315（2026-12-27）', '・實機巡檢修復：指南裝備評分按鈕正確顯示目前分數（原顯示公式原文）、評分細項部位名全中文（內衣／勳章／翅膀原顯示英文）、<b>從子面板按「‹ 返回」後指南／客服按鈕恢復可點</b>（原返回後按鈕失效需重開）。') + card('📰 v3312（2026-12-27）', '・客服頁不再顯示未經證實的官方 LINE 帳號：官方 LINE 尚未公布時只提供回報範本複製，公布後自動顯示連結。') + card('📰 v3311（2026-12-27）', '・裝備評分總覽與指南部位清單統一為實際 <b>14 部位</b>（含內衣／褲子／翅膀，原誤寫 13 部位與副手）。') + card('📰 v3310（2026-12-27）', '・<b>背包已滿自動售出提示合併節流</b>：連續售出只跳一則並計數，不再洗版（關閉彈窗時聊天紀錄也合併）；修復兩處提示文字把格數公式原樣顯示。') + card('📰 v3309（2026-12-27）', '・造型自訂髮色即時反映到預覽與遊戲內色調（原自訂色不更新色相）。') + card('📰 v3308（2026-12-27）', '・角色配點／造型面板新增<b>紙娃娃即時預覽</b>：切髮型髮色不用關面板就看得到。') + card('📰 v3307（2026-12-27）', '・手機打磨：面板高度改用動態視口（瀏覽器工具列伸縮不再裁切面板）、關閉鈕觸控區放大至 38px。') + card('📰 v3306（2026-12-27）', '・品質巡檢：存檔移除重複欄位、寵物自動拾取預設值存讀一致、存檔版本號更新。') + card('📰 v3305（2026-12-27）', '・紙娃娃打磨：瀏海改貼合頭型弧度＋兩側鬢髮，不再像頭盔；指南裝備部位數修正為 14/14。') + card('📰 v3304（2026-12-27）', '・效能：長時間掛機提示去重紀錄自動清理，記憶體不再緩慢膨脹。') + card('📰 v3303（2026-12-27）', '・效能：遊戲頁面支援 <b>ETag 快取驗證</b>，版本未變時重新整理不再重複下載整包，手機開啟更快。') + card('📰 v3302（2026-12-27）', '・品質巡檢：修復<b>存檔備份匯出遺失創角配點加成</b>（bonusStats 原僅一般存檔有寫入），性別預設值統一。') + card('📰 v3301（2026-12-27）', '・修復面板關閉鈕在部分字型顯示為方框（改用通用 × 字形）。') + card('📰 v3300（2026-12-27）', '・效能：伺服器支援 <b>Brotli 壓縮</b>，遊戲頁面載入更快。') + card('📰 v3299（2026-12-27）', '・品質巡檢：手機觸控按鈕放大（小按鈕至少 34px）、任務卡不再蓋小地圖、地圖名過長自動省略；瀏海改波浪齒形＋光澤不再像頭盔；<b>低幀自動減少特效粒子</b>（流暢時自動恢復），弱手機掛機更順。') + card('📰 v3296（2026-12-27）', '・髮型瀏海同色再加強：瀏海層延伸至原貼圖瀏海位置並重繪眼睛，雙馬尾／長髮瀏海與髮尾同色。') + card('📰 v3295（2026-12-27）', '・髮型瀏海同色加強：瀏海層加深加寬完整覆蓋原貼圖瀏海，雙馬尾／長髮不再金色瀏海配異色髮尾。') + card('📰 v3294（2026-12-27）', '・髮型瀏海同色：短髮／鮑伯／長髮／馬尾／雙馬尾的瀏海改與髮色一致，不再出現金色瀏海配粉紅髮尾。') + card('📰 v3293（2026-12-27）', '・紙娃娃髮型修復：<b>短髮／鮑伯／長髮／馬尾／雙馬尾／刺髮</b>以前選了畫面沒變化、手繪模式更完全不畫髮型，現在全部真的顯示（其他玩家也看得到），外觀與角色面板選項統一。・<b>內衣／褲子／耳環／戒指</b>補上外觀層，14 個裝備部位換裝都看得見。・伺服器防護：傷害上限改依<b>雲端存檔驗證等級</b>計算，自報高等級灌傷害無效（世界王同）。') + card('📰 v3292（2026-12-27）', '・<b>怪物生成改伺服器權威</b>：進圖怪物由伺服器統一生成（同線玩家看到同一批怪、重登保證有怪），客戶端不再自行刷怪。・紙娃娃新增<b>腰帶／項鍊／護腿／靴子</b>裝備層，換裝外觀一眼可辨（依稀有度變色）。') + card('📰 v3290（2026-12-27）', '・修復<b>BOSS 血量卡 1 打不死</b>：追人跑遠的怪物命中不再被伺服器距離檢查丟棄，護盾改伺服器權威不雙重吸收，同步異常時自動重新同步怪物。・修復<b>重登後地圖怪物消失</b>：進圖保證刷怪、空地圖自動補怪。・新增<b>回到上一頁</b>：面板左上「‹ 返回」逐層返回（角色→公會→公會任務），手機返回手勢也回上一頁不離開遊戲。・地圖邊緣接縫再羽化（底層模糊＋邊緣淡出加強）。') + card('📰 v3289（2026-12-27）', '・地圖邊緣虛空真因修復：鏡頭不再超出背景範圍，走到邊緣畫面仍完整。') + card('📰 v3288（2026-12-27）', '・地圖邊緣再修：直式畫面鏡頭也限制在背景範圍內，走到地圖邊緣不再露大片虛空。') + card('📰 v3287（2026-12-27）', '・修復畫面跳「錯誤：Script error.」且不消失：無詳細資訊的通用錯誤不再彈窗，真的錯誤提示會自動消失。') + card('📰 v3286（2026-12-27）', '・地圖背景裁掉上方天空帶，寬版面不再有大片米色虛空；邊緣淡出更柔和。') + card('📰 v3285（2026-12-27）', '・地圖背景再修：寬版面邊緣淺色區改<b>淡入地形底色</b>不再像米色虛空，背景清晰度再提升。') + card('📰 v3284（2026-12-27）', '・伺服器休眠喚醒時登入／註冊<b>自動重試一次</b>，不用手動再按；地圖背景清晰度微調。') + card('📰 v3282（2026-12-27）', '・修復<b>地圖亂拼圖</b>：背景改為<b>單張完整覆蓋全地圖</b>，不再鏡像複製廣場／原野拼接，邊緣柔和淡入地形底色，無純色虛空。・選角畫面新增<b>登出帳號</b>按鈕（原僅返回，換帳號不便）。') + card('📰 v3280（2026-12-27）', '・<b>登入救援</b>：登入畫面預設改為「登入帳號」分頁；在註冊分頁輸入已存在帳號（或未填確認密碼）會<b>自動改為登入</b>不再卡住；輸入 Guest 開頭帳號自動帶入預設密碼 guest_pass；新增「清除快取重新載入」救援鈕（按鈕沒反應／舊版快取時使用）。') + card('📰 v3278（2026-12-27）', '・修復<b>登入按鈕沒反應真因</b>：魔法／交易所面板兩處程式被註解吞掉造成主程式語法錯誤、整支腳本未執行（v3277 修復並加語法守門測試）；私密瀏覽儲存改記憶體備援並顯示提示，快速試玩在私密模式也能進；記住帳號時正確切換登入分頁並自動登入。') + card('📰 v3276（2026-12-27）', '・修復<b>私密瀏覽登入按鈕沒反應</b>：儲存受限時改記憶體備援不中斷遊戲，登入畫面會提示私密模式（記住帳號不會保留，但可直接登入／快速試玩；找回記住帳號請改一般分頁）；登入／快速試玩任何錯誤都會顯示原因不再靜默；主程式載入異常時有救援登入綁定。') + card('📰 v3272（2026-12-27）', '・坐騎<b>生命／魔力回復</b>與精神回魔真的生效（原僅顯示）；修復補發起始武器攻擊為 0；修復<b>等級主線卡關</b>：已超過需求等級才接到任務會自動完成，不必再升一級；裝備評分計入<b>力量／智力／體質／精神／魅力／暴擊</b>（更強裝提醒不再誤判），裝備的精神／魅力也真的生效；安全巡檢：公會名／隊長名／寵物自訂名顯示跳脫、伺服器輸入去除尖括號，防範惡意名稱注入畫面；品質巡檢：<b>節日活動代幣／簽到與 AI 隊友模式真的存檔</b>（重登不再歸零）；修復<b>交易所收到新資料不刷新</b>、錯誤提示寫入不存在的容器、浮動搖桿判定容器錯誤；<b>怪物位置同步</b>：命中回報怪物位置、伺服器驗證牽引範圍後同步同地圖玩家，怪物追人跑遠不再命中被誤拒、雙人看到的怪位置更一致。') + card('📰 v3250（2026-12-27）', '・品質巡檢：<b>掛機設定真的存檔</b>（巡邏範圍／禮貌模式／藥水門檻／不打名單等重登不再歸零）；修復寵物小屋「助戰中」按鈕點了沒反應。') + card('📰 v3249（2026-12-27）', '・多人外觀同步：其他玩家看得到你的<b>髮飾／髮色、武器圖示與稀有度光暈、頭盔色、公會名</b>。・帳號彈窗改走<b>雲端登入</b>並自動預填記住的帳密（舊本機登入會造成帳號不一致）。') + card('📰 v3246（2026-12-27）', '・修復<b>不能登入</b>：記住帳密會真的預填（舊本機帳號也會自動帶入）、<b>自動登入真的執行</b>（原勾選從未被存下）、登入畫面新增<b>本機帳號一鍵登入</b>找回入口（顯示角色名與等級）、登入失敗顯示明確原因（密碼錯誤／伺服器喚醒中）。快速帳號預設密碼 guest_pass。') + card('📰 v3245（2026-12-27）', '・品質巡檢：「更多」選單移除與主選單七入口重複的轉職／排行榜／商城／交易所（只保留頂部集中入口），並加靜態測試守門所有選單入口都有對應面板。') + card('📰 v3244（2026-12-27）', '・品質打磨：紙娃娃新增<b>臉部層</b>（瞳色眼睛＋腮紅，背面不顯示）；飄字／粒子上限保護長時間掛機效能；主選單新入口金框標示；背包操作後保持目前分頁。') + card('📰 v3241（2026-12-27）', '・品質巡檢：任務尋路／點地移動／自動狩獵改<b>單一移動權威</b>（移動途中狩獵只打射程內、不再互相拉扯）；存檔遷移補齊新系統欄位（更新不遺失）；指南新增七入口與整合面板說明；經驗祝福剩餘時數顯示於鑽石欄提示；聊天隊伍／世界／公會頻道雙帳號整合測試守門。') + card('📰 v3237（2026-12-27）', '・<b>背包分頁</b>全部／武器／防具／道具／裝備欄＋負重條＋整理（修復背包列顯示註解文字與防禦等數值被註解掉）；<b>魔法分頁</b>全體魔法／本職業＋1–6 階格狀圖示（已學亮、未學灰）＋底部魔攻／魔法防禦；<b>商城分頁</b>月卡／外觀／便利／儲值／社交／守護／仇恨／寵物（遊戲鑽石，真實金流未開）；<b>交易所版面</b>購買／出售／鑽石／領取／交易紀錄／我的上架／拍賣＋分類篩選＋收藏星號＋多筆勾選購買＋金幣與上架格數；<b>排行榜榮耀殿堂</b>前三名頒獎台＋自己名次與進前十差距；<b>轉職三步驟</b>選職業／裝備魔法／能力配點。') + card('📰 v3231（2026-12-27）', '・主選單頂部集中<b>商城／製作工坊／交易所／排行榜／遊樂場／轉職／經驗祝福</b>七大入口；新增<b>經驗祝福</b>（金幣買 +10%/+20% 時數、下線不扣、每日上限 8 小時、真的加經驗）、<b>遊樂場寶藏挖掘</b>（5×5 藏寶圖、最多挖 10 格、免費圖／收手／一次挖完）、<b>製作工坊</b>（分類＋搜尋＋最愛＋材料需求＋可製作綠點）；<b>設定整合</b>系統／狩獵／補給／魔法／召喚／名單分頁（開始掛機大按鈕、巡邏範圍、禮貌模式、回村門檻、魔力門檻、自動增益、不打／瞬移／優先名單皆實際生效）；<b>角色面板整合</b>能力詳細數值／隊伍招募／公會／好友黑名單／仇人分頁。') + card('📰 v3225（2026-12-27）', '・晨曦廣場東側新增<b>🗼 試煉之塔傳送門</b>，走進去即可入塔（也可從「更多」選單進）。') + card('📰 v3224（2026-12-27）', '・品質巡檢：裝備上的力量／智力／體質／暴擊加成修復為真的計入角色屬性（原僅計評分）。') + card('📰 v3223（2026-12-27）', '・勳章新增<b>吸血＋元素抗性</b>特殊屬性並實際生效；翅膀的敏捷加成修復為真的生效；裝備評分計入特殊屬性。') + card('📰 v3220（2026-12-27）', '・試煉之塔：塔內停用任務自動尋路（不被傳出塔）、自動狩獵清層後自動走向樓傳送圈、指南同步新塔規則。') + card('📰 v3217（2026-12-27）', '・人物不再穿過建築／石柱／雪松／水晶等實體道具（花草路牌仍可走過）；試煉之塔顯示本層剩餘魔物數。') + card('📰 v3216（2026-12-27）', '・<b>試煉之塔改為 1–100 層真地圖</b>：每層獨立塔內場景＋真怪物（走位／技能／自動狩獵），清怪出現金色上樓傳送圈，每 10 層守層 BOSS，主題怪物隨層變化，最高層存檔，死亡／離塔回城，獎勵隨層遞增。') + card('📰 v3215（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') + card('📰 v3214（2026-12-27）', '・地面掉落物上限保護，長時間掛機不卡頓。') + card('📰 v3213（2026-12-27）', '・背包已滿打到更強裝備時，改自動售出背包最弱（未鎖定）裝備騰空間，不再把更強裝備賣掉。') + card('📰 v3212（2026-12-27）', '・升級當下立即存檔同步雲端。') + card('📰 v3211（2026-12-27）', '・任務自動尋路新增卡住看門狗：無進展自動重新規劃，仍卡住會停止並提示手動移動，不再無限頂牆。') + card('📰 v3210（2026-12-27）', '・切換背景／關閉頁面時立即存檔同步，手機被系統回收也不遺失進度。') + card('📰 v3209（2026-12-27）', '・HUD 頭像不再重複載入造成介面閃爍。') + card('📰 v3208（2026-12-27）', '・頂部 HUD 加上瀏海安全區間距，不再與手機系統列重疊。') + card('📰 v3207（2026-12-27）', '・修復<b>改密碼只改本機</b>：現在真的改雲端密碼（需輸入目前密碼，快速帳號預設 guest_pass），登出後用新密碼登入。') + card('📰 v3206（2026-12-27）', '・更強裝備提醒上移至技能列上方並縮短顯示，不再擋快捷鍵。') + card('📰 v3205（2026-12-27）', '・區域橫幅手機版縮小下移、顯示更短，不再蓋任務／血條；寵物站位拉開、標籤錯層，不與角色名字重疊。') + card('📰 v3204（2026-12-27）', '・修復聊天／搜尋打字時快捷鍵誤觸（開背包、喝藥、空白攻擊）與切換視窗後移動鍵卡住。') + card('📰 v3203（2026-12-27）', '・世界王介面收合後改為<b>小膠囊</b>（王名＋血量%＋倒數＋展開），不再遮住任務面板；收合偏好會記住。') + card('📰 v3202（2026-12-27）', '・「更多」選單依<b>分類分組</b>：裝備養成／寵物坐騎／角色成長／每日每週／社交公會／生活／其他，搜尋保留。') + card('📰 v3201（2026-12-27）', '・修復更新後雲端等級低於本機<b>不能登入</b>：存檔衝突不再擋登入，自動保留進度較高的角色並同步回雲端，本機角色也會匯入空欄位。') + card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3335（2026-12-27）', '・參考介面邏輯補齊（原創命名美術）：<b>Tab 循環鎖定／R 鎖最近怪物、N 開地圖</b>（W 保留移動）、聊天框<b>半透明＋閒置淡出</b>、小地圖 <b>BOSS 紫點／鎖定白圈／NPC 描邊</b>與圖例、每日活躍<b>累積獎勵卡片列＋進度條</b>、圖鑑連線完成線<b>金框高亮</b>、<b>拖曳技能／快捷格</b>到虛線快捷列交換配置、右側<b>可收合圖示列</b>（背包／任務／魔法／地圖／更多，記住收合）；修寵技格誤標 V 鍵（V 為上下馬）。') + card('📰 v3327（2026-12-27）', '・表情氣球加強：顯示時間延長、氣球放大，並跳提示文字，點了立刻看得到反應。') + card('📰 v3326（2026-12-27）', '・手機直式殘留修復（依真機複驗）：<b>小地圖外框不再拉成橢圓</b>（地圖名移到圓圖下方）、<b>技能列右緣寵技不再被裁切</b>（直式技能格自動均分全寬、隱藏與藥水／奧義／寵技重複的自訂快捷格，設定改從「更多」進）、<b>AI 隊友名牌錯層</b>不再互相重疊。・「更多」選單補回隱藏工具列入口：<b>表情／虛晃／上馬／頭頂血條／技能特效／怪物血條／地板掉落／省電／音樂／音效／自訂快捷列</b>（原按鈕在已隱藏的舊工具列，玩家進不去）。') + card('📰 v3323（2026-12-27）', '・任務卡收合與底部血條去重改為<b>所有版面</b>生效（寬版面實測發現收合無效、底部仍重複血條）。') + card('📰 v3322（2026-12-27）', '・<b>手機直式介面精簡</b>（依真機截圖）：左上角色卡／守護神／任務卡縮小不再佔半屏，任務卡可按 ▾ 收合並記住；底部 Dock 不再重複顯示血條魔力（上方角色卡已有）；搖桿縮小、聊天條縮窄不再遮 NPC 名牌；小地圖顯示地圖名。・修復<b>開闊廣場點地跳「沒有可通行路線」</b>：站在 NPC 旁、點到地圖邊緣外、或路線規劃失敗時都會先朝點擊處移動（自動繞開障礙），真的卡住 2.5 秒才提示。') + card('📰 v3319（2026-12-27）', '・<b>回到上一頁全面修復</b>：交易所／排行榜／連線／外觀／星宮／坐騎／節日等面板從子面板按「‹ 返回」後按鈕恢復可點（原返回後按鈕失效）。・修復 <b>V 鍵同時觸發寵物技能與上下馬</b>（V 保留上下馬，寵物技能用按鈕／自訂快捷列）；面板開啟時快捷鍵不再誤觸技能藥水；快捷鍵說明補齊。・「更多」選單補回<b>🌐 連線分流／🎨 外觀自訂／💬 線上客服</b>入口（原按鈕在已隱藏的舊工具列，玩家進不去）。') + card('📰 v3315（2026-12-27）', '・實機巡檢修復：指南裝備評分按鈕正確顯示目前分數（原顯示公式原文）、評分細項部位名全中文（內衣／勳章／翅膀原顯示英文）、<b>從子面板按「‹ 返回」後指南／客服按鈕恢復可點</b>（原返回後按鈕失效需重開）。') + card('📰 v3312（2026-12-27）', '・客服頁不再顯示未經證實的官方 LINE 帳號：官方 LINE 尚未公布時只提供回報範本複製，公布後自動顯示連結。') + card('📰 v3311（2026-12-27）', '・裝備評分總覽與指南部位清單統一為實際 <b>14 部位</b>（含內衣／褲子／翅膀，原誤寫 13 部位與副手）。') + card('📰 v3310（2026-12-27）', '・<b>背包已滿自動售出提示合併節流</b>：連續售出只跳一則並計數，不再洗版（關閉彈窗時聊天紀錄也合併）；修復兩處提示文字把格數公式原樣顯示。') + card('📰 v3309（2026-12-27）', '・造型自訂髮色即時反映到預覽與遊戲內色調（原自訂色不更新色相）。') + card('📰 v3308（2026-12-27）', '・角色配點／造型面板新增<b>紙娃娃即時預覽</b>：切髮型髮色不用關面板就看得到。') + card('📰 v3307（2026-12-27）', '・手機打磨：面板高度改用動態視口（瀏覽器工具列伸縮不再裁切面板）、關閉鈕觸控區放大至 38px。') + card('📰 v3306（2026-12-27）', '・品質巡檢：存檔移除重複欄位、寵物自動拾取預設值存讀一致、存檔版本號更新。') + card('📰 v3305（2026-12-27）', '・紙娃娃打磨：瀏海改貼合頭型弧度＋兩側鬢髮，不再像頭盔；指南裝備部位數修正為 14/14。') + card('📰 v3304（2026-12-27）', '・效能：長時間掛機提示去重紀錄自動清理，記憶體不再緩慢膨脹。') + card('📰 v3303（2026-12-27）', '・效能：遊戲頁面支援 <b>ETag 快取驗證</b>，版本未變時重新整理不再重複下載整包，手機開啟更快。') + card('📰 v3302（2026-12-27）', '・品質巡檢：修復<b>存檔備份匯出遺失創角配點加成</b>（bonusStats 原僅一般存檔有寫入），性別預設值統一。') + card('📰 v3301（2026-12-27）', '・修復面板關閉鈕在部分字型顯示為方框（改用通用 × 字形）。') + card('📰 v3300（2026-12-27）', '・效能：伺服器支援 <b>Brotli 壓縮</b>，遊戲頁面載入更快。') + card('📰 v3299（2026-12-27）', '・品質巡檢：手機觸控按鈕放大（小按鈕至少 34px）、任務卡不再蓋小地圖、地圖名過長自動省略；瀏海改波浪齒形＋光澤不再像頭盔；<b>低幀自動減少特效粒子</b>（流暢時自動恢復），弱手機掛機更順。') + card('📰 v3296（2026-12-27）', '・髮型瀏海同色再加強：瀏海層延伸至原貼圖瀏海位置並重繪眼睛，雙馬尾／長髮瀏海與髮尾同色。') + card('📰 v3295（2026-12-27）', '・髮型瀏海同色加強：瀏海層加深加寬完整覆蓋原貼圖瀏海，雙馬尾／長髮不再金色瀏海配異色髮尾。') + card('📰 v3294（2026-12-27）', '・髮型瀏海同色：短髮／鮑伯／長髮／馬尾／雙馬尾的瀏海改與髮色一致，不再出現金色瀏海配粉紅髮尾。') + card('📰 v3293（2026-12-27）', '・紙娃娃髮型修復：<b>短髮／鮑伯／長髮／馬尾／雙馬尾／刺髮</b>以前選了畫面沒變化、手繪模式更完全不畫髮型，現在全部真的顯示（其他玩家也看得到），外觀與角色面板選項統一。・<b>內衣／褲子／耳環／戒指</b>補上外觀層，14 個裝備部位換裝都看得見。・伺服器防護：傷害上限改依<b>雲端存檔驗證等級</b>計算，自報高等級灌傷害無效（世界王同）。') + card('📰 v3292（2026-12-27）', '・<b>怪物生成改伺服器權威</b>：進圖怪物由伺服器統一生成（同線玩家看到同一批怪、重登保證有怪），客戶端不再自行刷怪。・紙娃娃新增<b>腰帶／項鍊／護腿／靴子</b>裝備層，換裝外觀一眼可辨（依稀有度變色）。') + card('📰 v3290（2026-12-27）', '・修復<b>BOSS 血量卡 1 打不死</b>：追人跑遠的怪物命中不再被伺服器距離檢查丟棄，護盾改伺服器權威不雙重吸收，同步異常時自動重新同步怪物。・修復<b>重登後地圖怪物消失</b>：進圖保證刷怪、空地圖自動補怪。・新增<b>回到上一頁</b>：面板左上「‹ 返回」逐層返回（角色→公會→公會任務），手機返回手勢也回上一頁不離開遊戲。・地圖邊緣接縫再羽化（底層模糊＋邊緣淡出加強）。') + card('📰 v3289（2026-12-27）', '・地圖邊緣虛空真因修復：鏡頭不再超出背景範圍，走到邊緣畫面仍完整。') + card('📰 v3288（2026-12-27）', '・地圖邊緣再修：直式畫面鏡頭也限制在背景範圍內，走到地圖邊緣不再露大片虛空。') + card('📰 v3287（2026-12-27）', '・修復畫面跳「錯誤：Script error.」且不消失：無詳細資訊的通用錯誤不再彈窗，真的錯誤提示會自動消失。') + card('📰 v3286（2026-12-27）', '・地圖背景裁掉上方天空帶，寬版面不再有大片米色虛空；邊緣淡出更柔和。') + card('📰 v3285（2026-12-27）', '・地圖背景再修：寬版面邊緣淺色區改<b>淡入地形底色</b>不再像米色虛空，背景清晰度再提升。') + card('📰 v3284（2026-12-27）', '・伺服器休眠喚醒時登入／註冊<b>自動重試一次</b>，不用手動再按；地圖背景清晰度微調。') + card('📰 v3282（2026-12-27）', '・修復<b>地圖亂拼圖</b>：背景改為<b>單張完整覆蓋全地圖</b>，不再鏡像複製廣場／原野拼接，邊緣柔和淡入地形底色，無純色虛空。・選角畫面新增<b>登出帳號</b>按鈕（原僅返回，換帳號不便）。') + card('📰 v3280（2026-12-27）', '・<b>登入救援</b>：登入畫面預設改為「登入帳號」分頁；在註冊分頁輸入已存在帳號（或未填確認密碼）會<b>自動改為登入</b>不再卡住；輸入 Guest 開頭帳號自動帶入預設密碼 guest_pass；新增「清除快取重新載入」救援鈕（按鈕沒反應／舊版快取時使用）。') + card('📰 v3278（2026-12-27）', '・修復<b>登入按鈕沒反應真因</b>：魔法／交易所面板兩處程式被註解吞掉造成主程式語法錯誤、整支腳本未執行（v3277 修復並加語法守門測試）；私密瀏覽儲存改記憶體備援並顯示提示，快速試玩在私密模式也能進；記住帳號時正確切換登入分頁並自動登入。') + card('📰 v3276（2026-12-27）', '・修復<b>私密瀏覽登入按鈕沒反應</b>：儲存受限時改記憶體備援不中斷遊戲，登入畫面會提示私密模式（記住帳號不會保留，但可直接登入／快速試玩；找回記住帳號請改一般分頁）；登入／快速試玩任何錯誤都會顯示原因不再靜默；主程式載入異常時有救援登入綁定。') + card('📰 v3272（2026-12-27）', '・坐騎<b>生命／魔力回復</b>與精神回魔真的生效（原僅顯示）；修復補發起始武器攻擊為 0；修復<b>等級主線卡關</b>：已超過需求等級才接到任務會自動完成，不必再升一級；裝備評分計入<b>力量／智力／體質／精神／魅力／暴擊</b>（更強裝提醒不再誤判），裝備的精神／魅力也真的生效；安全巡檢：公會名／隊長名／寵物自訂名顯示跳脫、伺服器輸入去除尖括號，防範惡意名稱注入畫面；品質巡檢：<b>節日活動代幣／簽到與 AI 隊友模式真的存檔</b>（重登不再歸零）；修復<b>交易所收到新資料不刷新</b>、錯誤提示寫入不存在的容器、浮動搖桿判定容器錯誤；<b>怪物位置同步</b>：命中回報怪物位置、伺服器驗證牽引範圍後同步同地圖玩家，怪物追人跑遠不再命中被誤拒、雙人看到的怪位置更一致。') + card('📰 v3250（2026-12-27）', '・品質巡檢：<b>掛機設定真的存檔</b>（巡邏範圍／禮貌模式／藥水門檻／不打名單等重登不再歸零）；修復寵物小屋「助戰中」按鈕點了沒反應。') + card('📰 v3249（2026-12-27）', '・多人外觀同步：其他玩家看得到你的<b>髮飾／髮色、武器圖示與稀有度光暈、頭盔色、公會名</b>。・帳號彈窗改走<b>雲端登入</b>並自動預填記住的帳密（舊本機登入會造成帳號不一致）。') + card('📰 v3246（2026-12-27）', '・修復<b>不能登入</b>：記住帳密會真的預填（舊本機帳號也會自動帶入）、<b>自動登入真的執行</b>（原勾選從未被存下）、登入畫面新增<b>本機帳號一鍵登入</b>找回入口（顯示角色名與等級）、登入失敗顯示明確原因（密碼錯誤／伺服器喚醒中）。快速帳號預設密碼 guest_pass。') + card('📰 v3245（2026-12-27）', '・品質巡檢：「更多」選單移除與主選單七入口重複的轉職／排行榜／商城／交易所（只保留頂部集中入口），並加靜態測試守門所有選單入口都有對應面板。') + card('📰 v3244（2026-12-27）', '・品質打磨：紙娃娃新增<b>臉部層</b>（瞳色眼睛＋腮紅，背面不顯示）；飄字／粒子上限保護長時間掛機效能；主選單新入口金框標示；背包操作後保持目前分頁。') + card('📰 v3241（2026-12-27）', '・品質巡檢：任務尋路／點地移動／自動狩獵改<b>單一移動權威</b>（移動途中狩獵只打射程內、不再互相拉扯）；存檔遷移補齊新系統欄位（更新不遺失）；指南新增七入口與整合面板說明；經驗祝福剩餘時數顯示於鑽石欄提示；聊天隊伍／世界／公會頻道雙帳號整合測試守門。') + card('📰 v3237（2026-12-27）', '・<b>背包分頁</b>全部／武器／防具／道具／裝備欄＋負重條＋整理（修復背包列顯示註解文字與防禦等數值被註解掉）；<b>魔法分頁</b>全體魔法／本職業＋1–6 階格狀圖示（已學亮、未學灰）＋底部魔攻／魔法防禦；<b>商城分頁</b>月卡／外觀／便利／儲值／社交／守護／仇恨／寵物（遊戲鑽石，真實金流未開）；<b>交易所版面</b>購買／出售／鑽石／領取／交易紀錄／我的上架／拍賣＋分類篩選＋收藏星號＋多筆勾選購買＋金幣與上架格數；<b>排行榜榮耀殿堂</b>前三名頒獎台＋自己名次與進前十差距；<b>轉職三步驟</b>選職業／裝備魔法／能力配點。') + card('📰 v3231（2026-12-27）', '・主選單頂部集中<b>商城／製作工坊／交易所／排行榜／遊樂場／轉職／經驗祝福</b>七大入口；新增<b>經驗祝福</b>（金幣買 +10%/+20% 時數、下線不扣、每日上限 8 小時、真的加經驗）、<b>遊樂場寶藏挖掘</b>（5×5 藏寶圖、最多挖 10 格、免費圖／收手／一次挖完）、<b>製作工坊</b>（分類＋搜尋＋最愛＋材料需求＋可製作綠點）；<b>設定整合</b>系統／狩獵／補給／魔法／召喚／名單分頁（開始掛機大按鈕、巡邏範圍、禮貌模式、回村門檻、魔力門檻、自動增益、不打／瞬移／優先名單皆實際生效）；<b>角色面板整合</b>能力詳細數值／隊伍招募／公會／好友黑名單／仇人分頁。') + card('📰 v3225（2026-12-27）', '・晨曦廣場東側新增<b>🗼 試煉之塔傳送門</b>，走進去即可入塔（也可從「更多」選單進）。') + card('📰 v3224（2026-12-27）', '・品質巡檢：裝備上的力量／智力／體質／暴擊加成修復為真的計入角色屬性（原僅計評分）。') + card('📰 v3223（2026-12-27）', '・勳章新增<b>吸血＋元素抗性</b>特殊屬性並實際生效；翅膀的敏捷加成修復為真的生效；裝備評分計入特殊屬性。') + card('📰 v3220（2026-12-27）', '・試煉之塔：塔內停用任務自動尋路（不被傳出塔）、自動狩獵清層後自動走向樓傳送圈、指南同步新塔規則。') + card('📰 v3217（2026-12-27）', '・人物不再穿過建築／石柱／雪松／水晶等實體道具（花草路牌仍可走過）；試煉之塔顯示本層剩餘魔物數。') + card('📰 v3216（2026-12-27）', '・<b>試煉之塔改為 1–100 層真地圖</b>：每層獨立塔內場景＋真怪物（走位／技能／自動狩獵），清怪出現金色上樓傳送圈，每 10 層守層 BOSS，主題怪物隨層變化，最高層存檔，死亡／離塔回城，獎勵隨層遞增。') + card('📰 v3215（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') + card('📰 v3214（2026-12-27）', '・地面掉落物上限保護，長時間掛機不卡頓。') + card('📰 v3213（2026-12-27）', '・背包已滿打到更強裝備時，改自動售出背包最弱（未鎖定）裝備騰空間，不再把更強裝備賣掉。') + card('📰 v3212（2026-12-27）', '・升級當下立即存檔同步雲端。') + card('📰 v3211（2026-12-27）', '・任務自動尋路新增卡住看門狗：無進展自動重新規劃，仍卡住會停止並提示手動移動，不再無限頂牆。') + card('📰 v3210（2026-12-27）', '・切換背景／關閉頁面時立即存檔同步，手機被系統回收也不遺失進度。') + card('📰 v3209（2026-12-27）', '・HUD 頭像不再重複載入造成介面閃爍。') + card('📰 v3208（2026-12-27）', '・頂部 HUD 加上瀏海安全區間距，不再與手機系統列重疊。') + card('📰 v3207（2026-12-27）', '・修復<b>改密碼只改本機</b>：現在真的改雲端密碼（需輸入目前密碼，快速帳號預設 guest_pass），登出後用新密碼登入。') + card('📰 v3206（2026-12-27）', '・更強裝備提醒上移至技能列上方並縮短顯示，不再擋快捷鍵。') + card('📰 v3205（2026-12-27）', '・區域橫幅手機版縮小下移、顯示更短，不再蓋任務／血條；寵物站位拉開、標籤錯層，不與角色名字重疊。') + card('📰 v3204（2026-12-27）', '・修復聊天／搜尋打字時快捷鍵誤觸（開背包、喝藥、空白攻擊）與切換視窗後移動鍵卡住。') + card('📰 v3203（2026-12-27）', '・世界王介面收合後改為<b>小膠囊</b>（王名＋血量%＋倒數＋展開），不再遮住任務面板；收合偏好會記住。') + card('📰 v3202（2026-12-27）', '・「更多」選單依<b>分類分組</b>：裝備養成／寵物坐騎／角色成長／每日每週／社交公會／生活／其他，搜尋保留。') + card('📰 v3201（2026-12-27）', '・修復更新後雲端等級低於本機<b>不能登入</b>：存檔衝突不再擋登入，自動保留進度較高的角色並同步回雲端，本機角色也會匯入空欄位。') + card('📰 v3200（2026-12-27）', '・修復地圖拼接虛空（同圖鏡像延伸，不再拼鄰圖）、取消單機版（雲端連線遊玩、斷線自動重連）、公會擴充（成員名單／公告／申請審核／幹部權限／等級貢獻／倉庫）、點選玩家邀請組隊／公會／交易、精神與魅力六屬性進面板並實際生效、修復系統提醒彈窗開關點不動。') + card('📰 v3193（2026-12-27）', '・寵物起伏放緩、目標血條顯示數字血量。') + card('📰 v3190（2026-12-27）', '・修復地圖邊界接縫黑帶、鄰圖對齊與邊界道路銜接。') + card('📰 v3189（2026-12-27）', '・修復廣場空地不能走：廣場與主幹道放行、點到阻擋格自動改走最近空地。') + card('📰 v3188（2026-12-27）', '・修復怪物血條空了打不死：線上傷害合併送出不被限頻吞掉，低等怪血量下調。') + card('📰 v3187（2026-12-27）', '・修復人物一直彈跳：站立不跳、走路與坐騎只輕微起伏。') + card('📰 v3186（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3185（2026-12-27）', '・新增<b>🏰 公會捐獻</b>（更多選單，每日）。') +
         card('📰 v3184（2026-12-27）', '・新增<b>🐾 寵物心情</b>（更多選單，每日互動）。') +
         card('📰 v3183（2026-12-27）', '・新增<b>🐴 坐騎特訓</b>（更多選單，每日）。') +
@@ -20861,6 +20939,7 @@
     <div id="tradeFloatBody"></div>
   </div>
 
+      <div id="rightRail"><button id="railToggle" type="button" title="收合／展開右側圖示列">≡</button><button type="button" data-rail="bag" title="背包 (I)">🎒</button><button type="button" data-rail="quest" title="任務 (J)">📜</button><button type="button" data-rail="magic" title="魔法 (K)">✨</button><button type="button" data-rail="map" title="地圖 (N)">🗺️</button><button type="button" data-rail="more" title="更多功能">☰</button></div>
   <div id="mmoChatBox" class="collapsed">
     <div id="mmoChatHead">
       <span id="mmoChatTitle">💬 聊天（未連線）</span>
@@ -20891,7 +20970,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3327; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3335; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
