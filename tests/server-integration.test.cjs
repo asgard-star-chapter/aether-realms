@@ -279,6 +279,22 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     assert.ok(!recClosed.recruits.some(r => r.partyId === 'GUEST9'));
     guest.send({ type: 'party_leave' });
     await guest.take('partyState', m => m.partyId === null);
+    // Chat channels: world + party (both in RECRUIT1) + guild (create/apply/approve).
+    await delay(700);
+    socket.send({ type: 'chat', scope: 'world', text: '世界頻道測試' });
+    assert.equal((await socket2.take('chat', m => m.scope === 'world')).text, '世界頻道測試');
+    await delay(700);
+    socket.send({ type: 'chat', scope: 'party', text: '隊伍頻道測試' });
+    assert.equal((await socket2.take('chat', m => m.scope === 'party')).text, '隊伍頻道測試');
+    socket.send({ type: 'guild_create', name: '測試公會' });
+    await socket.take('guildState', m => m.guild && m.guild.name === '測試公會');
+    socket2.send({ type: 'guild_join', name: '測試公會' });
+    await delay(300);
+    socket.send({ type: 'guild_apply_review', targetName: '拍賣旅人', approve: true });
+    await socket2.take('guildState', m => m.guild && m.guild.name === '測試公會');
+    await delay(700);
+    socket.send({ type: 'guild_chat', text: '公會頻道測試' });
+    assert.equal((await socket2.take('chat', m => m.scope === 'guild')).text, '公會頻道測試');
     socket.send({ type: 'party_recruit_close' });
     await socket.take('partyRecruits');
     socket2.send({ type: 'party_leave' });
