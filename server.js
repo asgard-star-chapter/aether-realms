@@ -1279,6 +1279,10 @@ wss.on('connection', (ws) => {
       if (!mobs) return;
       const m = mobs.get(uid);
       if (!m || m.hp <= 0) return;
+      // v3254: accept client-reported mob position only within leash of home
+      // (mobs chase players away from spawn; static home pos rejected legit hits)
+      const _rgx = Number(msg.gx), _rgy = Number(msg.gy);
+      if (Number.isFinite(_rgx) && Number.isFinite(_rgy) && Math.hypot(_rgx - m.homeX, _rgy - m.homeY) <= 14 && Math.hypot(_rgx - p.gx, _rgy - p.gy) <= 9) { m.gx = _rgx; m.gy = _rgy; }
       if (Math.hypot(m.gx - p.gx, m.gy - p.gy) > 9) return; // range check
 
       let dmg = rawDmg, shieldBroken = false, phaseShield = false, enragedNow = false;
@@ -1304,7 +1308,7 @@ wss.on('connection', (ws) => {
       if (m.hp > 0) {
         broadcastRoom(p.roomKey, {
           type: 'mobUpdate', uid: m.uid, hp: m.hp, maxHp: m.maxHp,
-          shield: m.shield || 0, enraged: !!m.enraged, shieldBroken, phaseShield, enragedNow,
+          shield: m.shield || 0, enraged: !!m.enraged, shieldBroken, phaseShield, enragedNow, gx: m.gx, gy: m.gy, // v3255
           byId: p.id, dmg: rawDmg, isCrit: !!msg.isCrit,
         });
       } else {
