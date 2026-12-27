@@ -8478,13 +8478,13 @@
   // kite shield, sword, head/hair. Local and remote use the same rig.
   const VG_DIR8 = {
     s:  { face: 0,  eyeSep: 4.6, shieldX: -15, swordX: 15,  shoulder: 13, capeX: 0,  shieldW: 11 },
-    se: { face: 3,  eyeSep: 4.0, shieldX: -14, swordX: 15,  shoulder: 12, capeX: -3, shieldW: 10 },
-    e:  { face: 7,  eyeSep: 0,   shieldX: 13,  swordX: -13, shoulder: 8,  capeX: -8, shieldW: 7 },
+    se: { face: 4.5, eyeSep: 3.4, shieldX: -12, swordX: 16,  shoulder: 10.5, capeX: -4, shieldW: 9 },
+    e:  { face: 8,  eyeSep: 0,   shieldX: 14,  swordX: -14, shoulder: 7,  capeX: -9, shieldW: 6.5 },
     ne: { face: 4,  eyeSep: 0,   shieldX: -13, swordX: 14,  shoulder: 11, capeX: 2,  shieldW: 9, back: 1 },
     n:  { face: 0,  eyeSep: 0,   shieldX: -15, swordX: 15,  shoulder: 13, capeX: 0,  shieldW: 10, back: 1 },
     nw: { face: -4, eyeSep: 0,   shieldX: -14, swordX: 13,  shoulder: 11, capeX: -2, shieldW: 9, back: 1 },
-    w:  { face: -7, eyeSep: 0,   shieldX: -13, swordX: 13,  shoulder: 8,  capeX: 8,  shieldW: 7 },
-    sw: { face: -3, eyeSep: 4.0, shieldX: -15, swordX: 14,  shoulder: 12, capeX: 3,  shieldW: 10 }
+    w:  { face: -8, eyeSep: 0,   shieldX: -14, swordX: 14,  shoulder: 7,  capeX: 9,  shieldW: 6.5 },
+    sw: { face: -4.5, eyeSep: 3.4, shieldX: -16, swordX: 12,  shoulder: 10.5, capeX: 4,  shieldW: 9 }
   };
   const VG_FRAMES = {
     idle:   [ {bob:0,breath:0,shieldY:0,swordA:0,cape:0}, {bob:-0.6,breath:0.5,shieldY:-0.6,swordA:0.05,cape:1.2}, {bob:-1.1,breath:1,shieldY:-1.1,swordA:0.1,cape:2.2}, {bob:-0.6,breath:0.5,shieldY:-0.6,swordA:0.05,cape:1.2} ],
@@ -8514,13 +8514,17 @@
       const g = c.createLinearGradient(0, -40, 0, 2);
       g.addColorStop(0, '#2563eb'); g.addColorStop(1, '#1e3a8a');
       c.fillStyle = g; c.strokeStyle = outline; c.lineWidth = 1.2;
-      const w = over ? 17 : 15, cx = D.capeX;
+      const w = over ? 15.5 : 14, cx = D.capeX;
       c.beginPath();
-      c.moveTo(cx - w, -38); c.quadraticCurveTo(cx - w - 3 + capeSway, -18, cx - w + 2 + capeSway, 1);
-      c.quadraticCurveTo(cx, -4, cx + w - 2 + capeSway, 1);
-      c.quadraticCurveTo(cx + w + 3 + capeSway, -18, cx + w, -38);
+      c.moveTo(cx - w, -38); c.quadraticCurveTo(cx - w - 4 + capeSway, -20, cx - w - 1 + capeSway, -2);
+      c.quadraticCurveTo(cx - w * 0.55 + capeSway, 2.5, cx - w * 0.3 + capeSway, -2.5);
+      c.quadraticCurveTo(cx + capeSway, 2.5, cx + w * 0.3 + capeSway, -2.5);
+      c.quadraticCurveTo(cx + w * 0.55 + capeSway, 2.5, cx + w + 1 + capeSway, -2);
+      c.quadraticCurveTo(cx + w + 4 + capeSway, -20, cx + w, -38);
       c.quadraticCurveTo(cx, -43, cx - w, -38);
       c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = 'rgba(147,197,253,0.55)'; c.lineWidth = 1.1;
+      for (const fx of [-0.55, 0, 0.55]) { c.beginPath(); c.moveTo(cx + w * fx * 0.7, -36); c.quadraticCurveTo(cx + w * fx + capeSway, -18, cx + w * fx + capeSway, -3); c.stroke(); }
       c.strokeStyle = trim; c.lineWidth = 1.6;
       c.beginPath(); c.moveTo(cx - w + 3 + capeSway, -2); c.quadraticCurveTo(cx, -6, cx + w - 3 + capeSway, -2); c.stroke();
       c.restore();
@@ -8570,7 +8574,7 @@
     // arms: shoulder -> hand (shield arm / sword arm, walk counter-swing)
     const armSwing = action === 'walk' ? (P.arm || 0) : 0;
     const shieldHand = { x: D.shieldX, y: -27 + (P.shieldY || 0) };
-    const swordHand = { x: D.swordX, y: -27 - armSwing * 0.4 + (action === 'attack' ? -2 : 0) };
+    const swordHand = { x: D.swordX + (D.swordX >= 0 ? 2.5 : -2.5), y: -25 - armSwing * 0.4 + (action === 'attack' ? -3 : 0) }; // v3397 grip clear of torso
     const arm = (sx, hand) => {
       c.save(); c.lineCap = 'round';
       c.strokeStyle = '#60a5fa'; c.lineWidth = 6;
@@ -8591,13 +8595,14 @@
     const glowCol = o.weaponRarity === 'legend' ? '#facc15' : o.weaponRarity === 'rare' ? '#93c5fd' : '#e2e8f0';
     c.shadowColor = glowCol; c.shadowBlur = o.weaponRarity === 'legend' ? 9 : 3;
     c.fillStyle = '#f1f5f9'; c.strokeStyle = '#64748b'; c.lineWidth = 1.1;
-    c.beginPath(); c.moveTo(0, -2); c.lineTo(3.4, -24); c.lineTo(0, -31); c.lineTo(-3.4, -24); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(0, -2); c.lineTo(3.6, -27); c.lineTo(0, -35); c.lineTo(-3.6, -27); c.closePath(); c.fill(); c.stroke();
     c.shadowBlur = 0;
     c.strokeStyle = '#92400e'; c.lineWidth = 3.2; c.lineCap = 'round';
     c.beginPath(); c.moveTo(0, -1); c.lineTo(0, 7); c.stroke();
     c.strokeStyle = trim; c.lineWidth = 3;
     c.beginPath(); c.moveTo(-5.5, -1); c.lineTo(5.5, -1); c.stroke();
     c.fillStyle = '#2563eb'; c.beginPath(); c.arc(0, 8, 2.2, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#fbbf24'; c.strokeStyle = outline; c.lineWidth = 1; c.beginPath(); c.arc(0, 2.5, 3.4, 0, Math.PI * 2); c.fill(); c.stroke(); // v3397 gauntlet over grip
     if (action === 'attack' && frame === 2) { // impact arc
       c.save(); c.globalAlpha = 0.55; c.strokeStyle = '#fef08a'; c.lineWidth = 3;
       c.beginPath(); c.arc(0, -14, 26, -1.9, -0.4); c.stroke(); c.restore();
@@ -20862,6 +20867,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3396–v3398（2026-12-28）', '・<b>聖盾逐格實機修正</b>：斜向/側向朝向加強（臉與肩寬、盾劍位置更側）、背面披風改收腰波浪下襬＋摺線（不再是整片矩形）、劍手外移加長劍身、護手套蓋住握柄，握劍更清楚。') +
         card('📰 v3393–v3395（2026-12-28）', '・<b>聖盾戰士逐格動畫第一批</b>：八方向（正/斜/側/背各有自己的臉、盾、劍、披風位置，不用整圖翻轉）× 待機4幀/走路6幀/普攻4幀（蓄力→揮擊→命中→收招）/受傷2幀/施法2幀，劍握在手上跟著幀揮動、盾牌披風盔甲頭髮分層；自己與同屏其他玩家的聖盾戰士用同一套。・<b>雙人同屏複驗</b>：雙帳號線上實測互看位置/移動/外觀（髮型髮色武器翅膀披風光環鎧甲瞳色坐騎寵物稱號血量）/揮擊/表情/聊天/跨圖離開，14/14 通過。') +
         card('📰 v3390–v3392（2026-12-28）', '・<b>遠端鎧甲紋章與瞳色同步</b>：同地圖玩家看得到對方鎧甲紋章（依稀有度變色）與瞳色，欄位經伺服器白名單與顏色格式驗證。') +
         card('📰 v3387–v3389（2026-12-28）', '・<b>遠端翅膀／披風／光環同步</b>：同地圖玩家看得到對方翅膀拍動、披風與腳下幻化光環（依稀有度變色），外觀欄位經伺服器白名單與顏色格式驗證。') +
@@ -21422,7 +21428,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3395; // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3398; // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
