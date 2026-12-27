@@ -322,6 +322,7 @@ function publicState(p) {
     partyId: p.partyId || null, guildName: p.guildName || null, hpPct: Number.isFinite(p.hpPct) ? p.hpPct : 100, // v3198/v3378
     riding: !!p.riding, mountId: p.mountId || '', festTitle: p.festTitle || '', // v3381
     petId: p.petId || '', petName: p.petName || '', // v3384
+    wingRarity: p.wingRarity || '', cloakRarity: p.cloakRarity || '', auraColor: p.auraColor || '', // v3387
   };
 }
 function publicMob(m) {
@@ -1332,6 +1333,9 @@ wss.on('connection', (ws) => {
       if (typeof msg.festTitle === 'string') p.festTitle = cleanText(msg.festTitle, 24);
       if (['lumi','fox','penguin','star_fairy','forest_sprite','thunder_fox','shadow_fox','aurora_penguin','royal_penguin','tiger'].includes(msg.petId)) p.petId = msg.petId; else if (msg.petId === '') p.petId = ''; // v3384
       if (typeof msg.petName === 'string') p.petName = cleanText(msg.petName, 12);
+      if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.wingRarity)) p.wingRarity = msg.wingRarity; else if (msg.wingRarity === '') p.wingRarity = ''; // v3387
+      if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.cloakRarity)) p.cloakRarity = msg.cloakRarity; else if (msg.cloakRarity === '') p.cloakRarity = '';
+      if (/^#[0-9a-f]{6}$/i.test(msg.auraColor || '')) p.auraColor = msg.auraColor; else if (msg.auraColor === '') p.auraColor = '';
       if (Number.isFinite(Number(msg.hpPct))) { // v3378 hp sync + throttled party refresh
         const _hp = Math.max(0, Math.min(100, Math.round(Number(msg.hpPct))));
         const _changed = Math.abs(_hp - (p.hpPct ?? 100)) >= 2;

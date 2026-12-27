@@ -19139,6 +19139,7 @@
         ex.hpPct = Number.isFinite(Number(data.hpPct)) ? Math.max(0, Math.min(100, Number(data.hpPct))) : (ex.hpPct ?? 100); // v3378
         ex.riding = !!data.riding; ex.mountId = data.mountId || ''; ex.festTitle = data.festTitle || ''; // v3381
         ex.petId = data.petId || ''; ex.petName = data.petName || ''; // v3384
+        ex.wingRarity = data.wingRarity || ''; ex.cloakRarity = data.cloakRarity || ''; ex.auraColor = /^#[0-9a-f]{6}$/i.test(data.auraColor || '') ? data.auraColor : ''; // v3387
     } else {
       remotePlayers.set(data.id, {
         id: data.id,
@@ -19161,6 +19162,7 @@
         guildName: data.guildName || '', emote: '', emoteTimer: 0, hpPct: Number.isFinite(Number(data.hpPct)) ? Math.max(0, Math.min(100, Number(data.hpPct))) : 100, // v3376/v3378
         riding: !!data.riding, mountId: data.mountId || '', festTitle: data.festTitle || '', // v3381
         petId: data.petId || '', petName: data.petName || '', petGx: Number(data.gx) || 8, petGy: Number(data.gy) || 8, // v3384
+        wingRarity: data.wingRarity || '', cloakRarity: data.cloakRarity || '', auraColor: /^#[0-9a-f]{6}$/i.test(data.auraColor || '') ? data.auraColor : '', // v3387
         bubble: null
       });
     }
@@ -19211,7 +19213,8 @@
         helmetRarity: player.equip?.helmet?.rarity || '',
         hpPct: player.maxHp > 0 ? Math.max(0, Math.min(100, Math.round(player.hp / player.maxHp * 100))) : 100, // v3378
         riding: !!player.riding, mountId: player.activeMount || '', festTitle: player.festTitle || '', // v3381
-        petId: player.activePet || '', petName: (player.petCustomNames && player.petCustomNames[player.activePet]) || '' // v3384 remote pet sync
+        petId: player.activePet || '', petName: (player.petCustomNames && player.petCustomNames[player.activePet]) || '', // v3384 remote pet sync
+        wingRarity: player.equip?.wing?.rarity || '', cloakRarity: player.equip?.cloak?.rarity || '', auraColor: player.auraColor || '' // v3387 remote wing/cloak/aura sync
       });
     }
   }
@@ -19224,6 +19227,13 @@
           const pos = gridToIso(rp.gx, rp.gy);
           const _rpMount = (rp.riding && typeof MOUNTS_BY_ID !== 'undefined') ? MOUNTS_BY_ID[rp.mountId] : null; // v3381
           if (_rpMount && typeof drawMountIso === 'function') { try { drawMountIso(ctx, pos.x, pos.y + 4, _rpMount, null, performance.now() / 1000, !!rp.isMoving, 0, rp.dir || 'down'); } catch (e) {} }
+          try { // v3388 remote aura/wing/cloak behind body
+            if (rp.auraColor) { ctx.save(); ctx.strokeStyle = rp.auraColor; ctx.globalAlpha = 0.75; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(pos.x, pos.y + 6, 26, 9, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+            ctx.save(); ctx.translate(pos.x, pos.y + (_rpMount ? -13 : 0));
+            if (rp.wingRarity && typeof drawWingLayer === 'function') drawWingLayer(ctx, { rarity: rp.wingRarity });
+            if (rp.cloakRarity && typeof drawCloakLayer === 'function') drawCloakLayer(ctx, { rarity: rp.cloakRarity });
+            ctx.restore();
+          } catch (e) {}
           drawChibi4Dir(ctx, pos.x, pos.y + (_rpMount ? -13 : 0), rp.cls || 'vanguard', rp.dir || 'down', rp.walkAnim || 0, rp.swingAnim || 0, 0, 0.96, 'none', rp.castAnim || 0, rp.castColor || '#f5d68a');
           // v3247 remote paper-doll: hair accessory + weapon icon + helmet tint
           try {
@@ -20625,6 +20635,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3387–v3389（2026-12-28）', '・<b>遠端翅膀／披風／光環同步</b>：同地圖玩家看得到對方翅膀拍動、披風與腳下幻化光環（依稀有度變色），外觀欄位經伺服器白名單與顏色格式驗證。') +
         card('📰 v3384–v3386（2026-12-28）', '・<b>遠端寵物同步</b>：同地圖玩家身邊看得到對方出戰寵物跟隨（顯示自訂寵物名），寵物種類經伺服器白名單驗證。') +
         card('📰 v3381–v3383（2026-12-28）', '・<b>遠端坐騎與稱號同步</b>：同地圖玩家騎乘時看得到對方坐騎（角色抬升騎乘姿勢），名牌上方顯示對方👑稱號；坐騎種類經伺服器白名單驗證。') +
         card('📰 v3378–v3380（2026-12-27）', '・<b>真人隊友血條同步</b>：同地圖玩家名牌下顯示血量條（綠／黃／紅依血量），同步隊伍面板每位隊員顯示即時血量%與血條，打王組隊看得到隊友狀態。') +
@@ -21182,7 +21193,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3386; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3389; // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
