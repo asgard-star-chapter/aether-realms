@@ -806,7 +806,10 @@ function serveStatic(req, res, pathname) {
     const ae = String(req.headers['accept-encoding'] || '');
     const wantsBr = /\bbr\b/.test(ae) && entry.type.startsWith('text/') && typeof zlib.brotliCompressSync === 'function'; // v3300 brotli preferred
     const wantsGzip = !wantsBr && /gzip/.test(ae) && entry.type.startsWith('text/');
-    const headers = { 'Content-Type': entry.type, 'Cache-Control': entry.cache, 'X-Content-Type-Options': 'nosniff', 'Vary': 'Accept-Encoding' };
+    const encTag = wantsBr ? '-br' : wantsGzip ? '-gz' : '';
+    const etag = '"' + stat.size + '-' + Math.floor(stat.mtimeMs) + encTag + '"'; // v3303 ETag: unchanged build revalidates with 304 instead of full re-download
+    const headers = { 'Content-Type': entry.type, 'Cache-Control': entry.cache, 'X-Content-Type-Options': 'nosniff', 'Vary': 'Accept-Encoding', 'ETag': etag };
+    if (String(req.headers['if-none-match'] || '').split(',').map((t) => t.trim().replace(/^W\//, '')).includes(etag)) { res.writeHead(304, headers); res.end(); return; }
     if (wantsBr || wantsGzip) {
       const enc = wantsBr ? 'br' : 'gzip';
       const key = enc + ':' + entry.file + ':' + stat.mtimeMs + ':' + stat.size;
