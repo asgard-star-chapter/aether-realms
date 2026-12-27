@@ -231,6 +231,16 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     await socket2.take('auctionCancelled');
     c2 = (await request('/api/character', { token: secondUser.data.token })).data.character.characters[0];
     assert.equal(c2.inventory[0].uid, 'econ-1');
+    // Locked item cannot be auction-listed server-side (v3444).
+    const c2meta = (await request('/api/character', { token: secondUser.data.token })).data;
+    const lockSave = await request('/api/character', { token: secondUser.data.token, body: {
+      data: { __isRoster: true, activeCharSlot: 0, characters: [{ name: '拍賣旅人', classId: 'mage', lv: 5, gold: c2.gold, inventory: [item], lockedUids: ['econ-1'] }] },
+      expectedUpdatedAt: c2meta.updatedAt } });
+    assert.equal(lockSave.status, 200);
+    socket2.send({ type: 'auction_create', item, price: 200 });
+    await socket2.take('error', e => /鎖定裝備不可上架/.test(e.message));
+    c2 = (await request('/api/character', { token: secondUser.data.token })).data.character.characters[0];
+    assert.equal(c2.inventory[0].uid, 'econ-1');
     // Server-authoritative boss drop roll: legend only for the killer.
     socket.send({ type: 'seed_mobs', seedMobs: [{ uid: 'boss-test-1', type: 'testboss', name: '測試王', lv: 5, gx: 18, gy: 18, hp: 100, maxHp: 100, isBoss: true, exp: 50, gold: 30, faith: 2 }] });
     await socket.take('mobSnapshot', m => m.mobs.some(x => x.uid === 'boss-test-1'));
