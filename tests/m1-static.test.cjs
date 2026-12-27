@@ -569,7 +569,7 @@ test('rotating world events (v3114)', () => {
   assert.match(index, /data-mm="wevent"/);
   assert.match(index, /const WORLD_EVENTS = \[/);
   assert.match(index, /worldEventClaimed: player\.worldEventClaimed/);
-  assert.match(index, /APP_RES_VERSION = 3126/);
+  assert.match(index, /APP_RES_VERSION = 3132/);
 });
 
 test('guild name persisted (v3115)', () => {
@@ -601,7 +601,7 @@ test('escort caravan daily (v3120)', () => {
   assert.match(index, /data-mm="escort"/);
   assert.match(index, /function openEscortModal/);
   assert.match(index, /escort: player\.escort/);
-  assert.match(index, /APP_RES_VERSION = 3126/);
+  assert.match(index, /APP_RES_VERSION = 3132/);
 });
 
 test('aura transmog drawn and persisted (v3121)', () => {
@@ -634,5 +634,36 @@ test('title collection equip (v3126)', () => {
   assert.match(index, /data-mm="titles"/);
   assert.match(index, /const TITLES = \[/);
   assert.match(index, /player\.festTitle = t\.name/);
-  assert.match(index, /APP_RES_VERSION = 3126/);
+  assert.match(index, /APP_RES_VERSION = 3132/);
+});
+
+test('weekly guild war (v3127)', () => {
+  assert.match(index, /data-mm="gwar"/);
+  assert.match(index, /function openGuildWarModal/);
+  assert.match(index, /guildWar: player\.guildWar/);
+});
+test('mount race daily (v3128)', () => {
+  assert.match(index, /data-mm="race"/);
+  assert.match(index, /function openRaceModal/);
+  assert.match(index, /race: player\.race/);
+});
+test('shard exchange (v3129)', () => {
+  assert.match(index, /data-mm="exchange"/);
+  assert.match(index, /data-exchange="shard2dia"/);
+});
+test('life contest milestones (v3130)', () => {
+  assert.match(index, /data-mm="lifecontest"/);
+  assert.match(index, /const LIFE_CONTEST = \[/);
+  assert.match(index, /lifeContestClaimed: Array\.isArray\(player\.lifeContestClaimed\)/);
+});
+test('monthly card with game diamonds (v3131)', () => {
+  assert.match(index, /data-mm="monthly"/);
+  assert.match(index, /function openMonthlyCardModal\(\)/);
+  assert.match(index, /monthlyCard: player\.monthlyCard/);
+});
+test('daily lucky wheel (v3132)', () => {
+  assert.match(index, /data-mm="wheel"/);
+  assert.match(index, /function openWheelModal/);
+  assert.match(index, /wheel: player\.wheel/);
+  assert.match(index, /APP_RES_VERSION = 3132/);
 });
