@@ -8154,7 +8154,8 @@
     let nearNpc = null;
     for (const n of map.npcs) if (Math.hypot(player.gx - n.gx, player.gy - n.gy) < 1.85) nearNpc = n;
     const pEl = document.getElementById('interactPrompt');
-    if (_pendingNpcId && nearNpc && nearNpc.id === _pendingNpcId && !modalOpen) { _pendingNpcId = null; player.moveTarget = null; interactNpc(nearNpc); } // v3353 arrived
+    if (_pendingNpcId && !modalOpen) { const _pn = (map.npcs || []).find(n => n.id === _pendingNpcId);
+      if (_pn && Math.hypot(player.gx - _pn.gx, player.gy - _pn.gy) < 2.3) { _pendingNpcId = null; player.moveTarget = null; interactNpc(_pn); } } // v3354 arrived
     if (nearNpc && !modalOpen) {
       pEl.classList.remove('hidden');
       document.getElementById('interactPromptText').textContent = `與 ${nearNpc.name} 對話`;
@@ -14224,9 +14225,13 @@
     try { advanceBounty(kind, n); } catch (e) {} // v3103
     if (kind === 'kills') { try { const _gq = ensureGuildQuest(); _gq.kills = (Number(_gq.kills) || 0) + n; } catch (e) {} } // v3113
     const achReady = ACHIEVEMENTS.filter(a => a.kind === kind && achProgress(a) >= a.target && !player.achClaimed.includes(a.id));
-    if (achReady.length) toast(`🏆 成就達成：${achReady.map(a => a.name).join('、')}（任務→成就領獎）`, '#fde047');
+    window.__achToasted = window.__achToasted || new Set(); // v3355 toast once per session, not every kill
+    const _achNew = achReady.filter(a => !window.__achToasted.has(a.id)); _achNew.forEach(a => window.__achToasted.add(a.id));
+    if (_achNew.length) toast(`🏆 成就達成：${_achNew.map(a => a.name).join('、')}（任務→成就領獎）`, '#fde047');
     const ready = DAILY_QUESTS.filter(q => q.kind === kind && d[kind] >= q.target && !d.claimed.includes(q.id));
-    if (ready.length) toast(`🌅 每日任務可領獎：${ready.map(q => q.text).join('、')}（任務→每日）`, '#fde047');
+    window.__dailyToasted = window.__dailyToasted || new Set(); // v3355
+    const _dailyNew = ready.filter(q => !window.__dailyToasted.has(q.id)); _dailyNew.forEach(q => window.__dailyToasted.add(q.id));
+    if (_dailyNew.length) toast(`🌅 每日任務可領獎：${_dailyNew.map(q => q.text).join('、')}（任務→每日）`, '#fde047');
   }
 
   // ===== v3227 經驗祝福 =====
@@ -17302,9 +17307,12 @@
       const map = MAPS[currentMapId];
 
       for (const n of map.npcs) {
-        if (Math.hypot(gx - n.gx, gy - n.gy) < 0.9) { // v3353 click NPC: open if near, else walk there and auto-open
+        if (Math.hypot(gx - n.gx, gy - n.gy) < 1.5) { // v3354 wider hit area (sprite body sits above grid point)
           if (Math.hypot(player.gx - n.gx, player.gy - n.gy) < 2.2) interactNpc(n);
-          else { _pendingNpcId = n.id; if (autoQuest) stopAutoQuest(); player.moveTarget = { gx: n.gx, gy: n.gy }; toast(`🚶 前往與 ${n.name} 對話…`, '#fde68a'); }
+          else { _pendingNpcId = n.id; if (autoQuest) stopAutoQuest();
+            const _dx = player.gx - n.gx, _dy = player.gy - n.gy, _dl = Math.hypot(_dx, _dy) || 1; // stand beside NPC, not on its blocked tile
+            player.moveTarget = { gx: n.gx + (_dx / _dl) * 1.3, gy: n.gy + (_dy / _dl) * 1.3 };
+            toast(`🚶 前往與 ${n.name} 對話…`, '#fde68a'); }
           return;
         }
       }
@@ -21060,7 +21068,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3353; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3355; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
