@@ -249,11 +249,20 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     await once(guest.ws, 'open');
     guest.send({ type: 'join', name: '訪客甲', cls: 'vanguard', mapId: 'town', channel: 1 });
     await guest.take('welcome');
-    // v3093: seed hardening — excess bosses demoted, coords clamped to map bounds.
-    guest.send({ type: 'move', mapId: 'seedtest', channel: 3, gx: 999, gy: -5, seedMobs: [1,2,3,4,5].map(i => ({ uid: 'fake-boss-' + i, type: 'x', name: '偽王' + i, lv: 5, gx: 999, gy: -5, hp: 100, maxHp: 100, isBoss: true, exp: 1, gold: 1, faith: 1 })) });
-    const seedSnap = await guest.take('snapshot', m => Array.isArray(m.mobs) && m.mobs.length === 5);
-    assert.equal(seedSnap.mobs.filter(m => m.isBoss).length, 2);
-    assert.ok(seedSnap.mobs.every(m => m.gx >= 0 && m.gx <= 40 && m.gy >= 0 && m.gy <= 40));
+    // v3291: server spawns shared monsters; forged client seed is ignored.
+    guest.send({ type: 'move', mapId: 'meadow', channel: 3, gx: 18, gy: 18, seedMobs: [1,2,3,4,5].map(i => ({ uid: 'fake-boss-' + i, type: 'x', name: '偽王' + i, lv: 5, gx: 999, gy: -5, hp: 100, maxHp: 100, isBoss: true, exp: 99999, gold: 99999, faith: 999 })) });
+    const seedSnap = await guest.take('snapshot', m => m.mapId === 'meadow' && Array.isArray(m.mobs) && m.mobs.length > 0);
+    assert.equal(seedSnap.mobs.length, 76); // 32 slime + 26 shroom + 18 sprite
+    assert.ok(seedSnap.mobs.every(m => String(m.uid).startsWith('s_meadow_')));
+    assert.ok(!seedSnap.mobs.some(m => m.isBoss));
+    assert.ok(seedSnap.mobs.every(m => m.gx >= 0 && m.gx <= 36 && m.gy >= 0 && m.gy <= 36));
+    // Legacy unknown-map seed still capped: excess bosses demoted, coords clamped.
+    guest.send({ type: 'move', mapId: 'seedtest', channel: 3, gx: 18, gy: 18 });
+    await guest.take('snapshot', m => m.mapId === 'seedtest');
+    guest.send({ type: 'seed_mobs', seedMobs: [1,2,3,4,5].map(i => ({ uid: 'fake-boss-' + i, type: 'x', name: '偽王' + i, lv: 5, gx: 999, gy: -5, hp: 100, maxHp: 100, isBoss: true, exp: 1, gold: 1, faith: 1 })) });
+    const legacySnap = await guest.take('mobSnapshot', m => Array.isArray(m.mobs) && m.mobs.length === 5);
+    assert.equal(legacySnap.mobs.filter(m => m.isBoss).length, 2);
+    assert.ok(legacySnap.mobs.every(m => m.gx >= 0 && m.gx <= 40 && m.gy >= 0 && m.gy <= 40));
     guest.send({ type: 'move', mapId: 'town', channel: 1, gx: 18, gy: 18 });
     // Party recruit board: open, list, join from list, minLv gate.
     socket.send({ type: 'party_join', partyId: 'RECRUIT1' });
