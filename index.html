@@ -7967,7 +7967,7 @@
     const _activePetsNow = getActivePets();
     const _activePetCount = Math.max(1, _activePetsNow.length);
     const pLvNow = player.petLevels[player.activePet] || 1;
-    const _petLootOn = (player.petAutoLoot !== false) && (autoHuntCfg.autoLootPet !== false);
+    const _petLootOn = (player.petAutoLoot !== false) && (autoHuntCfg.autoLootPet !== false) && !modalOpen; // v3365 pet loot pauses while panel open
     const lootRadius = 11.5 + pLvNow * 0.65 + (_activePetCount - 1) * 2.5;
     let lootTarget = null;
     if (_petLootOn && drops.length > 0) {
@@ -8052,7 +8052,7 @@
     if (petSkillCd > 0) petSkillCd = Math.max(0, petSkillCd - dt);
     if (petAssist && !map.safe && petSkillCd <= 0 && entities.length > 0 && !modalOpen) castPetSkill(true); // v3364 panel open always pauses pet assist
     if (pet.atkTimer > 0) pet.atkTimer -= dt;
-    else if (!map.safe && entities.length > 0) {
+    else if (!map.safe && entities.length > 0 && !modalOpen) { // v3365 pet basic attack pauses while panel open
       const nm = findNearest(4.2);
       if (nm) {
         const pd = PETS[player.activePet] || PETS.lumi;
@@ -21100,7 +21100,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3364; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3365; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
