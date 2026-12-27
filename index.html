@@ -19136,6 +19136,7 @@
         ex.name = data.name || ex.name; ex.guildName = data.guildName || ''; // v3198
         ex.dir8 = data.dir8 || ex.dir8 || 's'; ex.hairStyle = data.hairStyle || ex.hairStyle || 'bow'; ex.hairColor = data.hairColor || ex.hairColor || '#f472b6'; // v3371 remote appearance actually stored
         ex.weaponIcon = data.weaponIcon || ''; ex.weaponRarity = data.weaponRarity || ''; ex.helmetRarity = data.helmetRarity || ''; // v3371
+        ex.hpPct = Number.isFinite(Number(data.hpPct)) ? Math.max(0, Math.min(100, Number(data.hpPct))) : (ex.hpPct ?? 100); // v3378
     } else {
       remotePlayers.set(data.id, {
         id: data.id,
@@ -19155,7 +19156,7 @@
         castColor: '#f5d68a',
         dir8: data.dir8 || 's', hairStyle: data.hairStyle || 'bow', hairColor: data.hairColor || '#f472b6', // v3371
         weaponIcon: data.weaponIcon || '', weaponRarity: data.weaponRarity || '', helmetRarity: data.helmetRarity || '', // v3371
-        guildName: data.guildName || '', emote: '', emoteTimer: 0, // v3376 guild name on first sight
+        guildName: data.guildName || '', emote: '', emoteTimer: 0, hpPct: Number.isFinite(Number(data.hpPct)) ? Math.max(0, Math.min(100, Number(data.hpPct))) : 100, // v3376/v3378
         bubble: null
       });
     }
@@ -19202,7 +19203,8 @@
         isRunning: !!player.isRunning,
         hairStyle: player.hairStyle || 'bow', hairColor: player.hairColor || '#f472b6', // v3247
         weaponIcon: player.equip?.weapon?.icon || '', weaponRarity: player.equip?.weapon?.rarity || '',
-        helmetRarity: player.equip?.helmet?.rarity || ''
+        helmetRarity: player.equip?.helmet?.rarity || '',
+        hpPct: player.maxHp > 0 ? Math.max(0, Math.min(100, Math.round(player.hp / player.maxHp * 100))) : 100 // v3378 party/remote hp sync
       });
     }
   }
@@ -19235,6 +19237,11 @@
           ctx.strokeText(`Lv.${rp.lv} ${rp.name}`, pos.x, _rpY);
           ctx.fillText(`Lv.${rp.lv} ${rp.name}`, pos.x, _rpY);
           if (rp.guildName) { ctx.font = 'bold 9px "Microsoft JhengHei", sans-serif'; ctx.fillStyle = '#fde68a'; ctx.strokeText(`🏰 ${rp.guildName}`, pos.x, _rpY - 11); ctx.fillText(`🏰 ${rp.guildName}`, pos.x, _rpY - 11); } // v3247
+          { // v3379 remote hp bar under nameplate
+            const _hp = Math.max(0, Math.min(100, Number(rp.hpPct ?? 100)));
+            ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(20,16,8,0.75)'; ctx.fillRect(pos.x - 22, _rpY + 3, 44, 4);
+            ctx.fillStyle = _hp > 50 ? '#4ade80' : _hp > 25 ? '#facc15' : '#f87171'; ctx.fillRect(pos.x - 21, _rpY + 4, 42 * _hp / 100, 2); ctx.restore();
+          }
           if (rp.emote && rp.emoteTimer > 0) { // v3376 remote emote bubble
             ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(255,251,235,0.95)'; ctx.strokeStyle = '#b45309'; ctx.lineWidth = 1.4;
             ctx.beginPath(); ctx.arc(pos.x, pos.y - 92, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -19302,7 +19309,7 @@
              <button id="mmoPartyLeaveBtn" type="button" class="mini-btn amber" style="padding:2px 7px;font-size:10px;">退隊</button>
            </div>
            <div style="margin-top:3px;color:#5c431f;line-height:1.45;">
-             ${mmoPartyMembers.map(pm => `${escapeMmoHtml(pm.name)} Lv.${pm.lv} · ${pm.channel}線(${escapeMmoHtml(pm.mapId)})`).join(' ｜ ') || '等待隊友加入...'}
+             ${mmoPartyMembers.map(pm => { const _h = Math.max(0, Math.min(100, Number(pm.hpPct ?? 100))); return `<div style="display:flex;align-items:center;gap:6px;"><span style="min-width:110px;">${escapeMmoHtml(pm.name)} Lv.${pm.lv} · ${pm.channel}線</span><span style="flex:1;height:7px;background:#e7dcc3;border-radius:4px;overflow:hidden;"><span style="display:block;height:100%;width:${_h}%;background:${_h > 50 ? '#22c55e' : _h > 25 ? '#eab308' : '#ef4444'};"></span></span><span>${_h}%</span></div>`; }).join('') || '等待隊友加入...'} // v3379 party hp bars
            </div>
          </div>`
       : `<div style="display:flex;gap:6px;margin-top:4px;">
@@ -20600,6 +20607,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3378–v3380（2026-12-27）', '・<b>真人隊友血條同步</b>：同地圖玩家名牌下顯示血量條（綠／黃／紅依血量），同步隊伍面板每位隊員顯示即時血量%與血條，打王組隊看得到隊友狀態。') +
         card('📰 v3375–v3377（2026-12-27）', '・修復<b>同屏玩家看不到別人攻擊</b>：揮擊／施法動作同步先前只有接收端、從未送出，現在普攻、技能、魔法、世界王攻擊同地圖玩家都看得到動作與施法顏色。・<b>表情同步</b>：表情氣球與虛晃打招呼其他玩家也看得到（伺服器白名單＋限頻防洗版）；遠端玩家首次出現即顯示公會名。') +
         card('📰 v3374（2026-12-27）', '・修復遠端玩家移動狀態同步（伺服器註解吞掉 isMoving/isRunning，同屏玩家走路動畫恢復）。') +
         card('📰 v3371–v3373（2026-12-27）', '・修復遠端玩家外觀同步（髮型/髮色/武器圖示/頭盔稀有度/八方向先前未寫入，同屏玩家不再全是蝴蝶結粉髮）；主角走路步態（交替腳步影＋步幅壓縮）與施法浮起。') +
@@ -21154,7 +21162,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3377; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3380; // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {

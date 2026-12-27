@@ -319,7 +319,7 @@ function publicState(p) {
     dir: p.dir, dir8: p.dir8 || 's', isMoving: p.isMoving, isRunning: p.isRunning, // v3374 comment no longer swallows movement fields
     hairStyle: p.hairStyle, hairColor: p.hairColor,
     weaponIcon: p.weaponIcon || '', weaponRarity: p.weaponRarity || '', helmetRarity: p.helmetRarity || '', // v3247
-    partyId: p.partyId || null, guildName: p.guildName || null, // v3198
+    partyId: p.partyId || null, guildName: p.guildName || null, hpPct: Number.isFinite(p.hpPct) ? p.hpPct : 100, // v3198/v3378
   };
 }
 function publicMob(m) {
@@ -446,7 +446,7 @@ function sendPartyState(partyId) {
   const members = [];
   for (const pid of set) {
     const mp = players.get(pid);
-    if (mp) members.push({ id: mp.id, name: mp.name, cls: mp.cls, lv: mp.lv, channel: mp.channel, mapId: mp.mapId });
+    if (mp) members.push({ id: mp.id, name: mp.name, cls: mp.cls, lv: mp.lv, channel: mp.channel, mapId: mp.mapId, hpPct: Number.isFinite(mp.hpPct) ? mp.hpPct : 100 }); // v3378
   }
   const pkt = { type: 'partyState', partyId, members };
   for (const pid of set) { const mp = players.get(pid); if (mp) send(mp.ws, pkt); }
@@ -1325,6 +1325,12 @@ wss.on('connection', (ws) => {
       if (['common','fine','rare','legend'].includes(msg.weaponRarity)) p.weaponRarity = msg.weaponRarity; else if (msg.weaponRarity === '') p.weaponRarity = '';
       if (['common','fine','rare','legend'].includes(msg.helmetRarity)) p.helmetRarity = msg.helmetRarity; else if (msg.helmetRarity === '') p.helmetRarity = '';
       if (msg.name) p.name = cleanText(msg.name, 18) || p.name;
+      if (Number.isFinite(Number(msg.hpPct))) { // v3378 hp sync + throttled party refresh
+        const _hp = Math.max(0, Math.min(100, Math.round(Number(msg.hpPct))));
+        const _changed = Math.abs(_hp - (p.hpPct ?? 100)) >= 2;
+        p.hpPct = _hp;
+        if (_changed && p.partyId && _now - (p.lastPartyHpAt || 0) >= 1000) { p.lastPartyHpAt = _now; sendPartyState(p.partyId); }
+      }
 
       if (nextRoom !== p.roomKey) {
         if (nextCh !== p.channel && countChannel(nextCh) >= MAX_PER_CHANNEL) {
