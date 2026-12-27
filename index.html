@@ -9407,6 +9407,7 @@
     ctx.fillStyle = s0; ctx.fillRect(0, 0, viewW, Math.ceil(viewH * 0.34));
     ctx.fillStyle = s1; ctx.fillRect(0, Math.floor(viewH * 0.34), viewW, Math.ceil(viewH * 0.36));
     ctx.fillStyle = s2; ctx.fillRect(0, Math.floor(viewH * 0.70), viewW, Math.ceil(viewH * 0.32));
+    if (typeof drawWeatherOverlay === 'function') drawWeatherOverlay(); // v3151
 
     // Subtle Norse Aurora Borealis ribbons on mythic/polar realms
     const auroraMap = {
@@ -11389,6 +11390,7 @@
           activity: typeof openActivityModal === 'function' ? openActivityModal : null, // v3145
           screenshot: typeof downloadScreenshot === 'function' ? downloadScreenshot : null, // v3147
           backup: typeof exportSaveBackup === 'function' ? exportSaveBackup : null, // v3148
+          battlestats: typeof openBattleStatsModal === 'function' ? openBattleStatsModal : null, // v3152
           account: typeof openAccountModal === 'function' ? openAccountModal : null,
           guide: typeof openGuideModal === 'function' ? openGuideModal : null,
           appear: typeof openAppearanceModal === 'function' ? openAppearanceModal : null
@@ -13326,6 +13328,64 @@
     } catch (e) { toast('匯出失敗', '#fca5a5'); }
   }
 
+
+  // v3151 天氣與晝夜：依台北時間晝夜色調＋地圖天氣粒子（可開關，存檔）
+  function weatherKindForMap(id) {
+    if (['frost','r_niflheim','r_jotunheim'].includes(id)) return 'snow';
+    if (['meadow','skyforest','mirrorvale','r_vanaheim','r_alfheim','yggdrasil'].includes(id)) return 'petal';
+    if (['volcano','r_muspelheim','solarforge','eternal'].includes(id)) return 'ember';
+    if (['stormpeak','abysssea'].includes(id)) return 'rain';
+    return 'sparkle';
+  }
+  function drawWeatherOverlay() {
+    if (player.weatherOn === false) return;
+    try {
+      const hr = Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Taipei',hour:'2-digit',hour12:false}).format(new Date()));
+      const night = (hr >= 19 || hr < 6), dusk = (hr >= 17 && hr < 19) || (hr >= 6 && hr < 8);
+      if (night) { ctx.fillStyle = 'rgba(24,32,72,0.20)'; ctx.fillRect(0,0,viewW,viewH); }
+      else if (dusk) { ctx.fillStyle = 'rgba(249,115,22,0.10)'; ctx.fillRect(0,0,viewW,viewH); }
+      const kind = weatherKindForMap(currentMapId);
+      const n = 42;
+      for (let i = 0; i < n; i++) {
+        const seed = i * 137.5;
+        const x = ((seed + globalTime * (kind === 'rain' ? 260 : 34)) % (viewW + 40)) - 20;
+        const y = ((seed * 1.7 + globalTime * (kind === 'rain' ? 420 : kind === 'ember' ? -46 : 58)) % (viewH + 40) + viewH + 40) % (viewH + 40) - 20;
+        ctx.save();
+        if (kind === 'rain') { ctx.strokeStyle = 'rgba(186,230,253,0.55)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x-4,y+13); ctx.stroke(); }
+        else if (kind === 'snow') { ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(x,y,1.8+(i%3)*0.7,0,Math.PI*2); ctx.fill(); }
+        else if (kind === 'ember') { ctx.fillStyle = 'rgba(251,146,60,0.8)'; ctx.beginPath(); ctx.arc(x,y,1.6+(i%3)*0.6,0,Math.PI*2); ctx.fill(); }
+        else if (kind === 'petal') { ctx.fillStyle = 'rgba(249,168,212,0.65)'; ctx.beginPath(); ctx.ellipse(x,y,3.4,1.9,(globalTime+i)%3.14,0,Math.PI*2); ctx.fill(); }
+        else { ctx.fillStyle = 'rgba(253,224,71,' + (0.35+0.3*Math.sin(globalTime*2+i)) + ')'; ctx.beginPath(); ctx.arc(x,y,1.5,0,Math.PI*2); ctx.fill(); }
+        ctx.restore();
+      }
+      // v3154 低血量警告：紅色脈動邊框
+      if (player.maxHp > 0 && player.hp > 0 && player.hp < player.maxHp * 0.25 && player.lowHpWarn !== false) {
+        const a = 0.16 + 0.12 * Math.sin(globalTime * 6);
+        ctx.strokeStyle = 'rgba(220,38,38,' + a + ')'; ctx.lineWidth = 14; ctx.strokeRect(0,0,viewW,viewH);
+      }
+    } catch (e) {}
+  }
+
+  // v3152 戰鬥統計面板＋v3155 本次登入遊玩時間
+  const __sessionStartAt = Date.now();
+  function openBattleStatsModal() {
+    const ls = (typeof ensureLife === 'function') ? ensureLife() : (player.lifeStats || {kills:0,boss:0,enhance:0});
+    const d = (typeof getDerivedStats === 'function') ? getDerivedStats() : {};
+    const mins = Math.max(0, Math.round((Date.now() - __sessionStartAt) / 60000));
+    const gear = EQUIP_SLOTS.reduce((sum, sl) => sum + (player.equip[sl] && typeof calcGearScore === 'function' ? calcGearScore(player.equip[sl]) : 0), 0);
+    const row = (k,v) => `<div class="list-row"><div style="font-weight:800;color:#92400e;font-size:12px;">${k}</div><div style="font-weight:900;color:#5c3208;font-size:12px;">${v}</div></div>`;
+    openModal('📊 戰鬥統計',
+      row('⚔️ 累計討伐', (ls.kills||0).toLocaleString()) + row('👑 累計 BOSS 討伐', (ls.boss||0).toLocaleString())
+      + row('🔨 累計強化', (ls.enhance||0).toLocaleString()) + row('🛡️ 目前攻 / 防', `${d.atk||0} / ${d.def||0}`)
+      + row('👕 總裝備評分', Math.round(gear).toLocaleString()) + row('⏱️ 本次登入時間', mins + ' 分鐘')
+      + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🌦️ 天氣與晝夜特效</div><div style="font-size:10px;color:#5c4228;">依地圖下雪／花瓣／火星／雨，夜晚色調變化</div></div><button data-weather-toggle="1" class="metal-btn" style="padding:6px 12px;font-size:11px;">${player.weatherOn === false ? '已關閉' : '已開啟'}</button></div>`
+      + `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🩸 低血量警告邊框</div><div style="font-size:10px;color:#5c4228;">血量低於 25% 時畫面邊緣紅色脈動</div></div><button data-lowhp-toggle="1" class="metal-btn" style="padding:6px 12px;font-size:11px;">${player.lowHpWarn === false ? '已關閉' : '已開啟'}</button></div>`,
+      (body) => {
+        body.querySelectorAll('[data-weather-toggle]').forEach(b => b.addEventListener('click', () => { player.weatherOn = player.weatherOn === false ? true : false; if (currentAccount) saveCurrentAccount(true); openBattleStatsModal(); }));
+        body.querySelectorAll('[data-lowhp-toggle]').forEach(b => b.addEventListener('click', () => { player.lowHpWarn = player.lowHpWarn === false ? true : false; if (currentAccount) saveCurrentAccount(true); openBattleStatsModal(); }));
+      });
+  }
+
   function dailyToday() {
     try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
@@ -13851,6 +13911,8 @@
       equipPresets: Array.isArray(player.equipPresets) ? JSON.parse(JSON.stringify(player.equipPresets)) : [null, null, null], // v3138
       wbRemind: player.wbRemind !== false, // v3140
       vibrateOn: player.vibrateOn !== false, // v3146
+      weatherOn: player.weatherOn !== false, // v3151
+      lowHpWarn: player.lowHpWarn !== false, // v3154
       autoHuntCfg: Object.assign({}, autoHuntCfg),
       checkIn: Object.assign({}, player.checkIn || { total: 0, cycleDay: 0, lastDate: '' }),
       skillLevels: Object.assign({}, player.skillLevels || {}),
@@ -13984,6 +14046,8 @@
     player.equipPresets = Array.isArray(data.equipPresets) ? data.equipPresets.slice(0, 3) : [null, null, null]; // v3138
     player.wbRemind = data.wbRemind !== false; // v3140
     player.vibrateOn = data.vibrateOn !== false; // v3146
+    player.weatherOn = data.weatherOn !== false; // v3151
+    player.lowHpWarn = data.lowHpWarn !== false; // v3154
     if (data.autoHuntCfg) Object.assign(autoHuntCfg, data.autoHuntCfg);
     player.checkIn = Object.assign({ total: 0, cycleDay: 0, lastDate: '' }, data.checkIn || {});
     player.skillLevels = Object.assign({}, data.skillLevels || {});
@@ -15446,7 +15510,7 @@
           const st = []; if (it.atk) st.push(`攻+${it.atk}`); if (it.def) st.push(`防+${it.def}`); if (it.hp) st.push(`HP+${it.hp}`); if (it.mp) st.push(`MP+${it.mp}`);
           const rc = _rarLight(it.rarity);
           const sName = EQUIP_META[it.slot]?.name || '裝備';
-          return `<div class="asgard-bag-row"><div style="display:flex;align-items:center;gap:8px;min-width:0;"><div class="asgard-bag-ic ${rarFrameClass(it)}" style="border:1.5px solid ${rc};">${getEquipIconSvg(it.slot, it, 28)}${enhBadgeHtml(it)}</div><div style="min-width:0;"><div style="font-weight:800;color:${rc};font-size:11.5px;text-shadow:0 1px 2px #000;">[${sName}] ${it.name}${it.risk === 'death-drop' ? ' <span style="color:#fca5a5;">⚠️失落</span>' : ''}</div><div style="font-size:10px;color:#cfc0a3;">${st.join(' / ')}${it.risk === 'death-drop' ? '・<span style="color:#fca5a5;">裝備中死亡會掉落</span>' : ''}</div></div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-eq="${it.uid}" class="mini-btn blue">裝備</button><button data-sell="${it.uid}" class="mini-btn amber">售${it.price}</button></div></div>`;
+          return `<div class="asgard-bag-row" data-bag-name="${(sName + ' ' + (it.name||'')).toLowerCase()}"> // v3153<div style="display:flex;align-items:center;gap:8px;min-width:0;"><div class="asgard-bag-ic ${rarFrameClass(it)}" style="border:1.5px solid ${rc};">${getEquipIconSvg(it.slot, it, 28)}${enhBadgeHtml(it)}</div><div style="min-width:0;"><div style="font-weight:800;color:${rc};font-size:11.5px;text-shadow:0 1px 2px #000;">[${sName}] ${it.name}${it.risk === 'death-drop' ? ' <span style="color:#fca5a5;">⚠️失落</span>' : ''}</div><div style="font-size:10px;color:#cfc0a3;">${st.join(' / ')}${it.risk === 'death-drop' ? '・<span style="color:#fca5a5;">裝備中死亡會掉落</span>' : ''}</div></div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-eq="${it.uid}" class="mini-btn blue">裝備</button><button data-sell="${it.uid}" class="mini-btn amber">售${it.price}</button></div></div>`;
         }).join('');
     const _statColHtml = `<div class="asgard-stat-col">
       <div class="asgard-stat-row"><span class="asgard-stat-k">ATK</span><span class="asgard-stat-v">${_d.atk}</span></div>
@@ -15478,7 +15542,9 @@
           <button id="btnSellAll" class="metal-btn" style="padding:5px 10px;font-size:11px;background:linear-gradient(180deg,#7f1d1d,#450a0a);border-color:#f87171;color:#fee2e2;">🗑️ 全售</button>
         </div>
       </div>
+      <input id="bagSearch" type="search" placeholder="🔍 搜尋背包裝備名稱／部位…" style="width:100%;box-sizing:border-box;padding:8px 10px;margin:6px 0;border:1.5px solid #c8ab72;border-radius:8px;font-size:12px;">
       ${bagHtml}`, (body) => {
+      const _bs = body.querySelector('#bagSearch'); if (_bs) _bs.addEventListener('input', () => { const q = _bs.value.trim().toLowerCase(); body.querySelectorAll('[data-bag-name]').forEach(r => { r.style.display = (!q || r.dataset.bagName.includes(q)) ? '' : 'none'; }); }); // v3153
       body.querySelectorAll('[data-uneq]').forEach(slotEl => slotEl.addEventListener('click', () => {
         const s = slotEl.dataset.uneq;
         const it = player.equip[s];
@@ -18887,6 +18953,12 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3156（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
+        card('📰 v3155（2026-12-27）', '・戰鬥統計顯示<b>本次登入時間</b>。') +
+        card('📰 v3154（2026-12-27）', '・<b>低血量警告</b>：血量低於 25% 畫面邊緣紅色脈動（可於戰鬥統計開關）。') +
+        card('📰 v3153（2026-12-27）', '・背包新增<b>🔍 搜尋框</b>，依名稱／部位即時篩選。') +
+        card('📰 v3152（2026-12-27）', '・新增<b>📊 戰鬥統計</b>（更多選單）：累計討伐／BOSS／強化、攻防與總裝備評分。') +
+        card('📰 v3151（2026-12-27）', '・<b>天氣與晝夜</b>：各地圖下雪／花瓣／火星／雨，依台北時間夜晚色調（可於戰鬥統計開關）。') +
         card('📰 v3150（2026-12-27）', '・品質巡檢：指南與更新日誌同步至最新版。') +
         card('📰 v3149（2026-12-27）', '・換裝預設組顯示<b>總裝備評分</b>。') +
         card('📰 v3148（2026-12-27）', '・新增<b>💾 存檔備份</b>（更多選單）：下載角色存檔 JSON。') +
@@ -19398,7 +19470,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3150; // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3156; // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -20245,6 +20317,7 @@
     <button type="button" class="mm-item" data-mm="activity"><span class="mm-ic">🎁</span><span>每日活躍</span></button>
     <button type="button" class="mm-item" data-mm="screenshot"><span class="mm-ic">🖼️</span><span>截圖下載</span></button>
     <button type="button" class="mm-item" data-mm="backup"><span class="mm-ic">💾</span><span>存檔備份</span></button>
+    <button type="button" class="mm-item" data-mm="battlestats"><span class="mm-ic">📊</span><span>戰鬥統計</span></button>
     <button type="button" class="mm-item" data-mm="festival"><span class="mm-ic">🎄</span><span>節日活動</span></button>
     <button type="button" class="mm-item" data-mm="account"><span class="mm-ic">🔁</span><span>帳號／切角</span></button>
     <button type="button" class="mm-item" data-mm="guide"><span class="mm-ic">📘</span><span>遊戲指南</span></button>
