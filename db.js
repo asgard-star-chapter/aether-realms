@@ -33,6 +33,9 @@ function econChar(data, name) {
   c.gold = Math.max(0, Math.floor(Number(c.gold) || 0));
   return c;
 }
+function isLockedUid(c, uid) {
+  return Array.isArray(c.lockedUids) && c.lockedUids.map(String).includes(String(uid));
+}
 function applyTrade(dA, nameA, offerA, dB, nameB, offerB) {
   const cA = econChar(dA, nameA), cB = econChar(dB, nameB);
   if (cA.gold < offerA.gold) throw new Error(`${nameA} 金幣不足`);
@@ -43,6 +46,8 @@ function applyTrade(dA, nameA, offerA, dB, nameB, offerB) {
   const movedB = cB.inventory.filter(it => it && uidsB.has(String(it.uid)));
   if (movedA.length !== uidsA.size) throw new Error(`${nameA} 背包中部分道具已不存在，請先存檔後再交易`);
   if (movedB.length !== uidsB.size) throw new Error(`${nameB} 背包中部分道具已不存在，請先存檔後再交易`);
+  if (movedA.some(it => isLockedUid(cA, it.uid))) throw new Error(`${nameA} 有鎖定裝備不可交易，請先解鎖`);
+  if (movedB.some(it => isLockedUid(cB, it.uid))) throw new Error(`${nameB} 有鎖定裝備不可交易，請先解鎖`);
   if (cA.inventory.length - movedA.length + movedB.length > 300) throw new Error(`${nameA} 背包空間不足`);
   if (cB.inventory.length - movedB.length + movedA.length > 300) throw new Error(`${nameB} 背包空間不足`);
   cA.gold = cA.gold - offerA.gold + offerB.gold;
@@ -56,6 +61,7 @@ function takeItem(data, name, uid) {
   const c = econChar(data, name);
   const idx = c.inventory.findIndex(it => it && String(it.uid) === String(uid));
   if (idx < 0) throw new Error('雲端背包中找不到該道具，請先存檔後再上架');
+  if (isLockedUid(c, uid)) throw new Error('鎖定裝備不可上架，請先解鎖');
   const [item] = c.inventory.splice(idx, 1);
   syncMirror(data, c);
   return item;
