@@ -25,6 +25,8 @@ function assertSafeWrite(previous, incoming, expectedUpdatedAt) {
     const lv = Number(c.lv ?? 1);
     if (!Number.isFinite(lv) || lv < 1 || lv > 250) conflict('Invalid character level');
     for (const k of ['gold','diamond','diamonds','faith','exp']) {
+      // v3426 NaN serializes to null: never let it overwrite real gold
+      if (c[k] === null) conflict('Invalid currency field');
       if (c[k] !== undefined && (!Number.isFinite(Number(c[k])) || Number(c[k]) < 0)) conflict('Invalid currency field');
     }
     if (Number(c.gold || 0) > 2000000000) conflict('Gold cap exceeded');
@@ -35,10 +37,14 @@ function assertSafeWrite(previous, incoming, expectedUpdatedAt) {
       const score = it => (it && typeof it === 'object') ? Number(it.lv || it.level || 1) * 1000 + Number(it.atk || 0) + Number(it.def || 0) : -1;
       c.inventory = [...inv].sort((a, b) => score(b) - score(a)).slice(0, 300);
     }
-    for (const it of [...(c.inventory || []), ...Object.values(c.equipment || {})]) {
+    for (const it of [...(c.inventory || []), ...Object.values(c.equipment || c.equip || {})]) {
       if (!it || typeof it !== 'object') continue;
       const ilv = Math.max(1, Number(it.lv || it.level || 1));
       const cap = 100 + ilv * ilv * 5;
+      // v3426 normalize missing/invalid sell price so clients never see NaN
+      if (it.price === undefined || it.price === null || !Number.isFinite(Number(it.price)) || Number(it.price) <= 0) {
+        it.price = Math.max(1, Math.round(28 + ilv * 16));
+      } else if (Number(it.price) > 10000000) it.price = 10000000;
       for (const k of ['atk','def','hp','mp','crit','power']) {
         if (it[k] !== undefined && Number(it[k]) > cap) it[k] = cap; // v3423 clamp
       }

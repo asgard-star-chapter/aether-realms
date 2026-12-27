@@ -5824,6 +5824,62 @@
     const mult = 1 + (Number(it.plus) || 0) * 0.12;
     return ((it.atk || 0) * 3.0 + (it.def || 0) * 2.2 + (it.hp || 0) * 0.25 + (it.mp || 0) * 0.2 + (Number(it.dex) || 0) * 4 + (Number(it.str) || 0) * 4 + (Number(it.int) || 0) * 4 + (Number(it.vit) || 0) * 4 + (Number(it.wis) || 0) * 3 + (Number(it.cha) || 0) * 3 + (Number(it.crit) || 0) * 800 + (Number(it.lifesteal) || 0) * 60 + (Number(it.elemRes) || 0) * 40) * mult; // v3223+v3263 score counts primary stats/crit
   }
+
+  // v3426 sell safety: one locked check + one price validation for every
+  // sell path (manual one-click / sell-all / single / auto-hunt / bag-full).
+  // A missing price (legacy starter weapon) is derived; a present but
+  // invalid price aborts the whole batch so gold can never become NaN.
+  function isLockedItem(it) {
+    return !!it && Array.isArray(player.lockedUids) && player.lockedUids.map(String).includes(String(it.uid));
+  }
+  function derivedItemPrice(it) {
+    const lv = Math.max(1, Math.min(250, Math.floor(Number(it && (it.lv || it.level)) || 1)));
+    const mult = (RARITIES[it && it.rarity] && RARITIES[it.rarity].mult) || 1;
+    return Math.max(1, Math.round((28 + lv * 16) * mult));
+  }
+  function sellPriceOf(it) {
+    if (!it || typeof it !== 'object') return null;
+    if (it.price === undefined || it.price === null) return derivedItemPrice(it);
+    const v = Number(it.price);
+    if (!Number.isFinite(v) || v <= 0 || v > 10000000) return null;
+    return Math.floor(v);
+  }
+  function normalizeItemPrices() {
+    const fix = (it) => { if (it && (it.price === undefined || it.price === null)) it.price = derivedItemPrice(it); };
+    (Array.isArray(player.inventory) ? player.inventory : []).forEach(fix);
+    if (player.equip) Object.values(player.equip).forEach(fix);
+  }
+  let _lastGoodGold = null;
+  function safeGold() {
+    const v = Number(player.gold);
+    if (Number.isFinite(v) && v >= 0) { _lastGoodGold = Math.floor(v); return _lastGoodGold; }
+    return _lastGoodGold === null ? 0 : _lastGoodGold;
+  }
+  // Atomic batch sell: validates ownership, locked and every price before
+  // removing anything. Returns {sold, earned, keptLocked} or null on abort.
+  function sellItemsSafely(candidates) {
+    const locked = new Set((Array.isArray(player.lockedUids) ? player.lockedUids : []).map(String));
+    const owned = new Set((Array.isArray(player.inventory) ? player.inventory : []).map(it => String(it && it.uid)));
+    const items = [];
+    let keptLocked = 0;
+    for (const it of (candidates || [])) {
+      if (!it || !owned.has(String(it.uid))) continue;
+      if (locked.has(String(it.uid))) { keptLocked++; continue; }
+      items.push(it);
+    }
+    let earned = 0;
+    for (const it of items) {
+      const price = sellPriceOf(it);
+      if (price === null) return null;
+      earned += price;
+    }
+    if (!Number.isFinite(earned) || earned < 0) return null;
+    const uids = new Set(items.map(it => String(it.uid)));
+    player.inventory = player.inventory.filter(it => !uids.has(String(it.uid)));
+    player.gold = safeGold() + earned;
+    _lastGoodGold = player.gold;
+    return { sold: items.length, earned, keptLocked };
+  }
   // v3213: bag full + better drop -> sell weakest unlocked bag item to make
   // room instead of auto-selling the better drop itself.
   function makeRoomForBetter(newIt) {
@@ -5837,7 +5893,7 @@
     });
     if (worstIdx < 0 || worstScore >= getEquipScore(newIt)) return false;
     const sold = player.inventory.splice(worstIdx, 1)[0];
-    player.gold += Math.max(1, Number(sold.price) || 1);
+    player.gold = safeGold() + (sellPriceOf(sold) || derivedItemPrice(sold)); // v3426
     toast(`🎒 背包已滿：自動售出最弱裝備【${sold.name}】騰出空間保留更強裝備`, '#fde68a');
     return true;
   }
@@ -6269,6 +6325,7 @@
     const map = MAPS[mapId];
     if (!map) return;
     currentMapId = mapId;
+    if (typeof cancelPendingNpc === 'function') cancelPendingNpc(); // v3427 map change cancels NPC intent
     try { if (!Array.isArray(player.visitedMaps)) player.visitedMaps = []; if (mapId !== 'tower' && !player.visitedMaps.includes(mapId)) player.visitedMaps.push(mapId); } catch (e) {} // v3164
     if (mapId !== 'tower') towerRun = null; // v3216 離開塔即結束本輪挑戰
     portalCooldown = 2.0;
@@ -6835,7 +6892,9 @@
         camera.shake = 5; break;
       case 'whirl': { // v3351 multi-hit: 3 ticks x 0.95 over 0.55s (was one 2.4 hit)
         AudioFX.attack();
+        const _whirlMap = currentMapId;
         const _whirlTick = () => {
+          if (currentMapId !== _whirlMap || player.deadTimer > 0) return; // v3428 whirlwind never settles on a new map
           const _pi = gridToIso(player.gx, player.gy);
           effects.push({ kind: 'ring', x: _pi.x, y: _pi.y - 8, r: 120, color: '#38bdf8', life: 0.34, maxLife: 0.34 });
           entities.forEach(m => { if (m.hp > 0 && Math.hypot(m.gx - player.gx, m.gy - player.gy) < 2.7) dealDamage(m, skAtk * 0.95, true, 0.12); });
@@ -7081,6 +7140,7 @@
     if (player.hp <= 0 && !(player.deadTimer > 0)) {
       player.hp = 0;
       player.deadTimer = 2.4;
+      if (typeof cancelPendingNpc === 'function') cancelPendingNpc(); // v3427 death cancels NPC intent
       autoHunt = false; updateAutoBtn();
       const _riskW = player.equip && player.equip.weapon;
       if (_riskW && _riskW.risk === 'death-drop') {
@@ -7664,6 +7724,9 @@
   let _clickStuck = null; // v3320 click-move direct-steer watchdog
 
   let _pendingNpcId = null; // v3356 outer scope: update() and bindEvents() both use it (v3353 inner-scope bug froze render)
+  let _pendingNpcAt = 0, _pendingNpcMap = null;
+  // v3427 any new intent cancels a stale NPC walk-to interaction
+  function cancelPendingNpc() { _pendingNpcId = null; _pendingNpcAt = 0; _pendingNpcMap = null; }
   function interactNpc(npc) { // v3353/v3356 single NPC dispatcher (click, F key, mobile prompt)
     if (!npc) return;
     if (npc.role === 'shop') openShopModal();
@@ -7753,6 +7816,7 @@
       if (len > 1) { sx /= len; sy /= len; } // v3342 keep analog magnitude <= 1
       vx = (sx + sy) * 0.72 * d.speed;
       vy = (sy - sx) * 0.72 * d.speed;
+      cancelPendingNpc(); // v3427 manual move cancels NPC intent
       player.moveTarget = null;
       clickRoute = null;
       if (autoQuest) stopAutoQuest();
@@ -7865,13 +7929,10 @@
         if (player.potMp <= 0 && player.gold >= 35) { player.gold -= 35; player.potMp += 3; toast('🤖 自動補購魔力藥水 ×3', '#7dd3fc'); }
       }
       if (autoHuntCfg.autoSellLow && player.inventory.length >= (getBagMax() - 2)) {
-        const keep = []; let sold = 0, earned = 0;
-        const _lockedSell = lockedUidSet(); // v3349 locked gear is never auto-sold
-        player.inventory.forEach(it => {
-          if ((it.rarity === 'common' || it.rarity === 'fine') && !_lockedSell.has(String(it.uid))) { sold++; earned += it.price || 0; }
-          else keep.push(it);
-        });
-        if (sold > 0) { player.inventory = keep; player.gold += earned; toast(`🤖 背包將滿，自動售出 ${sold} 件獲得 ${earned}G`, '#fde047'); }
+        // v3426 auto-hunt sell goes through the same atomic guard
+        const _cands = player.inventory.filter(it => it.rarity === 'common' || it.rarity === 'fine');
+        const _res = sellItemsSafely(_cands);
+        if (_res && _res.sold > 0) toast(`🤖 背包將滿，自動售出 ${_res.sold} 件獲得 ${_res.earned}G`, '#fde047');
       }
       if (player.hp < player.maxHp * (autoHuntCfg.hpPct / 100) && player.potHp > 0) usePotion('hp');
       if (player.mp < player.maxMp * (autoHuntCfg.mpPct / 100) && player.potMp > 0) usePotion('mp');
@@ -8057,7 +8118,7 @@
           }
           AudioFX.levelUp();
         } else {
-          player.gold += dr.item.price;
+          player.gold = safeGold() + (sellPriceOf(dr.item) || derivedItemPrice(dr.item)); // v3426
           toast(`背包已滿，寵物自動售出 +${dr.item.price}G`, '#fde047');
         }
       }
@@ -8201,7 +8262,7 @@
             }
             AudioFX.levelUp();
           } else {
-            player.gold += dr.item.price;
+            player.gold = safeGold() + (sellPriceOf(dr.item) || derivedItemPrice(dr.item)); // v3426
             toast((_isBetter && isEquipAlertOn()) ? `⚠️ 背包已滿！更強裝備【${dr.item.name}】已自動售出 +${dr.item.price}G` : `背包已滿，自動售出 +${dr.item.price}G`, (_isBetter && isEquipAlertOn()) ? '#fbbf24' : '#fde047');
           }
         }
@@ -8213,8 +8274,10 @@
     let nearNpc = null;
     for (const n of map.npcs) if (Math.hypot(player.gx - n.gx, player.gy - n.gy) < 1.85) nearNpc = n;
     const pEl = document.getElementById('interactPrompt');
+    if (_pendingNpcId && (_pendingNpcMap !== currentMapId || Date.now() - _pendingNpcAt > 20000 || player.deadTimer > 0)) cancelPendingNpc(); // v3427 stale intent expires
     if (_pendingNpcId && !modalOpen) { const _pn = (map.npcs || []).find(n => n.id === _pendingNpcId);
-      if (_pn && Math.hypot(player.gx - _pn.gx, player.gy - _pn.gy) < 2.3) { _pendingNpcId = null; player.moveTarget = null; interactNpc(_pn); } } // v3354 arrived
+      if (!_pn) cancelPendingNpc();
+      else if (Math.hypot(player.gx - _pn.gx, player.gy - _pn.gy) < 2.3) { cancelPendingNpc(); player.moveTarget = null; interactNpc(_pn); } } // v3354 arrived
     if (nearNpc && !modalOpen) {
       pEl.classList.remove('hidden');
       document.getElementById('interactPromptText').textContent = `與 ${nearNpc.name} 對話`;
@@ -8521,7 +8584,10 @@
   const VG_FRAMES = {
     idle:   [ {bob:0,breath:0,shieldY:0,swordA:0,cape:0}, {bob:-0.6,breath:0.5,shieldY:-0.6,swordA:0.05,cape:1.2}, {bob:-1.1,breath:1,shieldY:-1.1,swordA:0.1,cape:2.2}, {bob:-0.6,breath:0.5,shieldY:-0.6,swordA:0.05,cape:1.2} ],
     walk:   [ {bob:0,leg:6,liftL:0,liftR:2.5,arm:4,cape:-2}, {bob:-1.4,leg:3,liftL:1.5,liftR:1,arm:2,cape:-3.5}, {bob:-0.4,leg:0,liftL:2.5,liftR:0,arm:0,cape:-2.5}, {bob:0,leg:-6,liftL:2.5,liftR:0,arm:-4,cape:-1}, {bob:-1.4,leg:-3,liftL:1,liftR:1.5,arm:-2,cape:-2}, {bob:-0.4,leg:0,liftL:0,liftR:2.5,arm:0,cape:-3} ],
-    attack: [ {bob:0.6,lunge:-3,swordA:-2.15,shieldY:2,shieldPush:-2,twist:-0.10}, {bob:-0.6,lunge:5,swordA:-0.55,shieldY:-1,shieldPush:1,twist:0.06}, {bob:-0.2,lunge:9,swordA:0.95,shieldY:-2,shieldPush:3,twist:0.14}, {bob:0,lunge:3,swordA:0.35,shieldY:0,shieldPush:0,twist:0.03} ],
+    // v3429 attack 6 frames x 8 directions = 48 poses: windup, raise,
+    // swing-start, impact (hit timing), follow-through, recover. Each
+    // frame carries foot lunge, palm/sword angle, shield occlusion, twist.
+    attack: [ {bob:0.8,lunge:-4,swordA:-2.35,shieldY:3,shieldPush:-3,twist:-0.14}, {bob:0.2,lunge:-2,swordA:-1.65,shieldY:1,shieldPush:-1,twist:-0.08}, {bob:-0.5,lunge:3,swordA:-0.45,shieldY:-1,shieldPush:1,twist:0.04}, {bob:-0.7,lunge:8,swordA:0.75,shieldY:-2,shieldPush:3,twist:0.13}, {bob:-0.3,lunge:10,swordA:1.25,shieldY:-2,shieldPush:3,twist:0.16}, {bob:0.1,lunge:4,swordA:0.45,shieldY:0,shieldPush:0,twist:0.05} ],
     hurt:   [ {bob:0.8,lunge:-4,swordA:-0.5,shieldY:-5,shieldPush:2,twist:-0.12,flash:1}, {bob:0.3,lunge:-2,swordA:-0.2,shieldY:-3,shieldPush:1,twist:-0.06,flash:0} ],
     cast:   [ {bob:-2,lunge:0,swordA:-2.5,shieldY:-4,shieldPush:1,twist:0}, {bob:-3.4,lunge:0,swordA:-2.9,shieldY:-5,shieldPush:2,twist:0} ]
   };
@@ -8623,7 +8689,9 @@
     arm(-D.shoulder, D.shieldX < 0 ? shieldHand : swordHand);
     arm(D.shoulder, D.shieldX < 0 ? swordHand : shieldHand);
     // sword in sword hand, angle from frame table
-    if (_mage || _ranger) { // v3412 star staff / v3413 bow, gripped in sword hand, angle from frame table
+    const _hasWeapon = o.hasWeapon !== false; // v3430 unequipped = empty hand
+    if (!_hasWeapon) { /* v3430 no weapon layer at all */ }
+    else if (_mage || _ranger) { // v3412 star staff / v3413 bow, gripped in sword hand, angle from frame table
       c.save(); c.translate(swordHand.x, swordHand.y);
       c.rotate(side * 0.5 + (P.swordA || 0) * side);
       if (_mage) {
@@ -8639,10 +8707,10 @@
       } else {
         c.strokeStyle = '#92400e'; c.lineWidth = 3; c.lineCap = 'round';
         c.beginPath(); c.arc(-side * 7, -12, 21, -Math.PI * 0.42, Math.PI * 0.42); c.stroke(); // bow limb
-        const _pull = action === 'attack' && frame === 0 ? -7 : action === 'attack' && frame === 1 ? -3 : 0;
+        const _pull = action === 'attack' && frame <= 1 ? -7 : action === 'attack' && frame === 2 ? -3 : 0; // v3429
         c.strokeStyle = 'rgba(254,243,199,0.9)'; c.lineWidth = 1.2;
         c.beginPath(); c.moveTo(side * 5.5, -28.5); c.lineTo(_pull, -12); c.lineTo(side * 5.5, 4.5); c.stroke(); // string
-        if (action === 'attack' && frame <= 1) { c.strokeStyle = '#e7e5e4'; c.lineWidth = 2; c.beginPath(); c.moveTo(_pull, -12); c.lineTo(side * 16, -12); c.stroke(); c.fillStyle = '#f8fafc'; c.beginPath(); c.moveTo(side * 20, -12); c.lineTo(side * 14.5, -14.5); c.lineTo(side * 14.5, -9.5); c.closePath(); c.fill(); } // nocked arrow
+        if (action === 'attack' && frame <= 2) { c.strokeStyle = '#e7e5e4'; c.lineWidth = 2; c.beginPath(); c.moveTo(_pull, -12); c.lineTo(side * 16, -12); c.stroke(); c.fillStyle = '#f8fafc'; c.beginPath(); c.moveTo(side * 20, -12); c.lineTo(side * 14.5, -14.5); c.lineTo(side * 14.5, -9.5); c.closePath(); c.fill(); } // nocked arrow
       }
       c.fillStyle = '#ffe3c2'; c.strokeStyle = outline; c.lineWidth = 1; c.beginPath(); c.ellipse(0, 2.5, 3.9, 4.4, 0, 0, Math.PI * 2); c.fill(); c.stroke();
       c.strokeStyle = '#b45309'; c.lineWidth = 1.3; for (const fy of [-0.2, 1.5, 3.2, 4.8]) { c.beginPath(); c.arc(0, fy, 3.1, Math.PI * 0.08, Math.PI * 0.92); c.stroke(); }
@@ -8665,7 +8733,7 @@
     c.fillStyle = '#ffe3c2'; c.strokeStyle = outline; c.lineWidth = 1; c.beginPath(); c.ellipse(0, 2.5, 3.9, 4.4, 0, 0, Math.PI * 2); c.fill(); c.stroke(); // v3406 skin palm wraps the grip
     c.strokeStyle = '#b45309'; c.lineWidth = 1.3; c.lineCap = 'round'; for (const fy of [-0.2, 1.5, 3.2, 4.8]) { c.beginPath(); c.arc(0, fy, 3.1, Math.PI * 0.08, Math.PI * 0.92); c.stroke(); } // v3406 four finger bands over handle
     c.strokeStyle = '#ffe3c2'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(side * 3.4, 0.4); c.quadraticCurveTo(side * 4.6, 2.6, side * 3.2, 4.6); c.stroke(); // v3406 thumb
-    if (action === 'attack' && frame === 2) { // impact arc
+    if (action === 'attack' && (frame === 3 || frame === 4)) { // v3429 impact arc on hit frames
       c.save(); c.globalAlpha = 0.55; c.strokeStyle = '#fef08a'; c.lineWidth = 3;
       c.beginPath(); c.arc(0, -14, 26, -1.9, -0.4); c.stroke(); c.restore();
     }
@@ -8821,7 +8889,7 @@
       const _o = opts || {};
       const _d8 = _o.dir8 || (scale >= 1.2 && player.facing8) || ({ down: 's', up: 'n', left: 'w', right: 'e' }[facing] || 's');
       const _act = hurtAnim > 0 ? 'hurt' : swingAnim > 0 ? 'attack' : castAnim > 0 ? 'cast' : walkAnim > 0.01 ? 'walk' : 'idle';
-      const _frame = _act === 'attack' ? Math.min(3, Math.floor((1 - Math.min(1, swingAnim / 0.24)) * 4))
+      const _frame = _act === 'attack' ? Math.min(5, Math.floor((1 - Math.min(1, swingAnim / 0.24)) * 6)) // v3429 6 attack frames
         : _act === 'hurt' ? (hurtAnim > 0.12 ? 0 : 1)
         : _act === 'cast' ? (castAnim > 0.26 ? 0 : 1)
         : _act === 'walk' ? Math.floor(walkAnim * 0.9) % 6
@@ -8833,6 +8901,7 @@
         hairColor: _o.hairColor || (_local ? player.hairColor : null),
         eyeColor: _o.eyeColor || (_local ? player.eyeColor : null),
         weaponRarity: _o.weaponRarity || (_local ? player.equip?.weapon?.rarity : null),
+        hasWeapon: _o.hasWeapon !== undefined ? _o.hasWeapon : (_local ? !!(player.equip && player.equip.weapon) : true), // v3430
         helmetRarity: _o.helmetRarity || (_local ? player.equip?.helmet?.rarity : null),
         armorRarity: _o.armorRarity || (_local ? player.equip?.armor?.rarity : null),
         wingRarity: _o.wingRarity || (_local ? player.equip?.wing?.rarity : null),
@@ -11268,7 +11337,7 @@
           ctx.fillStyle = '#fff8d6'; ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
           if (player.showHpBars) {
             const bw = 48;
-            const by = p.y - 94; // v3399 above head, was covering face
+            const by = p.y - 104; // v3430 nameplate clear of face/hair
             ctx.fillStyle = 'rgba(12, 18, 30, 0.88)';
             ctx.fillRect(p.x - bw / 2 - 1, by - 1, bw + 2, 10);
             ctx.fillStyle = '#f43f5e';
@@ -11276,14 +11345,14 @@
             ctx.fillStyle = '#38bdf8';
             ctx.fillRect(p.x - bw / 2, by + 5.5, bw * Math.max(0, player.mp / player.maxMp), 2.5);
             ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,16,8,0.85)';
-            if (player.festTitle) { const _tf = ctx.font, _tc = ctx.fillStyle; ctx.font = '800 10px sans-serif'; ctx.fillStyle = '#fde047'; ctx.strokeText('👑 ' + player.festTitle, p.x, p.y - 112); ctx.fillText('👑 ' + player.festTitle, p.x, p.y - 112); ctx.font = _tf; ctx.fillStyle = _tc; } // v3096
-            ctx.strokeText(player.name, p.x, p.y - 99);
-            ctx.fillText(player.name, p.x, p.y - 99);
+            if (player.festTitle) { const _tf = ctx.font, _tc = ctx.fillStyle; ctx.font = '800 10px sans-serif'; ctx.fillStyle = '#fde047'; ctx.strokeText('👑 ' + player.festTitle, p.x, p.y - 122); ctx.fillText('👑 ' + player.festTitle, p.x, p.y - 122); ctx.font = _tf; ctx.fillStyle = _tc; } // v3096
+            ctx.strokeText(player.name, p.x, p.y - 109);
+            ctx.fillText(player.name, p.x, p.y - 109); // v3430
           } else {
             ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,16,8,0.85)';
-            if (player.festTitle) { const _tf = ctx.font, _tc = ctx.fillStyle; ctx.font = '800 10px sans-serif'; ctx.fillStyle = '#fde047'; ctx.strokeText('👑 ' + player.festTitle, p.x, p.y - 109); ctx.fillText('👑 ' + player.festTitle, p.x, p.y - 109); ctx.font = _tf; ctx.fillStyle = _tc; } // v3096
-            ctx.strokeText(player.name, p.x, p.y - 96);
-            ctx.fillText(player.name, p.x, p.y - 96);
+            if (player.festTitle) { const _tf = ctx.font, _tc = ctx.fillStyle; ctx.font = '800 10px sans-serif'; ctx.fillStyle = '#fde047'; ctx.strokeText('👑 ' + player.festTitle, p.x, p.y - 119); ctx.fillText('👑 ' + player.festTitle, p.x, p.y - 109); ctx.font = _tf; ctx.fillStyle = _tc; } // v3096
+            ctx.strokeText(player.name, p.x, p.y - 106);
+            ctx.fillText(player.name, p.x, p.y - 106); // v3430
           }
           ctx.restore();
         }
@@ -15315,7 +15384,7 @@
       nextExp: player.nextExp,
       hp: Math.max(1, Math.round(player.hp)),
       mp: Math.max(0, Math.round(player.mp)),
-      gold: player.gold,
+      gold: safeGold(), // v3426 never persist NaN gold
       diamonds: Math.max(0, Number(player.diamonds) || 0),
       faithPts: player.faithPts,
       equipAlert: isEquipAlertOn(),
@@ -15588,9 +15657,10 @@
     EQUIP_SLOTS.forEach(s => { player.equip[s] = data.equip?.[s] || null; });
     if (!player.equip.weapon) {
       const _fam = (CLASS_WEAPONS[player.classId] || CLASS_WEAPONS.vanguard)[0];
-      player.equip.weapon = { uid: nextUid++, slot: 'weapon', name: _fam[3][0], icon: _fam[2], lv: 1, rarity: 'common', classId: player.classId, weaponType: _fam[0], weaponTypeName: _fam[1], atk: 5, def: 0, hp: 0, mp: 0 }; // v3269 was stats.atk (never read, atk was 0)
+      player.equip.weapon = { uid: nextUid++, slot: 'weapon', name: _fam[3][0], icon: _fam[2], lv: 1, rarity: 'common', classId: player.classId, weaponType: _fam[0], weaponTypeName: _fam[1], atk: 5, def: 0, hp: 0, mp: 0, price: 44 }; // v3426 starter weapon has a sell price (was missing, caused NaN gold) was stats.atk (never read, atk was 0)
     }
     player.inventory = Array.isArray(data.inventory) ? data.inventory.map(it => Object.assign({}, it)) : [];
+    normalizeItemPrices(); // v3426 backfill legacy missing prices on load
     let maxUid = nextUid;
     EQUIP_SLOTS.forEach(s => { if (player.equip[s]?.uid >= maxUid) maxUid = player.equip[s].uid + 1; });
     player.inventory.forEach(it => { if (it?.uid >= maxUid) maxUid = it.uid + 1; });
@@ -17078,7 +17148,7 @@
           const st = []; try { const _cur = player.equip[it.slot]; const _diff = Math.round(calcGearScore(it) - (_cur ? calcGearScore(_cur) : 0)); st.push(_diff > 0 ? `評分+${_diff}▲` : _diff < 0 ? `評分${_diff}▼` : '評分相同'); } catch (e) {} if (it.atk) st.push(`攻+${it.atk}`); if (it.def) st.push(`防+${it.def}`); if (it.hp) st.push(`HP+${it.hp}`); if (it.mp) st.push(`MP+${it.mp}`); // v3232 fix commented-out stats
           const rc = _rarLight(it.rarity);
           const sName = EQUIP_META[it.slot]?.name || '裝備';
-          return `<div class="asgard-bag-row" data-bag-name="${(sName + ' ' + (it.name||'')).toLowerCase()}" data-bag-slot="${it.slot}"><div style="display:flex;align-items:center;gap:8px;min-width:0;"><div class="asgard-bag-ic ${rarFrameClass(it)}" style="border:1.5px solid ${rc};">${getEquipIconSvg(it.slot, it, 28)}${enhBadgeHtml(it)}</div><div style="min-width:0;"><div style="font-weight:800;color:${rc};font-size:11.5px;text-shadow:0 1px 2px #000;">[${sName}] ${it.name}${it.risk === 'death-drop' ? ' <span style="color:#fca5a5;">⚠️失落</span>' : ''}</div><div style="font-size:10px;color:#cfc0a3;">${st.join(' / ')}${it.risk === 'death-drop' ? '・<span style="color:#fca5a5;">裝備中死亡會掉落</span>' : ''}</div></div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-cmp="${it.uid}" class="mini-btn" title="與身上裝備比較">⚖️比較</button><button data-eq="${it.uid}" class="mini-btn blue">裝備</button><button data-sell="${it.uid}" class="mini-btn amber">售${it.price}</button></div></div>`;
+          return `<div class="asgard-bag-row" data-bag-name="${(sName + ' ' + (it.name||'')).toLowerCase()}" data-bag-slot="${it.slot}"><div style="display:flex;align-items:center;gap:8px;min-width:0;"><div class="asgard-bag-ic ${rarFrameClass(it)}" style="border:1.5px solid ${rc};">${getEquipIconSvg(it.slot, it, 28)}${enhBadgeHtml(it)}</div><div style="min-width:0;"><div style="font-weight:800;color:${rc};font-size:11.5px;text-shadow:0 1px 2px #000;">[${sName}] ${it.name}${it.risk === 'death-drop' ? ' <span style="color:#fca5a5;">⚠️失落</span>' : ''}</div><div style="font-size:10px;color:#cfc0a3;">${st.join(' / ')}${it.risk === 'death-drop' ? '・<span style="color:#fca5a5;">裝備中死亡會掉落</span>' : ''}</div></div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-baglock="${it.uid}" class="mini-btn" title="鎖定裝備不會被一鍵出售／全售／分解">${isLockedItem(it) ? '🔒' : '🔓'}</button><button data-cmp="${it.uid}" class="mini-btn" title="與身上裝備比較">⚖️比較</button><button data-eq="${it.uid}" class="mini-btn blue">裝備</button><button data-sell="${it.uid}" class="mini-btn amber" ${isLockedItem(it) ? 'disabled title="已鎖定，先解鎖才能出售"' : ''}>售${sellPriceOf(it) === null ? '?' : sellPriceOf(it)}</button></div></div>`;
         }).join('');
     const _statColHtml = `<div class="asgard-stat-col">
       <div class="asgard-stat-row"><span class="asgard-stat-k">ATK</span><span class="asgard-stat-v">${_d.atk}</span></div>
@@ -17117,6 +17187,13 @@
       ${bagTab === 'equip' ? `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">上方為裝備欄紙娃娃（左右欄位、強化值顯示於圖示角標），點裝備可卸下。裝備組合可存 3 套：</div><button id="btnBagPreset" class="metal-btn" style="width:100%;padding:8px;font-size:12px;margin-bottom:6px;">👕 換裝預設組（存兩套以上）</button>` : ''}
       <input id="bagSearch" type="search" placeholder="🔍 搜尋背包裝備名稱／部位…" style="width:100%;box-sizing:border-box;padding:8px 10px;margin:6px 0;border:1.5px solid #c8ab72;border-radius:8px;font-size:12px;">
       ${bagHtml}`, (body) => {
+      body.querySelectorAll('[data-baglock]').forEach(b => b.addEventListener('click', () => {
+        if (!Array.isArray(player.lockedUids)) player.lockedUids = [];
+        const id = String(b.dataset.baglock);
+        player.lockedUids = player.lockedUids.map(String).includes(id) ? player.lockedUids.filter(x => String(x) !== id) : [...player.lockedUids, id];
+        if (currentAccount) saveCurrentAccount(true);
+        openInventoryModal(bagTab);
+      })); // v3426 lock toggle in bag
       body.querySelectorAll('[data-cmp]').forEach(b => b.addEventListener('click', () => { // v3359 equip compare
         const it = player.inventory.find(x => String(x.uid) === b.dataset.cmp); if (!it) return;
         const cur = player.equip[it.slot];
@@ -17202,37 +17279,26 @@
       });
       body.querySelector('#btnAutoSell')?.addEventListener('click', () => {
         if (player.inventory.length === 0) { toast('背包目前是空的！', '#cbd5e1'); return; }
-        let sold = 0, earned = 0;
-        const keep = [];
-        player.inventory.forEach(it => {
-          const isLowRarity = it.rarity === 'common' || it.rarity === 'fine';
-          const isWeaker = scoreItem(it) <= scoreItem(player.equip[it.slot]);
-          if (isLowRarity || isWeaker) {
-            sold++;
-            earned += it.price;
-          } else {
-            keep.push(it);
-          }
-        });
-        if (sold === 0) {
-          toast('沒有可出售的普通/精良或較弱裝備（更強的稀有以上已保留）', '#cbd5e1');
-          return;
-        }
-        player.inventory = keep;
-        player.gold += earned;
+        // v3426 locked gear is kept; any invalid price aborts the batch
+        const cands = player.inventory.filter(it => (it.rarity === 'common' || it.rarity === 'fine') || scoreItem(it) <= scoreItem(player.equip[it.slot]));
+        const res = sellItemsSafely(cands);
+        if (!res) { toast('⚠️ 有裝備價格異常，已取消整筆出售（裝備與金幣都沒有變動）', '#fca5a5'); return; }
+        if (res.sold === 0) { toast(res.keptLocked ? '可出售裝備都已鎖定，已全部保留' : '沒有可出售的普通/精良或較弱裝備（更強的稀有以上已保留）', '#cbd5e1'); return; }
         AudioFX.coin();
-        toast(`💰 一鍵出售 ${sold} 件裝備，獲得 ${earned}G！`, '#fde047');
+        toast(`💰 一鍵出售 ${res.sold} 件裝備，獲得 ${res.earned}G！${res.keptLocked ? `（鎖定 ${res.keptLocked} 件已保留）` : ''}`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
         updateHud();
         openInventoryModal(bagTab);
       });
       body.querySelector('#btnSellAll')?.addEventListener('click', () => {
         if (player.inventory.length === 0) { toast('背包目前是空的！', '#cbd5e1'); return; }
-        const sold = player.inventory.length;
-        const earned = player.inventory.reduce((sum, it) => sum + (it.price || 0), 0);
-        player.inventory = [];
-        player.gold += earned;
+        // v3426 sell-all still keeps locked gear; invalid price aborts all
+        const res = sellItemsSafely(player.inventory.slice());
+        if (!res) { toast('⚠️ 有裝備價格異常，已取消整筆出售（裝備與金幣都沒有變動）', '#fca5a5'); return; }
+        if (res.sold === 0) { toast('背包裝備都已鎖定，已全部保留', '#cbd5e1'); return; }
         AudioFX.coin();
-        toast(`🗑️ 已售出背包全部 ${sold} 件裝備，獲得 ${earned}G！`, '#fde047');
+        toast(`🗑️ 已售出背包 ${res.sold} 件裝備，獲得 ${res.earned}G！${res.keptLocked ? `（鎖定 ${res.keptLocked} 件已保留）` : ''}`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
         updateHud();
         openInventoryModal(bagTab);
       });
@@ -17247,10 +17313,14 @@
         player.equip[it.slot] = it; advanceSideQuest('sq_equip'); syncMaxStats(false); spawnEquipRing(false); updateHud(); openInventoryModal(bagTab);
       }));
       body.querySelectorAll('[data-sell]').forEach(btn => btn.addEventListener('click', () => {
-        const idx = player.inventory.findIndex(i => i.uid === Number(btn.dataset.sell));
-        if (idx < 0) return;
-        const it = player.inventory.splice(idx, 1)[0];
-        player.gold += it.price; AudioFX.coin(); toast(`售出獲得 ${it.price}G`, '#fde047'); updateHud(); openInventoryModal(bagTab);
+        const it = player.inventory.find(i => String(i.uid) === String(btn.dataset.sell));
+        if (!it) return;
+        if (isLockedItem(it)) { toast('🔒 已鎖定的裝備不能出售，請先解鎖', '#fca5a5'); return; }
+        const res = sellItemsSafely([it]); // v3426 single sell same guard
+        if (!res || res.sold === 0) { toast('⚠️ 裝備價格異常，已取消出售', '#fca5a5'); return; }
+        AudioFX.coin(); toast(`售出獲得 ${res.earned}G`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openInventoryModal(bagTab);
       }));
     });
   }
@@ -17726,7 +17796,7 @@
         const _nsx = (_niso.x - camera.x) * WORLD_ZOOM + viewW / 2, _nsy = (_niso.y - camera.y) * WORLD_ZOOM + viewH / 2 - 36;
         if (Math.hypot((e.clientX - rect.left) - _nsx, (e.clientY - rect.top) - _nsy) < 64 || Math.hypot(gx - n.gx, gy - n.gy) < 1.5) {
           if (Math.hypot(player.gx - n.gx, player.gy - n.gy) < 2.2) interactNpc(n);
-          else { _pendingNpcId = n.id; if (autoQuest) stopAutoQuest();
+          else { _pendingNpcId = n.id; _pendingNpcAt = Date.now(); _pendingNpcMap = currentMapId; if (autoQuest) stopAutoQuest(); // v3427
             const _dx = player.gx - n.gx, _dy = player.gy - n.gy, _dl = Math.hypot(_dx, _dy) || 1; // stand beside NPC, not on its blocked tile
             player.moveTarget = { gx: n.gx + (_dx / _dl) * 1.3, gy: n.gy + (_dy / _dl) * 1.3 };
             toast(`🚶 前往與 ${n.name} 對話…`, '#fde68a'); }
@@ -17736,11 +17806,11 @@
       // v3198 click another player -> interaction menu (party/guild/trade/whisper/friend)
       if (typeof remotePlayers !== 'undefined') {
         for (const rp of remotePlayers.values()) {
-          if (Math.hypot(gx - rp.gx, gy - rp.gy) < 0.95) { openPlayerMenu(rp); return; }
+          if (Math.hypot(gx - rp.gx, gy - rp.gy) < 0.95) { cancelPendingNpc(); openPlayerMenu(rp); return; } // v3427
         }
       }
       for (const m of entities) {
-        if (Math.hypot(gx - m.gx, gy - m.gy) < m.r + 0.6) {
+        if (Math.hypot(gx - m.gx, gy - m.gy) < m.r + 0.6) { cancelPendingNpc(); // v3427 retarget cancels NPC intent
           // v3358 stage3: lock and attack are separate - first click only locks
           if (String(player.targetId) !== String(m.uid)) {
             player.targetId = m.uid;
@@ -17755,6 +17825,7 @@
           return;
         }
       }
+      cancelPendingNpc(); // v3427 ground click cancels NPC intent
       if (autoQuest) stopAutoQuest(); player.moveTarget = { gx: Math.max(getMapMin(map), Math.min(getMapMax(map), gx)), gy: Math.max(getMapMin(map), Math.min(getMapMax(map), gy)) };
     });
 
@@ -17768,6 +17839,7 @@
         const cur = alive.findIndex(en => String(en.uid) === String(player.targetId));
         if (cur >= 0) pick = alive[(cur + 1) % alive.length];
       }
+      cancelPendingNpc(); // v3427 lock change cancels NPC intent
       player.targetId = pick.uid;
       player.facing = getFacingFromDelta(pick.gx - player.gx, pick.gy - player.gy);
       toast(`🎯 鎖定【${pick.name || '魔物'}】Lv.${pick.lv || '?'}`, '#fde047');
@@ -19606,7 +19678,7 @@
             if (rp.cloakRarity && typeof drawCloakLayer === 'function') drawCloakLayer(ctx, { rarity: rp.cloakRarity });
             ctx.restore();
           } catch (e) {}
-          drawChibi4Dir(ctx, pos.x, pos.y + (_rpMount ? -13 : 0), rp.cls || 'vanguard', rp.dir || 'down', rp.walkAnim || 0, rp.swingAnim || 0, 0, 0.96, 'none', rp.castAnim || 0, rp.castColor || '#f5d68a', { remote: true, dir8: rp.dir8 || 's', hairStyle: rp.hairStyle, hairColor: rp.hairColor, eyeColor: rp.eyeColor, weaponRarity: rp.weaponRarity, helmetRarity: rp.helmetRarity, armorRarity: rp.armorRarity }); // v3394 remote vanguard rig + dir8
+          drawChibi4Dir(ctx, pos.x, pos.y + (_rpMount ? -13 : 0), rp.cls || 'vanguard', rp.dir || 'down', rp.walkAnim || 0, rp.swingAnim || 0, 0, 0.96, 'none', rp.castAnim || 0, rp.castColor || '#f5d68a', { remote: true, dir8: rp.dir8 || 's', hairStyle: rp.hairStyle, hairColor: rp.hairColor, eyeColor: rp.eyeColor, weaponRarity: rp.weaponRarity, hasWeapon: !!rp.weaponIcon, helmetRarity: rp.helmetRarity, armorRarity: rp.armorRarity }); // v3430 remote empty hand when unequipped remote vanguard rig + dir8
           // v3247 remote paper-doll: hair accessory + weapon icon + helmet tint
           try {
             const hc2 = /^#[0-9a-f]{6}$/i.test(rp.hairColor || '') ? rp.hairColor : '#f472b6';
@@ -21009,7 +21081,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3423–v3425（2026-12-28）', '・雲端存檔再修：單件裝備數值超上限或背包過滿不再整包拒絕存檔（改自動修正到上限／保留最強 300 件）；存檔衝突訊息顯示具體原因，自癒失敗也顯示階段，方便定位。') + card('📰 v3420–v3422（2026-12-28）', '・雲端存檔自癒再修：改為逐角色合併（等級取高、金幣鑽石信仰取高、雲端獨有角色補回）後重存，解決新建分身起始金幣造成自癒被擋、雲端長期未確認的問題；合併結果同步回本機。') + card('📰 v3417–v3419（2026-12-28）', '・<b>雲端存檔衝突自動修復</b>：因交易所／其他分頁造成存檔版本漂移時，會自動重新對齊版本並在不遺失進度的前提下重存，不再永久顯示「雲端未確認」；按「立即存檔／切換角色」也會主動重試修復。商城「‹ 返回」移到標題列最左。') + card('📰 v3414–v3416（2026-12-28）', '・實機複驗修復：從「更多」打開面板後點「‹ 返回」現在真的回到更多選單（原點擊被誤判為點選單外而全關，Esc 原本正常）；星辰法師尖帽加高＋金星帽尖更明顯；「切換角色」雲端存檔未確認時改為詢問是否仍要切換（本機進度已保存），不再永久卡住，「立即存檔」也會同步確認雲端。') + card('📰 v3411–v3413（2026-12-28）', '・<b>「更多」子面板補上回到上一頁</b>：從更多選單打開商城／排行榜等面板後，左上「‹ 返回」、Esc 與手機返回手勢都會回到更多選單，不再只能關閉重開。・<b>星辰法師／疾風遊俠逐格動畫</b>：八方向（正／斜／側／背各自幾何）× 待機4／走路6／普攻4／受傷2／施法2 幀，法師法袍星杖法書尖帽、遊俠斗篷弓箭袋兜帽一眼可辨，自己與同屏其他玩家同一套。') + card('📰 v3408–v3410（2026-12-28）', '・標題畫面右上按鈕加上瀏海安全區間距、封面提示顯示目前版本號；選角頂部返回／登出按鈕不被擠壓消失。') +
+        card('📰 v3426–v3430（2026-12-28）', '・<b>裝備存檔安全</b>：鎖定裝備不會被一鍵出售／全售／單件出售／掛機自動出售賣掉，背包每件可直接 🔒 鎖定；價格異常整筆取消不扣裝備不動金幣，舊起始武器補上售價，金幣永不變 NaN。・遠距點 NPC 後改點地面／手動移動／換目標／換圖／死亡會取消舊互動，不再經過時自動開面板。・卸下武器後手上真的空手（法杖／弓同），名牌血條再上移不遮臉。・旋風破換圖停止結算；聖盾普攻擴為 6 幀×8 方向共 48 姿勢（蓄力→命中→收招）。') + card('📰 v3423–v3425（2026-12-28）', '・雲端存檔再修：單件裝備數值超上限或背包過滿不再整包拒絕存檔（改自動修正到上限／保留最強 300 件）；存檔衝突訊息顯示具體原因，自癒失敗也顯示階段，方便定位。') + card('📰 v3420–v3422（2026-12-28）', '・雲端存檔自癒再修：改為逐角色合併（等級取高、金幣鑽石信仰取高、雲端獨有角色補回）後重存，解決新建分身起始金幣造成自癒被擋、雲端長期未確認的問題；合併結果同步回本機。') + card('📰 v3417–v3419（2026-12-28）', '・<b>雲端存檔衝突自動修復</b>：因交易所／其他分頁造成存檔版本漂移時，會自動重新對齊版本並在不遺失進度的前提下重存，不再永久顯示「雲端未確認」；按「立即存檔／切換角色」也會主動重試修復。商城「‹ 返回」移到標題列最左。') + card('📰 v3414–v3416（2026-12-28）', '・實機複驗修復：從「更多」打開面板後點「‹ 返回」現在真的回到更多選單（原點擊被誤判為點選單外而全關，Esc 原本正常）；星辰法師尖帽加高＋金星帽尖更明顯；「切換角色」雲端存檔未確認時改為詢問是否仍要切換（本機進度已保存），不再永久卡住，「立即存檔」也會同步確認雲端。') + card('📰 v3411–v3413（2026-12-28）', '・<b>「更多」子面板補上回到上一頁</b>：從更多選單打開商城／排行榜等面板後，左上「‹ 返回」、Esc 與手機返回手勢都會回到更多選單，不再只能關閉重開。・<b>星辰法師／疾風遊俠逐格動畫</b>：八方向（正／斜／側／背各自幾何）× 待機4／走路6／普攻4／受傷2／施法2 幀，法師法袍星杖法書尖帽、遊俠斗篷弓箭袋兜帽一眼可辨，自己與同屏其他玩家同一套。') + card('📰 v3408–v3410（2026-12-28）', '・標題畫面右上按鈕加上瀏海安全區間距、封面提示顯示目前版本號；選角頂部返回／登出按鈕不被擠壓消失。') +
         card('📰 v3405–v3407（2026-12-28）', '・選角「進入遊戲」按鈕不再被擠成直排；目標血條在怪物死亡瞬間立即消失不再停在 1 血；聖盾戰士握劍手掌改膚色手掌＋四指＋拇指包住劍柄；跨地圖轉場改柔和淡入不再閃全黑畫面。') +
         card('📰 v3402–v3404（2026-12-28）', '・<b>選角畫面頂部溢出修復（真機回報）</b>：直式時角色欄位／登出按鈕不再跑出畫面外——選角、創角、登入頁全部加上瀏海安全區間距，內容過高改可捲動不裁切頂部，頂部列固定可見，底部資訊卡再加一顆「登出帳號（切換帳號）」按鈕一定按得到；直式角色欄位縮小一屏看完。') +
         card('📰 v3399–v3401（2026-12-28）', '・<b>名牌不再遮臉＋朝向平滑</b>：頭頂名字/血條上移到頭頂上方，眼睛頭髮看得見；八方向朝向改累積移動方向判定，點地尋路左右移動會正確轉成側面；劍柄加握指紋路。') +
@@ -21574,7 +21646,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3425; // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3430; // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
