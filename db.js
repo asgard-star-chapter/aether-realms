@@ -91,6 +91,7 @@ function applyEconomySpend(data, name, action, opsInput) { // v3554 ops = GM gua
   c.worldHorns = Math.max(0, Math.floor(Number(c.worldHorns) || 0));
   c.guardianDiamondUnlocked = Math.max(0, Math.floor(Number(c.guardianDiamondUnlocked) || 0)); // v3554
   c.zodiacPassUntil = Math.max(0, Math.floor(Number(c.zodiacPassUntil) || 0)); // v3555
+  c.diamondSpentTotal = Math.max(0, Math.floor(Number(c.diamondSpentTotal) || 0)); // v3589 cumulative diamond spend (server-owned)
   let cost = ECONOMY_ACTIONS[action];
   if (action === 'guardian_unlock') { // v3554 price/limit from GM ops, computed server-side from saved unlock count
     if (c.guardianDiamondUnlocked >= ops.guardianDiamondLimit) throw new Error(`鑽石守護神名額已達上限（${ops.guardianDiamondLimit} 種）`);
@@ -104,6 +105,7 @@ function applyEconomySpend(data, name, action, opsInput) { // v3554 ops = GM gua
   if (action === 'world_chat' && c.worldHorns < 1) { const e = new Error('世界頻道發言需要世界喇叭 ×1，請至商城社交分頁購買（💎12 得 3 個）'); e.code = 'NEED_HORN'; throw e; }
   if (c.diamonds < cost) throw new Error(`星界鑽石不足（需要 💎${cost}，持有 💎${c.diamonds}）`);
   c.diamonds -= cost;
+  c.diamondSpentTotal += cost; // v3589 aura/title unlock progress
   if (action === 'bag_expand') c.bagExtraSlots = Math.min(60, Math.floor(Number(c.bagExtraSlots) || 0) + 6);
   if (action === 'horn_buy') c.worldHorns += 3;
   if (action === 'world_chat') c.worldHorns -= 1;
@@ -118,7 +120,7 @@ function applyEconomySpend(data, name, action, opsInput) { // v3554 ops = GM gua
   return { action, cost, diamonds: c.diamonds, worldHorns: c.worldHorns,
     bagExtraSlots: Math.floor(Number(c.bagExtraSlots) || 0),
     monthlyCard: (c.monthlyCard && typeof c.monthlyCard === 'object') ? { until: Number(c.monthlyCard.until) || 0, lastClaim: c.monthlyCard.lastClaim || '' } : null,
-    guardianDiamondUnlocked: c.guardianDiamondUnlocked, zodiacPassUntil: c.zodiacPassUntil }; // v3554/v3555
+    guardianDiamondUnlocked: c.guardianDiamondUnlocked, zodiacPassUntil: c.zodiacPassUntil, diamondSpentTotal: c.diamondSpentTotal }; // v3554/v3555/v3589
 }
 
 function applyAdminPatch(char, patch) { // v3486 GM: only whitelisted numeric fields, always clamped finite

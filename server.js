@@ -337,6 +337,13 @@ async function saveCharSafe(userId, data, expectedUpdatedAt) {
       else if (prevUntil) c.monthlyCard = { until: prevUntil, lastClaim: (pc.monthlyCard && pc.monthlyCard.lastClaim) || '' };
       if ('guardianDiamondUnlocked' in c || (pc && pc.guardianDiamondUnlocked)) c.guardianDiamondUnlocked = pc ? Math.max(0, Math.floor(Number(pc.guardianDiamondUnlocked) || 0)) : 0;
       if ('zodiacPassUntil' in c || (pc && pc.zodiacPassUntil)) c.zodiacPassUntil = pc ? Math.max(0, Number(pc.zodiacPassUntil) || 0) : 0;
+      // v3589 cumulative diamond spend is server-owned: client cannot forge it;
+      // a persisted diamond balance drop vs cloud counts as spend (shop/AI/etc.),
+      // economySpendAtomic already counted its own cost so no double count there.
+      const _prevSpent = pc ? Math.max(0, Math.floor(Number(pc.diamondSpentTotal) || 0)) : 0;
+      const _prevDia = pc ? Math.max(0, Math.floor(Number(pc.diamonds) || 0)) : null;
+      const _nowDia = Math.max(0, Math.floor(Number(c.diamonds) || 0));
+      c.diamondSpentTotal = _prevSpent + (_prevDia === null ? 0 : Math.max(0, _prevDia - _nowDia));
     }
   }
   return db.saveCharacter(userId, data, expectedUpdatedAt);
@@ -366,6 +373,7 @@ async function refreshVerifiedLv(p) {
     if (p.lv > p.verifiedLv) p.lv = p.verifiedLv;
     const _mine = rosterCharsOf(rec && rec.data).find(c => String(c && c.name || '').trim().toLowerCase() === String(p.name || '').trim().toLowerCase());
     p.monthlyUntil = _mine && _mine.monthlyCard ? Math.max(0, Number(_mine.monthlyCard.until) || 0) : 0; // v3564 verified monthly expiry
+    p.diamondSpentTotal = _mine ? Math.max(0, Math.floor(Number(_mine.diamondSpentTotal) || 0)) : 0; // v3589 verified cumulative spend
   } catch { /* keep previous verifiedLv; cap falls back to Lv.1 */ }
 }
 function damageCapOf(p) {
@@ -1882,7 +1890,7 @@ wss.on('connection', (ws) => {
       if (msg.name) p.name = cleanText(msg.name, 18) || p.name;
       p.riding = !!msg.riding; // v3381 remote mount/title sync (whitelisted)
       if (['white_horse','frost_wolf','chocobo','gold_tiger','jade_deer','thunder_griffin','sky_dragon','shadow_dragon','nine_fox','unicorn','magic_carpet','cloud_whale'].includes(msg.mountId)) p.mountId = msg.mountId; else if (msg.mountId === '') p.mountId = '';
-      if (typeof msg.festTitle === 'string') { const _ft = cleanText(msg.festTitle, 24); p.festTitle = (_ft === '星界貴族' && !(Number(p.monthlyUntil) > Date.now())) ? '' : _ft; } // v3564 monthly title only broadcast while server-verified card active
+      if (typeof msg.festTitle === 'string') { const _ft = cleanText(msg.festTitle, 24); p.festTitle = ((_ft === '星界貴族' && !(Number(p.monthlyUntil) > Date.now())) || (_ft === '金主爸爸' && !(Number(p.diamondSpentTotal) >= 30000))) ? '' : _ft; } // v3564/v3589 gated titles only broadcast while server-verified
       if (['lumi','fox','penguin','star_fairy','forest_sprite','thunder_fox','shadow_fox','aurora_penguin','royal_penguin','tiger'].includes(msg.petId)) p.petId = msg.petId; else if (msg.petId === '') p.petId = ''; // v3384
       if (typeof msg.petName === 'string') p.petName = cleanText(msg.petName, 12);
       if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.wingRarity)) p.wingRarity = msg.wingRarity; else if (msg.wingRarity === '') p.wingRarity = ''; // v3387
@@ -2053,6 +2061,7 @@ wss.on('connection', (ws) => {
       try {
         const spent = await db.economySpendAtomic({ userId: p.accountId, name: p.name, action, ops: effectiveOpsFor(p.username) }); // v3554 GM price/limit
         if (spent && spent.monthlyCard) p.monthlyUntil = Math.max(0, Number(spent.monthlyCard.until) || 0); // v3564
+        if (spent && Number.isFinite(Number(spent.diamondSpentTotal))) p.diamondSpentTotal = Math.max(0, Math.floor(Number(spent.diamondSpentTotal))); // v3589
         send(ws, { type: 'economyResult', ...spent });
       } catch (e) { send(ws, { type: 'error', message: e.message || '操作失敗' }); }
       return;
