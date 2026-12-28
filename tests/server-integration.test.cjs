@@ -567,6 +567,14 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     assert.equal(anom.status, 200); assert.ok(Array.isArray(anom.data.anomalies));
     assert.ok(anom.data.scannedAccounts >= 1); assert.equal(typeof anom.data.totalAlerts, 'number');
     assert.equal((await request('/api/admin/anomalies')).status, 403);
+    // v3525 login logs: failed + successful attempts recorded, support read, no key 403
+    assert.equal((await request('/api/auth/login', { body: { username: user, password: 'wrong-pass-000' } })).status, 401);
+    assert.equal((await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789' } })).status, 200);
+    const llogs = await request('/api/admin/login-logs?limit=50&username=' + encodeURIComponent(user), { adminKey: 'integration-support-key' });
+    assert.equal(llogs.status, 200); assert.ok(Array.isArray(llogs.data.logs));
+    assert.ok(llogs.data.logs.some(l => l.success === false && l.reason === 'bad_password'));
+    assert.ok(llogs.data.logs.some(l => l.success === true && l.reason === 'login'));
+    assert.equal((await request('/api/admin/login-logs')).status, 403);
     const restored = await request('/api/character', { token });
     assert.equal(restored.data.character.characters[0].gold, goldBefore + 100 + 500); // +500 GM adjust v3487
     assert.ok(restored.data.updatedAt > after.data.updatedAt);
