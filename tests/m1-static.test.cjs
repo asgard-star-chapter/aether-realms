@@ -2627,15 +2627,24 @@ test('salvage legend confirm is in-game modal (v3661)', () => {
 });
 
 test('landscape HUD declutter + damage merge (v3662)', () => {
-  assert.match(index, /APP_RES_VERSION = 3662/);
+  assert.match(index, /APP_RES_VERSION = 366\d/);
   assert.match(index, /@media \(orientation: landscape\) and \(max-height: 600px\)/);
   assert.match(index, /\.quest-body \{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/);
   assert.match(index, /#sideQuestMini, \.quest-nav-pill \{ display: none !important; \}/);
   assert.match(index, /\.bd-btn \{ height: 34px !important; \}/);
   assert.match(index, /const _toastMax = \(window\.innerHeight <= 600/);
   // damage numbers: clamped size, rapid same-anchor numeric hits merged with count, capped
-  assert.match(index, /Math\.max\(10, Math\.min\(17, Number\(size\) \|\| 15\)\)/);
+  assert.match(index, /Math\.max\(10, Math\.min\(17, size === true \? 15/); // v3663
   assert.match(index, /hit\.amt \+= amt; hit\.hits\+\+/);
   assert.match(index, /while \(floatTexts\.length > 36\)/);
   assert.match(index, /const isCritTxt = ft\.size >= 16\.5/);
+});
+
+test('readable night + monster nameplate declutter (v3663)', () => {
+  assert.match(index, /APP_RES_VERSION = 3663/);
+  assert.match(index, /rgba\(38,54,112,0\.27\)/); // night tint lightened from 0.50
+  assert.match(index, /rgba\(10,16,52,0\.16\)/); // vignette lightened from 0.42
+  assert.doesNotMatch(index, /rgba\(24,38,96,0\.50\)/);
+  assert.match(index, /const _showPlate = m\.isBoss \|\| m\.hp < m\.maxHp/);
+  assert.doesNotMatch(index, /spawnFloat\([^)]*, true\)/);
 });
