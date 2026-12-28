@@ -710,11 +710,12 @@ test('unique character session: same character double-open is replaced (v3597)',
     assert.equal(staleSave.status, 409); assert.equal(staleSave.data.code, 'SESSION_REPLACED');
     const noIdSave = await request('/api/character', { token, body: { data: roster(2, 9999), expectedUpdatedAt: saved.data.updatedAt } });
     assert.equal(noIdSave.status, 409); assert.equal(noIdSave.data.code, 'SESSION_REPLACED');
-    // v3612 roster bypass: omitting activeCharName and pointing save at an
-    // alt still carries the live character in characters[] -> refused.
+    // v3612/v3633 roster bypass: omitting activeCharName and pointing save
+    // at an alt carries the live character in characters[]; the save lands
+    // for the alt but the live character is merge-protected from cloud.
     const bypassData = roster(2, 8888); bypassData.save = bypassData.characters[1];
     const bypassSave = await request('/api/character', { token, body: { data: bypassData, expectedUpdatedAt: saved.data.updatedAt } });
-    assert.equal(bypassSave.status, 409); assert.equal(bypassSave.data.code, 'SESSION_REPLACED');
+    assert.equal(bypassSave.status, 200, 'alt save lands with merge-protect (v3633)');
     const afterStale = await request('/api/character', { token });
     assert.equal(afterStale.data.character.characters[0].gold, 612, 'replaced save did not land');
     // Live session saves and plays normally.
@@ -781,11 +782,12 @@ test('immutable characterId migration/forgery + WS roster gate (v3621-v3626)', {
     assert.equal(main.characterId, idMain, 'authOk carries immutable characterId');
     const alt = await join('星界旅人');
     assert.equal(alt.characterId, idAlt);
-    // WS roster save from the alt must not overwrite the actively-played main.
+    // v3633: WS roster save from the alt lands for the alt while the
+    // actively-played main is merge-protected from the cloud copy.
     const cur = await request('/api/character', { token });
     alt.c.send({ type: 'save_char', data: roster(2, 9999), expectedUpdatedAt: cur.data.updatedAt });
-    const blocked = await alt.c.take('error', m => m.code === 'SESSION_REPLACED');
-    assert.ok(blocked, 'WS roster gate blocks alt overwriting live main');
+    const merged = await alt.c.take('charSaved');
+    assert.ok(merged.updatedAt, 'alt WS save lands with merge-protect (v3633)');
     const after = await request('/api/character', { token });
     assert.equal(after.data.character.characters[0].gold, 613, 'live main progress untouched');
     // Once main disconnects, the alt save lands normally.
