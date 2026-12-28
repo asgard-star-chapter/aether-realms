@@ -344,9 +344,32 @@ async function saveCharSafe(userId, data, expectedUpdatedAt) {
       const _prevDia = pc ? Math.max(0, Math.floor(Number(pc.diamonds) || 0)) : null;
       const _nowDia = Math.max(0, Math.floor(Number(c.diamonds) || 0));
       c.diamondSpentTotal = _prevSpent + (_prevDia === null ? 0 : Math.max(0, _prevDia - _nowDia));
+      // v3603 aura save guard: grandfather id is server-owned (captured once from
+      // the pre-gate cloud save); a forged auraId/auraColor in a roster save is
+      // reverted unless the spend gate or the grandfather right allows it.
+      if ('auraId' in c || (pc && pc.auraId)) {
+        const _gfId = pc && AURA_BY_ID[pc.auraGrandfatherId] ? pc.auraGrandfatherId : (pc && AURA_BY_ID[pc.auraId] ? pc.auraId : 'none');
+        c.auraGrandfatherId = _gfId;
+        const _wantColor = AURA_BY_ID[c.auraId] || '';
+        if (_wantColor && auraAllowed(_wantColor, c.diamondSpentTotal, AURA_BY_ID[_gfId] || '')) c.auraColor = _wantColor;
+        else if (pc && AURA_BY_ID[pc.auraId] && auraAllowed(AURA_BY_ID[pc.auraId], c.diamondSpentTotal, AURA_BY_ID[_gfId] || '')) { c.auraId = pc.auraId; c.auraColor = AURA_BY_ID[pc.auraId]; }
+        else { c.auraId = 'none'; c.auraColor = ''; }
+      }
     }
   }
   return db.saveCharacter(userId, data, expectedUpdatedAt);
+}
+
+// v3603 aura five-color tiers are server-enforced: only the five original
+// rotating-ring colors may broadcast, each gated by cumulative diamond spend.
+// A color already applied before the diamond gate (cloud save) is grandfathered.
+const AURA_TIERS = { '#f472b6': { id: 'rose', need: 1000 }, '#34d399': { id: 'jade', need: 5000 }, '#38bdf8': { id: 'sky', need: 10000 }, '#a78bfa': { id: 'violet', need: 20000 }, '#facc15': { id: 'gold', need: 30000 } };
+const AURA_BY_ID = Object.fromEntries(Object.entries(AURA_TIERS).map(([color, t]) => [t.id, color]));
+function auraAllowed(color, spent, grandfatherColor) {
+  const c = String(color || '').toLowerCase();
+  const tier = AURA_TIERS[c];
+  if (!tier) return false;
+  return Number(spent) >= tier.need || c === String(grandfatherColor || '').toLowerCase();
 }
 
 // v3293 verified level: damage caps must not trust client-reported lv.
@@ -374,6 +397,7 @@ async function refreshVerifiedLv(p) {
     const _mine = rosterCharsOf(rec && rec.data).find(c => String(c && c.name || '').trim().toLowerCase() === String(p.name || '').trim().toLowerCase());
     p.monthlyUntil = _mine && _mine.monthlyCard ? Math.max(0, Number(_mine.monthlyCard.until) || 0) : 0; // v3564 verified monthly expiry
     p.diamondSpentTotal = _mine ? Math.max(0, Math.floor(Number(_mine.diamondSpentTotal) || 0)) : 0; // v3589 verified cumulative spend
+    p.grandfatherAura = _mine ? (AURA_BY_ID[_mine.auraGrandfatherId] || (AURA_TIERS[String(_mine.auraColor || '').toLowerCase()] ? String(_mine.auraColor).toLowerCase() : '')) : ''; // v3603 retained pre-gate aura
   } catch { /* keep previous verifiedLv; cap falls back to Lv.1 */ }
 }
 function damageCapOf(p) {
@@ -1961,7 +1985,7 @@ wss.on('connection', (ws) => {
       if (typeof msg.petName === 'string') p.petName = cleanText(msg.petName, 12);
       if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.wingRarity)) p.wingRarity = msg.wingRarity; else if (msg.wingRarity === '') p.wingRarity = ''; // v3387
       if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.cloakRarity)) p.cloakRarity = msg.cloakRarity; else if (msg.cloakRarity === '') p.cloakRarity = '';
-      if (/^#[0-9a-f]{6}$/i.test(msg.auraColor || '')) p.auraColor = msg.auraColor; else if (msg.auraColor === '') p.auraColor = '';
+      if (msg.auraColor === '') p.auraColor = ''; else if (auraAllowed(msg.auraColor, p.diamondSpentTotal, p.grandfatherAura)) p.auraColor = String(msg.auraColor).toLowerCase(); else p.auraColor = ''; // v3603 five-color whitelist + spend gate, forged colors never broadcast
       if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.armorRarity)) p.armorRarity = msg.armorRarity; else if (msg.armorRarity === '') p.armorRarity = ''; // v3390
       if (/^#[0-9a-f]{6}$/i.test(msg.eyeColor || '')) p.eyeColor = msg.eyeColor; else if (msg.eyeColor === '') p.eyeColor = '';
       if (Number.isFinite(Number(msg.hpPct))) { // v3378 hp sync + throttled party refresh
