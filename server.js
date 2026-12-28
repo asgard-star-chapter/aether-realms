@@ -447,6 +447,53 @@ function notifyGuildMembers(g, exceptId) {
   for (const q of players.values()) if (q.accountId && g.members.has(q.accountId) && q.id !== exceptId) send(q.ws, guildStateMsg(g, q));
 }
 const stalls = new Map(); // accountId -> {stallName, sellerName} online player stalls (v3074)
+// v3597 unique active character session (GPT P0: same character double-open).
+// key: accountId + '|' + lowercased character name -> { playerId, sessionId }.
+// The newest authenticated join wins; the replaced connection is removed
+// from players (so combat/trade/chat/save handlers can no longer reach it),
+// notified with sessionReplaced, and closed. HTTP roster saves must carry
+// the current sessionId while a session is active for that character.
+const activeCharSessions = new Map();
+function charSessionKey(accountId, name) { return String(accountId) + '|' + String(name || '').trim().toLowerCase(); }
+function removePlayer(p, reason) {
+  if (!p || players.get(p.id) !== p) return;
+  const tid = playerTrade.get(p.id);
+  if (tid) closeTrade(tid, reason || `${p.name} 已離線，交易自動取消`);
+  leaveParty(p);
+  players.delete(p.id);
+  if (p.sessionKey) {
+    const cur = activeCharSessions.get(p.sessionKey);
+    if (cur && cur.playerId === p.id) activeCharSessions.delete(p.sessionKey);
+  }
+  if (p.accountId && stalls.has(p.accountId) && ![...players.values()].some(q => q.accountId === p.accountId)) stalls.delete(p.accountId);
+  broadcastRoom(p.roomKey, { type: 'playerLeave', id: p.id });
+  pruneEmptyRoom(p.roomKey);
+  broadcastChannels();
+}
+function claimCharSession(p) {
+  if (!p || !p.accountId) return null;
+  const key = charSessionKey(p.accountId, p.name);
+  const prev = activeCharSessions.get(key);
+  p.sessionKey = key;
+  p.sessionId = crypto.randomBytes(16).toString('hex');
+  activeCharSessions.set(key, { playerId: p.id, sessionId: p.sessionId });
+  if (prev && prev.playerId !== p.id) {
+    const old = players.get(prev.playerId);
+    if (old && old.accountId === p.accountId) {
+      old.replaced = true;
+      send(old.ws, { type: 'sessionReplaced', code: 'SESSION_REPLACED', message: '此角色已在其他裝置或分頁登入，本連線已結束。同一角色同時只能由一個連線遊玩。' });
+      removePlayer(old, `${old.name} 已在其他連線登入，交易自動取消`);
+      try { old.ws.close(4001, 'session replaced'); } catch {}
+    }
+  }
+  return p.sessionId;
+}
+function isCurrentCharSession(p) {
+  if (!p || p.replaced) return false;
+  if (!p.accountId) return true;
+  const cur = activeCharSessions.get(p.sessionKey || charSessionKey(p.accountId, p.name));
+  return !!cur && cur.playerId === p.id && cur.sessionId === p.sessionId;
+}
 const partyRecruits = new Map(); // partyId -> {partyId, leaderId, leaderName, title, minLv, mapId, channel, expiresAt} (v3076)
 function enrichListings(listings) {
   return (listings || []).map(l => {
@@ -1537,6 +1584,17 @@ const server = http.createServer(async (req, res) => {
     if (!auth) { sendJson(res, 401, { ok: false, error: '請先登入帳號' }); return; }
     try {
       const body = await readJsonBody(req);
+      // v3597: while a character session is active, only that session may
+      // save it. A replaced/old tab (stale or missing sessionId) is refused
+      // instead of overwriting the live session's progress.
+      const _activeName = String(body.activeCharName || body.data?.save?.name || '').trim();
+      if (_activeName) {
+        const _sess = activeCharSessions.get(charSessionKey(auth.uid, _activeName));
+        if (_sess && String(body.sessionId || '') !== _sess.sessionId) {
+          sendJson(res, 409, { ok: false, code: 'SESSION_REPLACED', error: '此角色已在其他裝置或分頁遊玩，本連線的存檔已被拒絕，以免覆蓋目前進度。' });
+          return;
+        }
+      }
       const updatedAt = await saveCharSafe(auth.uid, body.data, body.expectedUpdatedAt);
       if (!updatedAt) { sendJson(res, 400, { ok: false, error: '存檔資料無效或超過大小上限' }); return; }
       sendJson(res, 200, { ok: true, updatedAt });
@@ -1590,11 +1648,14 @@ wss.on('connection', (ws) => {
         hairColor: cleanText(msg.hairColor || '#f472b6', 16),
         partyId: null, lastChatAt: 0,
       };
+      const _sameWs = players.get(id);
+      if (_sameWs) removePlayer(_sameWs); // v3597 re-join on one socket (channel/character switch) leaves no ghost
       players.set(id, p);
+      if (auth) claimCharSession(p); // v3597 newest login of this character replaces any older connection
       if (auth) { await refreshVerifiedLv(p); // v3293
         try { const u = await db.findUserByUsername(auth.un); p.mutedUntil = u ? (u.mutedUntil || 0) : 0; } catch { p.mutedUntil = 0; } } // v3490
       sendRoomSnapshot(p, true);
-      if (auth) send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un } });
+      if (auth) send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un }, sessionId: p.sessionId || null });
       broadcastRoom(roomKey, { type: 'playerJoin', player: publicState(p) }, id);
       broadcastChannels();
       return;
@@ -1602,15 +1663,20 @@ wss.on('connection', (ws) => {
 
     const p = players.get(id);
     if (!p) return;
+    if (p.replaced || (p.accountId && !isCurrentCharSession(p))) { // v3597 replaced connection cannot fight/trade/save
+      send(ws, { type: 'sessionReplaced', code: 'SESSION_REPLACED', message: '此角色已在其他裝置或分頁登入，本連線已結束。' });
+      return;
+    }
 
     // --- Cloud Auth & Save ---
     if (msg.type === 'auth') {
       const auth = verifyToken(msg.token);
       if (!auth) { send(ws, { type: 'error', message: '登入狀態已失效，請重新登入' }); return; }
       p.accountId = auth.uid; p.username = auth.un;
+      claimCharSession(p); // v3597
       await refreshVerifiedLv(p); // v3293
       try { const u = await db.findUserByUsername(auth.un); p.mutedUntil = u ? (u.mutedUntil || 0) : 0; } catch {} // v3490
-      send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un } });
+      send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un }, sessionId: p.sessionId || null });
       return;
     }
     if (msg.type === 'save_char') {
@@ -1887,7 +1953,7 @@ wss.on('connection', (ws) => {
       if (typeof msg.weaponIcon === 'string') p.weaponIcon = cleanText(msg.weaponIcon, 8);
       if (['common','fine','rare','legend'].includes(msg.weaponRarity)) p.weaponRarity = msg.weaponRarity; else if (msg.weaponRarity === '') p.weaponRarity = '';
       if (['common','fine','rare','legend'].includes(msg.helmetRarity)) p.helmetRarity = msg.helmetRarity; else if (msg.helmetRarity === '') p.helmetRarity = '';
-      if (msg.name) p.name = cleanText(msg.name, 18) || p.name;
+      if (msg.name && !p.accountId) p.name = cleanText(msg.name, 18) || p.name; // v3597 authenticated character identity is fixed at join
       p.riding = !!msg.riding; // v3381 remote mount/title sync (whitelisted)
       if (['white_horse','frost_wolf','chocobo','gold_tiger','jade_deer','thunder_griffin','sky_dragon','shadow_dragon','nine_fox','unicorn','magic_carpet','cloud_whale'].includes(msg.mountId)) p.mountId = msg.mountId; else if (msg.mountId === '') p.mountId = '';
       if (typeof msg.festTitle === 'string') { const _ft = cleanText(msg.festTitle, 24); p.festTitle = ((_ft === '星界貴族' && !(Number(p.monthlyUntil) > Date.now())) || (_ft === '金主爸爸' && !(Number(p.diamondSpentTotal) >= 30000))) ? '' : _ft; } // v3564/v3589 gated titles only broadcast while server-verified
@@ -2353,15 +2419,7 @@ wss.on('connection', (ws) => {
 
   ws.on('close', () => {
     const p = players.get(id);
-    if (!p) return;
-    const tid = playerTrade.get(id);
-    if (tid) closeTrade(tid, `${p.name} 已離線，交易自動取消`);
-    leaveParty(p);
-    players.delete(id);
-    if (p.accountId && stalls.has(p.accountId) && ![...players.values()].some(q => q.accountId === p.accountId)) stalls.delete(p.accountId);
-    broadcastRoom(p.roomKey, { type: 'playerLeave', id });
-    pruneEmptyRoom(p.roomKey);
-    broadcastChannels();
+    if (p) removePlayer(p); // v3597 also releases the character session for a clean re-login
   });
 });
 
@@ -2388,13 +2446,7 @@ const pingTimer = setInterval(() => {
   for (const [id, p] of players.entries()) {
     if (!p.ws._isAlive) {
       try { p.ws.terminate(); } catch {}
-      const tid = playerTrade.get(id);
-      if (tid) closeTrade(tid, `${p.name} 連線逾時，交易自動取消`);
-      leaveParty(p);
-      players.delete(id);
-      broadcastRoom(p.roomKey, { type: 'playerLeave', id });
-      pruneEmptyRoom(p.roomKey);
-      broadcastChannels();
+      removePlayer(p, `${p.name} 連線逾時，交易自動取消`); // v3597
       continue;
     }
     p.ws._isAlive = false;
