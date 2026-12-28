@@ -535,11 +535,22 @@ function claimCharSession(p) {
   }
   return p.sessionId;
 }
-function registerCharIdKey(p) { // v3621 after first save assigns an id mid-session
+function registerCharIdKey(p) { // v3621 after identity known / first save assigns an id
   if (!p || !p.accountId || !p.characterId || !p.sessionId) return;
   const k = charSessionKeyById(p.accountId, p.characterId);
   const cur = activeCharSessions.get(k);
-  if (!cur || cur.playerId === p.id) { activeCharSessions.set(k, { playerId: p.id, sessionId: p.sessionId }); if (!p.sessionKeys) p.sessionKeys = []; if (!p.sessionKeys.includes(k)) p.sessionKeys.push(k); }
+  if (cur && cur.playerId !== p.id) { // v3627 newest login also wins the id key
+    const old = players.get(cur.playerId);
+    if (old && old.accountId === p.accountId) {
+      old.replaced = true;
+      send(old.ws, { type: 'sessionReplaced', code: 'SESSION_REPLACED', message: '此角色已在其他裝置或分頁登入，本連線已結束。同一角色同時只能由一個連線遊玩。' });
+      removePlayer(old, `${old.name} 已在其他連線登入，交易自動取消`);
+      try { old.ws.close(4001, 'session replaced'); } catch {}
+    }
+  }
+  activeCharSessions.set(k, { playerId: p.id, sessionId: p.sessionId });
+  if (!p.sessionKeys) p.sessionKeys = [];
+  if (!p.sessionKeys.includes(k)) p.sessionKeys.push(k);
 }
 function isCurrentCharSession(p) {
   if (!p || p.replaced) return false;
@@ -1721,10 +1732,14 @@ wss.on('connection', (ws) => {
       const _sameWs = players.get(id);
       if (_sameWs) removePlayer(_sameWs); // v3597 re-join on one socket (channel/character switch) leaves no ghost
       players.set(id, p);
-      if (auth) { await refreshVerifiedLv(p); // v3293 + v3621 characterId before claiming session
+      // v3627 claim synchronously before any await: queued move/chat packets
+      // processed during identity lookup must not read as a replaced session
+      // (that false positive kicked every single-tab player seconds after entry).
+      if (auth) claimCharSession(p); // v3597 newest login replaces any older connection
+      if (auth) { await refreshVerifiedLv(p); // v3293 + v3621 characterId
+        registerCharIdKey(p); // v3627 add immutable-id key once known
         try { const u = await db.findUserByUsername(auth.un); p.mutedUntil = u ? (u.mutedUntil || 0) : 0; } catch { p.mutedUntil = 0; } } // v3490
-      if (players.get(id) !== p) return; // replaced while verifying identity
-      if (auth) claimCharSession(p); // v3597 newest login of this character replaces any older connection
+      if (players.get(id) !== p || p.replaced) return; // replaced while verifying identity
       sendRoomSnapshot(p, true);
       if (auth) send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un }, sessionId: p.sessionId || null, characterId: p.characterId || null });
       broadcastRoom(roomKey, { type: 'playerJoin', player: publicState(p) }, id);
@@ -1734,6 +1749,7 @@ wss.on('connection', (ws) => {
 
     const p = players.get(id);
     if (!p) return;
+    if (p.accountId && !p.sessionId && !p.replaced) return; // v3627 join identity still verifying: drop, never false-kick
     if (p.replaced || (p.accountId && !isCurrentCharSession(p))) { // v3597 replaced connection cannot fight/trade/save
       send(ws, { type: 'sessionReplaced', code: 'SESSION_REPLACED', message: '此角色已在其他裝置或分頁登入，本連線已結束。' });
       return;
@@ -1744,8 +1760,9 @@ wss.on('connection', (ws) => {
       const auth = verifyToken(msg.token);
       if (!auth) { send(ws, { type: 'error', message: '登入狀態已失效，請重新登入' }); return; }
       p.accountId = auth.uid; p.username = auth.un;
-      await refreshVerifiedLv(p); // v3293 + v3621 identity first
-      claimCharSession(p); // v3597
+      claimCharSession(p); // v3597 + v3627 claim before any await (self-kick race)
+      await refreshVerifiedLv(p); // v3293 + v3621 identity
+      registerCharIdKey(p); // v3627
       try { const u = await db.findUserByUsername(auth.un); p.mutedUntil = u ? (u.mutedUntil || 0) : 0; } catch {} // v3490
       send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un }, sessionId: p.sessionId || null, characterId: p.characterId || null });
       return;
