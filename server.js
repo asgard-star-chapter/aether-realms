@@ -126,7 +126,22 @@ if (ratesTimer.unref) ratesTimer.unref();
 // daily restart schedule. Persisted in server_settings, broadcast live.
 let serverOpsConfig = { petLimit: 4, aiNormalLimit: 4, aiDiamondLimit: 10, diamondPrice: 30,
   diamondPriceStep: 20, diamondPower: 1.5, dailyRestartEnabled: false, restartHour: 4, restartMinute: 0,
-  overrides: {}, updatedAt: 0 };
+  overrides: {}, maintenanceEnabled: false, maintenanceMessage: '伺服器維護中，請稍後再登入。',
+  maintenanceWhitelist: [], chatFilterWords: [], updatedAt: 0 }; // v3512 v3513
+function maintenanceBlock(username) { // v3512 GM maintenance mode (whitelist may still log in)
+  const c = serverOpsConfig;
+  if (!c.maintenanceEnabled) return null;
+  if (username && (c.maintenanceWhitelist || []).includes(String(username).toLowerCase())) return null;
+  return c.maintenanceMessage || '伺服器維護中，請稍後再登入。';
+}
+function filterChatText(text) { // v3513 GM keyword filter: mask configured words, case-insensitive
+  let out = String(text || '');
+  for (const w of (serverOpsConfig.chatFilterWords || [])) {
+    if (!w) continue;
+    out = out.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '***');
+  }
+  return out;
+}
 function effectiveOpsFor(username) {
   const c = serverOpsConfig;
   const o = (username && c.overrides && c.overrides[String(username).toLowerCase()]) || {};
@@ -134,6 +149,7 @@ function effectiveOpsFor(username) {
     aiDiamondLimit: o.aiDiamondLimit ?? c.aiDiamondLimit, diamondPrice: c.diamondPrice,
     diamondPriceStep: c.diamondPriceStep, diamondPower: c.diamondPower,
     dailyRestartEnabled: c.dailyRestartEnabled, restartHour: c.restartHour, restartMinute: c.restartMinute,
+    maintenanceEnabled: !!c.maintenanceEnabled, maintenanceMessage: c.maintenanceMessage || '', // v3512 (whitelist/filter list stay admin-only)
     override: Object.keys(o).length > 0, updatedAt: c.updatedAt };
 }
 function broadcastOps(announce) {
@@ -1015,7 +1031,7 @@ const server = http.createServer(async (req, res) => {
     const matchKey = (k) => !!k && given.length === Buffer.from(k).length && crypto.timingSafeEqual(given, Buffer.from(k));
     const adminRole = matchKey(ADMIN_KEY) ? 'super' : matchKey(GM_KEY) ? 'gm' : matchKey(SUPPORT_KEY) ? 'support' : null; // v3493
     if (!adminRole) { sendJson(res, 403, { ok: false, error: ADMIN_KEY ? '需要正確的管理金鑰' : 'GM 後台未啟用（伺服器未設定 ADMIN_KEY）' }); return; }
-    const GM_ALLOWED = ['/api/admin/grant', '/api/admin/mute', '/api/admin/kick', '/api/admin/announce', '/api/admin/worldboss/spawn'];
+    const GM_ALLOWED = ['/api/admin/grant', '/api/admin/mute', '/api/admin/kick', '/api/admin/announce', '/api/admin/worldboss/spawn', '/api/admin/reports/resolve']; // v3514
     if (req.method === 'POST' && adminRole === 'support') { sendJson(res, 403, { ok: false, error: '客服唯讀權限不可執行寫入操作' }); return; }
     if (req.method === 'POST' && adminRole === 'gm' && !GM_ALLOWED.includes(reqUrl)) { sendJson(res, 403, { ok: false, error: 'GM 權限不足，此操作需超級管理員' }); return; }
     try {
@@ -1104,6 +1120,11 @@ const server = http.createServer(async (req, res) => {
       }
       if (reqUrl === '/api/admin/ops' && req.method === 'GET') { // v3509 GM ops (read: all roles)
         sendJson(res, 200, { ok: true, ops: serverOpsConfig, maintenance: maintenanceState() });
+        return;
+      }
+      if (reqUrl === '/api/admin/reports' && req.method === 'GET') { // v3514 report tickets
+        const status = cleanText(new URL(req.url, 'http://x').searchParams.get('status') || '', 16);
+        sendJson(res, 200, { ok: true, reports: await db.adminListReports(['open','resolved','dismissed'].includes(status) ? status : '') });
         return;
       }
       if (reqUrl === '/api/admin/auctions' && req.method === 'GET') { // v3491 auction monitor
@@ -1233,8 +1254,17 @@ const server = http.createServer(async (req, res) => {
           serverOpsConfig = await db.setServerOps(body || {});
           await db.adminAudit('ops_update', '', { before, after: serverOpsConfig, role: adminRole });
           const c = serverOpsConfig;
-          broadcastOps(`⚙️ 寵物／AI 隊友上限已調整：出戰寵物 ${c.petLimit} 隻、一般 AI ${c.aiNormalLimit} 名、鑽石 AI 最多再 ${c.aiDiamondLimit} 名（💎${c.diamondPrice} 起、能力 ×${c.diamondPower}）；每日重啟 ${c.dailyRestartEnabled ? '開啟' : '關閉'}（台北 ${String(c.restartHour).padStart(2, '0')}:${String(c.restartMinute).padStart(2, '0')}）。`);
+          broadcastOps(c.maintenanceEnabled // v3512
+            ? `🛠️ 伺服器維護模式已開啟：${c.maintenanceMessage}（白名單帳號仍可登入，已在線玩家請先存檔）`
+            : `⚙️ 寵物／AI 隊友上限已調整：出戰寵物 ${c.petLimit} 隻、一般 AI ${c.aiNormalLimit} 名、鑽石 AI 最多再 ${c.aiDiamondLimit} 名（💎${c.diamondPrice} 起、能力 ×${c.diamondPower}）；每日重啟 ${c.dailyRestartEnabled ? '開啟' : '關閉'}（台北 ${String(c.restartHour).padStart(2, '0')}:${String(c.restartMinute).padStart(2, '0')}）。`);
           sendJson(res, 200, { ok: true, ops: serverOpsConfig, maintenance: maintenanceState() });
+          return;
+        }
+        if (reqUrl === '/api/admin/reports/resolve') { // v3514 GM/super handle ticket, audited
+          const status = ['open','resolved','dismissed'].includes(body.status) ? body.status : 'resolved';
+          const r = await db.adminResolveReport(String(body.id || ''), status, cleanText(body.note || '', 200));
+          await db.adminAudit('report_resolve', r.id, { status, role: adminRole });
+          sendJson(res, 200, { ok: true, report: r });
           return;
         }
         if (reqUrl === '/api/admin/restart') { // v3510 super only, confirm + countdown + auto-save notice
@@ -1266,6 +1296,22 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (reqUrl === '/api/report' && req.method === 'POST') { // v3514 player report ticket
+    const auth = verifyToken(getBearerToken(req));
+    if (!auth) { sendJson(res, 401, { ok: false, error: '請先登入雲端帳號' }); return; }
+    try {
+      const body = await readJsonBody(req);
+      const category = ['cheat','harass','scam','bug','other'].includes(body.category) ? body.category : 'other';
+      const targetName = cleanText(body.targetName || '', 24);
+      const detail = cleanText(body.detail || '', 300);
+      if (!detail) { sendJson(res, 400, { ok: false, error: '請填寫檢舉說明' }); return; }
+      const r = await db.createReport({ userId: auth.uid, reporterName: cleanText(body.reporterName || auth.un, 24),
+        targetName, category, detail });
+      await db.adminAudit('report_create', r.id, { userId: auth.uid, targetName, category });
+      sendJson(res, 201, { ok: true, report: r });
+    } catch (e) { sendJson(res, 400, { ok: false, error: String(e && e.message || '檢舉送出失敗').slice(0, 200) }); }
+    return;
+  }
   if (reqUrl === '/api/gift/redeem' && req.method === 'POST') { // v3497 player gift code redeem -> GM mail
     const auth = verifyToken(getBearerToken(req));
     if (!auth) { sendJson(res, 401, { ok: false, error: '請先登入雲端帳號' }); return; }
@@ -1285,6 +1331,8 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const username = normalizeUsername(body.username);
       const password = String(body.password || '');
+      const maintReg = maintenanceBlock(username); // v3512
+      if (maintReg) { sendJson(res, 503, { ok: false, code: 'MAINTENANCE', error: '🛠️ ' + maintReg }); return; }
       if (!isValidUsername(username)) { sendJson(res, 400, { ok: false, error: '帳號需為 2～20 字（中英文、數字或底線）' }); return; }
       if (password.length < 4 || password.length > 64) { sendJson(res, 400, { ok: false, error: '密碼長度需為 4～64 字' }); return; }
       if (await db.findUserByUsername(username)) { sendJson(res, 409, { ok: false, error: '此帳號已被註冊，請改用登入' }); return; }
@@ -1307,6 +1355,8 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 401, { ok: false, error: '帳號或密碼錯誤' });
         return;
       }
+      const maintLogin = maintenanceBlock(user.username); // v3512 maintenance blocks login (whitelist exempt)
+      if (maintLogin) { sendJson(res, 503, { ok: false, code: 'MAINTENANCE', error: '🛠️ ' + maintLogin }); return; }
       if ((user.bannedUntil || 0) > Date.now()) { // v3487 GM ban blocks login
         sendJson(res, 403, { ok: false, error: '此帳號已被封禁至 ' + new Date(user.bannedUntil).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) + (user.banReason ? '，原因：' + user.banReason : '') });
         return;
@@ -1932,7 +1982,7 @@ wss.on('connection', (ws) => {
       if (msg.type === 'guild_chat') {
         if ((p.mutedUntil || 0) > Date.now()) { send(ws, { type: 'error', message: '你已被禁言，無法使用公會聊天' }); return; } // v3490
         if (!myGuild) { send(ws, { type: 'error', message: '尚未加入公會，輸入 /guild create 名稱 建立' }); return; }
-        const text = cleanText(msg.text || '', 100); if (!text) return;
+        const text = filterChatText(cleanText(msg.text || '', 100)); if (!text) return; // v3513
         for (const q of players.values()) if (q.accountId && myGuild.members.has(q.accountId)) send(q.ws, { type: 'chat', scope: 'guild', id: p.id, name: p.name, text });
         return;
       }
@@ -2131,7 +2181,7 @@ wss.on('connection', (ws) => {
       if ((p.mutedUntil || 0) > Date.now()) { send(ws, { type: 'error', message: '你已被禁言至 ' + new Date(p.mutedUntil).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) }); return; } // v3490
       const now = Date.now();
       if (now - p.lastChatAt < CHAT_COOLDOWN_MS) return;
-      const text = cleanText(msg.text, 100);
+      const text = filterChatText(cleanText(msg.text, 100)); // v3513 keyword filter (world/map/party/whisper)
       if (!text) return;
       p.lastChatAt = now;
       if (msg.scope === 'whisper') {

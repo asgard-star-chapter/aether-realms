@@ -157,6 +157,8 @@ function normalizeServerOps(input) { // v3509 GM ops: pet/AI limits, diamond AI 
     }
   }
   const dp = Number(src.diamondPower);
+  const cleanList = (v, max, len) => [...new Set((Array.isArray(v) ? v : String(v || '').split(/[\n,，、]/))
+    .map(x => String(x || '').replace(/[<>\"\r]/g, '').trim().slice(0, len)).filter(Boolean))].slice(0, max); // v3512 v3513
   return {
     petLimit: int(src.petLimit, 4, 1, 8),
     aiNormalLimit: int(src.aiNormalLimit, 4, 0, 14),
@@ -168,6 +170,10 @@ function normalizeServerOps(input) { // v3509 GM ops: pet/AI limits, diamond AI 
     restartHour: int(src.restartHour, 4, 0, 23),
     restartMinute: int(src.restartMinute, 0, 0, 59),
     overrides,
+    maintenanceEnabled: src.maintenanceEnabled === true, // v3512 GM maintenance mode
+    maintenanceMessage: String(src.maintenanceMessage || '伺服器維護中，請稍後再登入。').replace(/[<>\"\r\n]/g, '').trim().slice(0, 200) || '伺服器維護中，請稍後再登入。',
+    maintenanceWhitelist: cleanList(src.maintenanceWhitelist, 50, 40).map(x => x.toLowerCase()),
+    chatFilterWords: cleanList(src.chatFilterWords, 100, 20), // v3513 GM chat keyword filter
     updatedAt: Math.max(0, Math.floor(Number(src.updatedAt) || 0)),
   };
 }
@@ -246,6 +252,7 @@ function createStore(dataDir) {
           CREATE TABLE IF NOT EXISTS admin_audit (id BIGSERIAL PRIMARY KEY, action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', detail JSONB NOT NULL DEFAULT '{}', created_at BIGINT NOT NULL); -- v3486 GM audit
           CREATE TABLE IF NOT EXISTS gift_codes (code TEXT PRIMARY KEY, reward JSONB NOT NULL, max_uses INT NOT NULL DEFAULT 0, used_count INT NOT NULL DEFAULT 0, expires_at BIGINT NOT NULL DEFAULT 0, disabled BOOLEAN NOT NULL DEFAULT FALSE, created_at BIGINT NOT NULL); -- v3497 gift codes
           CREATE TABLE IF NOT EXISTS server_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at BIGINT NOT NULL); -- v3506 GM rates
+          CREATE TABLE IF NOT EXISTS player_reports (id BIGSERIAL PRIMARY KEY, reporter_user_id TEXT NOT NULL, reporter_name TEXT NOT NULL DEFAULT '', target_name TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'other', detail TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', gm_note TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL, resolved_at BIGINT NOT NULL DEFAULT 0); -- v3514 player reports
           CREATE TABLE IF NOT EXISTS gift_code_redemptions (code TEXT NOT NULL, user_id TEXT NOT NULL, char_name TEXT NOT NULL DEFAULT '', at BIGINT NOT NULL, PRIMARY KEY (code, user_id)); -- v3497
           CREATE TABLE IF NOT EXISTS seller_payouts (
             seller_id TEXT PRIMARY KEY,
@@ -692,6 +699,30 @@ function createStore(dataDir) {
           return { snapshotId: String(snapshotId), snapshotUpdatedAt: Number(rows[0].updated_at), updatedAt };
         });
       },
+      async createReport(input) { // v3514 player report ticket (rate limited)
+        const now = Date.now();
+        const { rows: recent } = await pool.query('SELECT COUNT(*)::int AS cnt FROM player_reports WHERE reporter_user_id = $1 AND created_at > $2', [input.userId, now - 3600000]);
+        if ((recent[0]?.cnt || 0) >= 5) throw new Error('檢舉太頻繁，請一小時後再送出');
+        const { rows: dup } = await pool.query("SELECT id FROM player_reports WHERE reporter_user_id = $1 AND target_name = $2 AND category = $3 AND status = 'open' LIMIT 1", [input.userId, input.targetName, input.category]);
+        if (dup.length) throw new Error('你已有一筆相同對象的待處理檢舉');
+        const { rows } = await pool.query(`INSERT INTO player_reports (reporter_user_id, reporter_name, target_name, category, detail, created_at)
+          VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, created_at`, [input.userId, input.reporterName, input.targetName, input.category, input.detail, now]);
+        return { id: String(rows[0].id), createdAt: Number(rows[0].created_at), status: 'open' };
+      },
+      async adminListReports(status = '') { // v3514
+        const { rows } = status
+          ? await pool.query('SELECT * FROM player_reports WHERE status = $1 ORDER BY id DESC LIMIT 100', [status])
+          : await pool.query('SELECT * FROM player_reports ORDER BY id DESC LIMIT 100');
+        return rows.map(r => ({ id: String(r.id), reporterUserId: r.reporter_user_id, reporterName: r.reporter_name,
+          targetName: r.target_name, category: r.category, detail: r.detail, status: r.status, gmNote: r.gm_note,
+          createdAt: Number(r.created_at), resolvedAt: Number(r.resolved_at || 0) }));
+      },
+      async adminResolveReport(id, status, note) { // v3514
+        const { rows } = await pool.query('UPDATE player_reports SET status = $1, gm_note = $2, resolved_at = $3 WHERE id = $4 RETURNING id, status',
+          [status, note, status === 'open' ? 0 : Date.now(), Number(id) || 0]);
+        if (!rows.length) throw new Error('找不到此檢舉工單');
+        return { id: String(rows[0].id), status: rows[0].status };
+      },
       async getServerRates() { // v3506 GM global rates (persisted)
         const { rows } = await pool.query("SELECT value FROM server_settings WHERE key = 'rates' LIMIT 1");
         return normalizeServerRates(rows.length ? rows[0].value : {});
@@ -743,6 +774,7 @@ function createStore(dataDir) {
   const AUDIT_FILE = path.join(dataDir, 'admin_audit.json'); // v3486 GM
   const GIFT_FILE = path.join(dataDir, 'gift_codes.json'); // v3497 gift codes
   const SETTINGS_FILE = path.join(dataDir, 'server_settings.json'); // v3506 GM rates
+  const REPORTS_FILE = path.join(dataDir, 'player_reports.json'); // v3514 player reports
 
   function ensureDir() {
     if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
@@ -771,6 +803,7 @@ function createStore(dataDir) {
   const auditLog = readJson(AUDIT_FILE, []); // v3486 GM
   const giftStore = readJson(GIFT_FILE, { codes: {}, redemptions: [] }); // v3497
   const settingsStore = readJson(SETTINGS_FILE, {}); // v3506
+  const reportStore = readJson(REPORTS_FILE, []); // v3514
   if (!giftStore.codes) giftStore.codes = {}; if (!Array.isArray(giftStore.redemptions)) giftStore.redemptions = [];
 
   return {
@@ -1102,6 +1135,29 @@ function createStore(dataDir) {
       const next = { ...characters, [userId]: { data: JSON.parse(JSON.stringify(rec.data)), updatedAt } };
       writeJsonAtomic(CHARS_FILE, next); characters[userId] = next[userId];
       return { snapshotId: String(snapshotId), snapshotUpdatedAt: rec.updatedAt || 0, updatedAt };
+    },
+    async createReport(input) { // v3514 player report ticket (rate limited)
+      const now = Date.now();
+      if (reportStore.filter(r => r.reporterUserId === input.userId && r.createdAt > now - 3600000).length >= 5)
+        throw new Error('檢舉太頻繁，請一小時後再送出');
+      if (reportStore.some(r => r.reporterUserId === input.userId && r.targetName === input.targetName && r.category === input.category && r.status === 'open'))
+        throw new Error('你已有一筆相同對象的待處理檢舉');
+      const rec = { id: String(now.toString(36) + Math.random().toString(36).slice(2, 6)), reporterUserId: input.userId,
+        reporterName: input.reporterName, targetName: input.targetName, category: input.category,
+        detail: input.detail, status: 'open', gmNote: '', createdAt: now, resolvedAt: 0 };
+      reportStore.push(rec); if (reportStore.length > 2000) reportStore.splice(0, reportStore.length - 2000);
+      writeJsonAtomic(REPORTS_FILE, reportStore);
+      return { id: rec.id, createdAt: now, status: 'open' };
+    },
+    async adminListReports(status = '') { // v3514
+      return reportStore.filter(r => !status || r.status === status).slice(-100).reverse();
+    },
+    async adminResolveReport(id, status, note) { // v3514
+      const rec = reportStore.find(r => String(r.id) === String(id));
+      if (!rec) throw new Error('找不到此檢舉工單');
+      rec.status = status; rec.gmNote = note; rec.resolvedAt = status === 'open' ? 0 : Date.now();
+      writeJsonAtomic(REPORTS_FILE, reportStore);
+      return { id: rec.id, status: rec.status };
     },
     async getServerRates() { return normalizeServerRates(settingsStore.rates || {}); }, // v3506
     async setServerRates(input) { // v3506

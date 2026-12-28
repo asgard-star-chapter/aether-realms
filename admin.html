@@ -52,6 +52,12 @@ small{color:#c9b98a}
 <label><input id="opsDailyOn" type="checkbox"> 每日自動重啟</label>
 <label>時間（台北）<input id="opsRestartTime" type="time" value="04:00"></label>
 <small>開啟後每日該時間自動重啟（提前 30/10/5/1 分鐘全服公告、玩家自動存檔）。隊伍總人數上限 15（含隊長）。</small><br>
+<hr>
+<label><input id="opsMaintOn" type="checkbox"> 🛠️ 維護模式（開啟後一般玩家無法登入／註冊，白名單帳號除外；已在線玩家不踢下線）</label><br>
+<label>維護訊息 <input id="opsMaintMsg" size="52" maxlength="200" placeholder="例：伺服器維護中，預計 30 分鐘後開放"></label><br>
+<label>維護白名單帳號（每行一個帳號）<br><textarea id="opsMaintWhitelist" rows="2" cols="60" placeholder="例：guesty123"></textarea></label><br>
+<label>聊天關鍵字過濾（每行一個詞，命中顯示 ***；世界／地圖／隊伍／公會／密語皆套用，最多 100 詞）<br>
+<textarea id="opsChatFilter" rows="3" cols="60" placeholder="例：加賴送鑽"></textarea></label><br>
 <button id="btnOpsLoad">載入目前設定</button>
 <button id="btnOpsSave">儲存並即時生效</button>
 <hr>
@@ -68,6 +74,10 @@ small{color:#c9b98a}
 <div id="users"></div></div>
 <div class="card"><h2>📈 數據分析</h2><button id="btnAnalytics">載入分析</button><div id="analytics"></div>
 <small>等級分布／職業分布／近 7 天新帳號／金幣前十（取樣最近 1000 帳號）。權限分級：ADMIN_KEY=超管（全部）、GM_KEY=GM（發放/禁言/踢人/公告）、SUPPORT_KEY=客服唯讀；未設定對應環境變數即停用該級。</small></div>
+<div class="card"><h2>🚨 玩家檢舉工單</h2>
+<select id="reportStatus"><option value="open">待處理</option><option value="">全部</option><option value="resolved">已處理</option><option value="dismissed">已駁回</option></select>
+<button id="btnReports">載入檢舉</button><div id="reports"></div>
+<small>玩家於遊戲內「客服」面板送出；GM／超管可處理或駁回（客服唯讀），操作留審計 report_resolve。</small></div>
 <div class="card"><h2>🏪 交易所監控（上架中）</h2><button id="btnAuc">載入上架商品</button><div id="auctions"></div></div>
 <div class="card"><h2>🎁 禮包碼（超管建立，玩家信箱兌換，每帳號限一次）</h2>
 <input id="giftCode" size="22" placeholder="禮包碼（英數 4-32 字）">
@@ -83,7 +93,7 @@ small{color:#c9b98a}
 <button id="btnSnapList">載入快照</button>
 <div id="snapshots"></div></div>
 <div class="card"><h2>🧾 審計日誌（最近 100 筆）</h2>
-<select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>auction_delist</option><option>worldboss_spawn</option><option>gift_create</option><option>gift_disable</option><option>gift_redeem</option><option>delete_character</option><option>snapshot_restore</option><option>rates_update</option><option>ops_update</option><option>server_restart</option><option>server_restart_cancel</option></select>
+<select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>auction_delist</option><option>worldboss_spawn</option><option>gift_create</option><option>gift_disable</option><option>gift_redeem</option><option>delete_character</option><option>snapshot_restore</option><option>rates_update</option><option>ops_update</option><option>server_restart</option><option>server_restart_cancel</option><option>report_create</option><option>report_resolve</option></select>
 <button id="btnAudit">載入</button><button id="btnAuditCsv">匯出 CSV（超管）</button><div id="audit"></div></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -254,10 +264,15 @@ async function opsLoad(){
   $('opsDailyOn').checked=!!c.dailyRestartEnabled;
   $('opsRestartTime').value=String(c.restartHour).padStart(2,'0')+':'+String(c.restartMinute).padStart(2,'0');
   $('opsOverrides').value=Object.entries(c.overrides||{}).map(([k,v])=>k+' '+(v.petLimit??'-')+' '+(v.aiNormalLimit??'-')+' '+(v.aiDiamondLimit??'-')).join('\n');
+  $('opsMaintOn').checked=!!c.maintenanceEnabled; $('opsMaintMsg').value=c.maintenanceMessage||'';
+  $('opsMaintWhitelist').value=(c.maintenanceWhitelist||[]).join('\n');
+  $('opsChatFilter').value=(c.chatFilterWords||[]).join('\n');
   $('opsStatus').innerHTML='目前：出戰寵物 '+c.petLimit+' 隻、一般 AI '+c.aiNormalLimit+' 名、鑽石 AI 最多再 '+c.aiDiamondLimit
     +' 名（💎'+c.diamondPrice+' 起、每格 +'+c.diamondPriceStep+'、能力 ×'+c.diamondPower+'）'
     +'<br>每日重啟：'+(m.autoRestart?'開啟':'關閉')+'（'+esc(m.tz)+'，下次 '+new Date(m.nextAt).toLocaleString()+'）'
     +(m.pendingRestartAt?'<br>⏰ 已排程立即重啟：'+new Date(m.pendingRestartAt).toLocaleString():'')
+    +'<br>維護模式：'+(c.maintenanceEnabled?'🛠️ 開啟中（白名單 '+(c.maintenanceWhitelist||[]).length+' 個帳號）':'關閉')
+    +'；聊天過濾詞 '+(c.chatFilterWords||[]).length+' 個'
     +(c.updatedAt?'<br><small>上次調整：'+new Date(c.updatedAt).toLocaleString()+'</small>':'');
 }
 $('btnOpsLoad').onclick=()=>opsLoad().catch(e=>msg(e.message,true));
@@ -269,10 +284,14 @@ $('btnOpsSave').onclick=async()=>{
   const [hh,mm]=($('opsRestartTime').value||'04:00').split(':').map(Number);
   const payload={petLimit:+$('opsPet').value,aiNormalLimit:+$('opsAiNormal').value,aiDiamondLimit:+$('opsAiDiamond').value,
     diamondPrice:+$('opsDiaPrice').value,diamondPriceStep:+$('opsDiaStep').value,diamondPower:+$('opsDiaPower').value,
-    dailyRestartEnabled:$('opsDailyOn').checked,restartHour:hh||0,restartMinute:mm||0,overrides};
+    dailyRestartEnabled:$('opsDailyOn').checked,restartHour:hh||0,restartMinute:mm||0,overrides,
+    maintenanceEnabled:$('opsMaintOn').checked,maintenanceMessage:$('opsMaintMsg').value.trim(),
+    maintenanceWhitelist:$('opsMaintWhitelist').value.split('\n').map(x=>x.trim()).filter(Boolean),
+    chatFilterWords:$('opsChatFilter').value.split('\n').map(x=>x.trim()).filter(Boolean)};
   if(!confirm('確定調整寵物／AI 上限與重啟設定並即時廣播全服？\n寵物 '+payload.petLimit+'、一般 AI '+payload.aiNormalLimit
     +'、鑽石 AI '+payload.aiDiamondLimit+'（💎'+payload.diamondPrice+' 起、能力 ×'+payload.diamondPower+'）'
-    +'\n每日重啟 '+(payload.dailyRestartEnabled?'開啟':'關閉')+' '+$('opsRestartTime').value+'（超管、留審計）'))return;
+    +'\n每日重啟 '+(payload.dailyRestartEnabled?'開啟':'關閉')+' '+$('opsRestartTime').value
+    +'\n維護模式 '+(payload.maintenanceEnabled?'🛠️ 開啟（一般玩家無法登入）':'關閉')+'；聊天過濾詞 '+payload.chatFilterWords.length+' 個（超管、留審計）'))return;
   try{ await api('/api/admin/ops',payload); msg('✅ 上限／重啟設定已更新並即時廣播（留審計 ops_update）'); await opsLoad(); }
   catch(e){ msg(e.message,true); }
 };
@@ -289,6 +308,23 @@ $('btnRestartCancel').onclick=async()=>{
   try{ const d=await api('/api/admin/restart/cancel',{}); msg(d.cancelled?'✅ 已取消重啟並公告全服':'目前沒有待重啟排程'); await opsLoad(); }
   catch(e){ msg(e.message,true); }
 };
+async function reportsLoad(){
+  const d=await api('/api/admin/reports?status='+$('reportStatus').value);
+  const cat={cheat:'外掛作弊',harass:'騷擾辱罵',scam:'詐騙',bug:'BUG回報',other:'其他'};
+  const st={open:'⏳待處理',resolved:'✅已處理',dismissed:'🚫已駁回'};
+  $('reports').innerHTML=d.reports.length?'<table><tr><th>時間</th><th>檢舉者</th><th>對象</th><th>類別</th><th>說明</th><th>狀態</th><th></th></tr>'+
+    d.reports.map(r=>'<tr><td>'+new Date(r.createdAt).toLocaleString()+'</td><td>'+esc(r.reporterName)+'</td><td>'+esc(r.targetName||'-')+
+    '</td><td>'+esc(cat[r.category]||r.category)+'</td><td>'+esc(r.detail)+(r.gmNote?'<br><small>GM：'+esc(r.gmNote)+'</small>':'')+
+    '</td><td>'+esc(st[r.status]||r.status)+'</td><td>'+(r.status==='open'
+      ?'<button data-reportresolve="'+esc(r.id)+'">處理完成</button> <button data-reportdismiss="'+esc(r.id)+'">駁回</button>':'')+'</td></tr>').join('')+'</table>'
+    :'<small>目前沒有符合條件的檢舉工單。</small>';
+  document.querySelectorAll('[data-reportresolve],[data-reportdismiss]').forEach(b=>b.onclick=async()=>{
+    const status=b.dataset.reportresolve?'resolved':'dismissed';
+    const note=prompt(status==='resolved'?'處理備註（可留空）：':'駁回原因（可留空）：'); if(note===null)return;
+    try{ await api('/api/admin/reports/resolve',{id:b.dataset.reportresolve||b.dataset.reportdismiss,status,note});
+      msg('✅ 檢舉工單已更新（留審計 report_resolve）'); await reportsLoad(); }catch(e){ msg(e.message,true); } });
+}
+$('btnReports').onclick=()=>reportsLoad().catch(e=>msg(e.message,true));
 async function giftList(){
   const d=await api('/api/admin/gift-codes');
   $('giftCodes').innerHTML='<table><tr><th>禮包碼</th><th>獎勵</th><th>已兌換/上限</th><th>到期</th><th>狀態</th><th></th></tr>'+
