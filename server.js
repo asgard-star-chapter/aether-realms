@@ -1611,9 +1611,16 @@ const server = http.createServer(async (req, res) => {
       // v3597: while a character session is active, only that session may
       // save it. A replaced/old tab (stale or missing sessionId) is refused
       // instead of overwriting the live session's progress.
-      const _activeName = String(body.activeCharName || body.data?.save?.name || '').trim();
-      if (_activeName) {
-        const _sess = activeCharSessions.get(charSessionKey(auth.uid, _activeName));
+      // v3612: check EVERY character name in the roster payload, not just
+      // the client-declared active name. Omitting/renaming activeCharName
+      // (or pointing data.save at an alt) must not bypass the session gate,
+      // because a roster save overwrites every character it carries.
+      const _names = new Set();
+      const _addName = n => { const t = String(n || '').trim(); if (t) _names.add(t); };
+      _addName(body.activeCharName); _addName(body.data?.save?.name); _addName(body.data?.name);
+      if (Array.isArray(body.data?.characters)) for (const c of body.data.characters) _addName(c?.name);
+      for (const _n of _names) {
+        const _sess = activeCharSessions.get(charSessionKey(auth.uid, _n));
         if (_sess && String(body.sessionId || '') !== _sess.sessionId) {
           sendJson(res, 409, { ok: false, code: 'SESSION_REPLACED', error: '此角色已在其他裝置或分頁遊玩，本連線的存檔已被拒絕，以免覆蓋目前進度。' });
           return;
