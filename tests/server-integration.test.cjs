@@ -356,6 +356,34 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
       body: { userId: targetId, charName: '銀月奧丁', patch: { goldDelta: 500, diamonds: 30 } } });
     assert.equal(adj.status, 200); assert.equal(adj.data.character.gold, goldNow + 500);
     assert.equal(adj.data.character.diamonds, 30);
+    // v3489-v3492 GM batch2: grant mail, mute/unmute, auction monitor, audit filter
+    const grant = await request('/api/admin/grant', { adminKey: 'integration-admin-key',
+      body: { userId: targetId, charName: '銀月奧丁', mail: { title: '測試補償', gold: 777, diamonds: 5,
+        item: { slot: 'weapon', rarity: 'rare', lv: 10, name: '測試星劍' } } } });
+    assert.equal(grant.status, 200);
+    assert.equal(grant.data.mail.gold, 777);
+    assert.equal(grant.data.mail.item.slot, 'weapon');
+    assert.ok(grant.data.mail.item.atk > 0 && grant.data.mail.item.price > 0);
+    const emptyGrant = await request('/api/admin/grant', { adminKey: 'integration-admin-key',
+      body: { userId: targetId, charName: '銀月奧丁', mail: { title: '空' } } });
+    assert.equal(emptyGrant.status, 400);
+    const afterGrant = await request('/api/character', { token });
+    const gmMail = afterGrant.data.character.characters[0].gmMail;
+    assert.equal(gmMail.length, 1); assert.equal(gmMail[0].claimed, false);
+    assert.equal((await request('/api/admin/mute', { adminKey: 'integration-admin-key',
+      body: { userId: targetId, hours: 24 } })).status, 200);
+    const mutedSearch = await request('/api/admin/users?q=' + encodeURIComponent(user), { adminKey: 'integration-admin-key' });
+    assert.ok(mutedSearch.data.users[0].mutedUntil > Date.now());
+    assert.equal(mutedSearch.data.users[0].characters[0].gmMailUnclaimed, 1);
+    assert.equal((await request('/api/admin/mute', { adminKey: 'integration-admin-key',
+      body: { userId: targetId, hours: 0 } })).status, 200);
+    const auc = await request('/api/admin/auctions', { adminKey: 'integration-admin-key' });
+    assert.equal(auc.status, 200); assert.ok(Array.isArray(auc.data.auctions));
+    assert.equal((await request('/api/admin/auction/delist', { adminKey: 'integration-admin-key',
+      body: { id: 'no-such-listing' } })).status, 400);
+    const grantAudit = await request('/api/admin/audit?action=grant', { adminKey: 'integration-admin-key' });
+    assert.ok(grantAudit.data.entries.length >= 1);
+    assert.ok(grantAudit.data.entries.every(e => e.action === 'grant'));
     assert.equal((await request('/api/admin/ban', { adminKey: 'integration-admin-key',
       body: { userId: targetId, days: 1, reason: '整合測試' } })).status, 200);
     const bannedLogin = await request('/api/auth/login', { body: { username: user, password: 'new-pass-456' } });
@@ -366,16 +394,23 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     const audit = await request('/api/admin/audit', { adminKey: 'integration-admin-key' });
     assert.ok(audit.data.entries.some(e => e.action === 'adjust'));
     assert.ok(audit.data.entries.some(e => e.action === 'ban'));
+    // v3491 GM reset password: old fails, new works, password never in audit
+    assert.equal((await request('/api/admin/reset-password', { adminKey: 'integration-admin-key',
+      body: { userId: targetId, password: 'gm-reset-789' } })).status, 200);
+    assert.equal((await request('/api/auth/login', { body: { username: user, password: 'new-pass-456' } })).status, 401);
+    assert.equal((await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789' } })).status, 200);
+    const audit2 = await request('/api/admin/audit', { adminKey: 'integration-admin-key' });
+    assert.ok(!JSON.stringify(audit2.data).includes('gm-reset-789'));
     const restored = await request('/api/character', { token });
     assert.equal(restored.data.character.characters[0].gold, goldBefore + 100 + 500); // +500 GM adjust v3487
     assert.ok(restored.data.updatedAt > after.data.updatedAt);
     if (postgres) {
       pool = new Pool({ connectionString: postgres, ssl: false });
       const history = await pool.query('SELECT h.data FROM character_save_history h JOIN users u ON u.id=h.user_id WHERE u.username=$1 ORDER BY h.id', [user]);
-      assert.deepEqual(history.rows.map(x => x.data.characters[0].gold), [120,612,goldBefore + 100]);
+      assert.deepEqual(history.rows.map(x => x.data.characters[0].gold), [120,612,goldBefore + 100,goldBefore + 600]); // last = snapshot before v3489 grant;
     } else {
       const data = JSON.parse(fs.readFileSync(path.join(dir,'character_save_history.json'),'utf8'));
-      assert.deepEqual(Object.values(data)[0].map(x => x.data.characters[0].gold), [120,612,goldBefore + 100]);
+      assert.deepEqual(Object.values(data)[0].map(x => x.data.characters[0].gold), [120,612,goldBefore + 100,goldBefore + 600]); // last = snapshot before v3489 grant;
     }
   } finally {
     if (socket) socket.ws.terminate();
