@@ -626,6 +626,31 @@ function createStore(dataDir) {
           return { code, mail, updatedAt };
         });
       },
+      async adminListSnapshots(userId) { // v3503 save history snapshots
+        const { rows } = await pool.query(
+          'SELECT id, data, updated_at, archived_at FROM character_save_history WHERE user_id = $1 ORDER BY id DESC LIMIT 50', [userId]);
+        return rows.map(r => ({ id: String(r.id), updatedAt: Number(r.updated_at), archivedAt: Number(r.archived_at),
+          characters: (Array.isArray(r.data && r.data.characters) ? r.data.characters : [r.data]).filter(Boolean)
+            .map(c => ({ name: c.name, lv: c.lv, gold: c.gold })) }));
+      },
+      async adminRestoreSnapshot(userId, snapshotId) { // v3503 restore (current archived first, recoverable)
+        return this.runInTransaction(async (client) => {
+          await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+          const { rows } = await client.query(
+            'SELECT data, updated_at FROM character_save_history WHERE user_id = $1 AND id = $2', [userId, snapshotId]);
+          if (!rows.length) throw new Error('找不到此存檔快照');
+          const { rows: cur } = await client.query('SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [userId]);
+          const updatedAt = Math.max(Date.now(), (cur.length ? Number(cur[0].updated_at) : 0) + 1);
+          if (cur.length) await client.query(
+            'INSERT INTO character_save_history (user_id, data, updated_at, archived_at) VALUES ($1,$2::jsonb,$3,$4)',
+            [userId, JSON.stringify(cur[0].data), Number(cur[0].updated_at), updatedAt]);
+          await client.query(
+            `INSERT INTO characters (user_id, data, updated_at) VALUES ($1,$2::jsonb,$3)
+             ON CONFLICT (user_id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+            [userId, JSON.stringify(rows[0].data), updatedAt]);
+          return { snapshotId: String(snapshotId), snapshotUpdatedAt: Number(rows[0].updated_at), updatedAt };
+        });
+      },
       async getCounts() {
         const [uRes, cRes, tRes] = await Promise.all([
           pool.query('SELECT COUNT(*)::int AS cnt FROM users'),
@@ -993,6 +1018,25 @@ function createStore(dataDir) {
       g.usedCount++; giftStore.redemptions.push({ code, userId, charName: char.name, at: Date.now() });
       writeJsonAtomic(GIFT_FILE, giftStore);
       return { code, mail, updatedAt };
+    },
+    async adminListSnapshots(userId) { // v3503 save history snapshots
+      return (history[userId] || []).map((rec, i) => ({ id: String(i), updatedAt: rec.updatedAt || 0,
+        archivedAt: rec.archivedAt || 0,
+        characters: (Array.isArray(rec.data && rec.data.characters) ? rec.data.characters : [rec.data]).filter(Boolean)
+          .map(c => ({ name: c.name, lv: c.lv, gold: c.gold })) })).reverse().slice(0, 50);
+    },
+    async adminRestoreSnapshot(userId, snapshotId) { // v3503 restore (current archived first)
+      const rec = (history[userId] || [])[Number(snapshotId)];
+      if (!rec) throw new Error('找不到此存檔快照');
+      const prev = characters[userId];
+      const updatedAt = Math.max(Date.now(), ((prev && prev.updatedAt) || 0) + 1);
+      if (prev) {
+        const records = [...(history[userId] || []), { ...prev, archivedAt: updatedAt }].slice(-100);
+        writeJsonAtomic(HISTORY_FILE, { ...history, [userId]: records }); history[userId] = records;
+      }
+      const next = { ...characters, [userId]: { data: JSON.parse(JSON.stringify(rec.data)), updatedAt } };
+      writeJsonAtomic(CHARS_FILE, next); characters[userId] = next[userId];
+      return { snapshotId: String(snapshotId), snapshotUpdatedAt: rec.updatedAt || 0, updatedAt };
     },
     async getCounts() {
       return {

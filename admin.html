@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1p
 #msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
 small{color:#c9b98a}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3499 · 測試站 m1-test</small></h1> <span id="role"></span>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3505 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -45,9 +45,13 @@ small{color:#c9b98a}
 <input id="giftDays" type="number" min="0" placeholder="有效天數(0=不限)" style="width:130px">
 <button id="btnGiftCreate">建立禮包碼</button><button id="btnGiftList">載入清單</button>
 <div id="giftCodes"></div></div>
+<div class="card"><h2>💾 存檔快照還原（超管，還原前現行存檔會先進歷史）</h2>
+<input id="snapUserId" size="40" placeholder="玩家 userId（玩家管理查詢結果可複製）">
+<button id="btnSnapList">載入快照</button>
+<div id="snapshots"></div></div>
 <div class="card"><h2>🧾 審計日誌（最近 100 筆）</h2>
-<select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>auction_delist</option><option>worldboss_spawn</option><option>gift_create</option><option>gift_disable</option><option>gift_redeem</option><option>delete_character</option></select>
-<button id="btnAudit">載入</button><div id="audit"></div></div>
+<select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>auction_delist</option><option>worldboss_spawn</option><option>gift_create</option><option>gift_disable</option><option>gift_redeem</option><option>delete_character</option><option>snapshot_restore</option></select>
+<button id="btnAudit">載入</button><button id="btnAuditCsv">匯出 CSV（超管）</button><div id="audit"></div></div>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -199,4 +203,32 @@ $('btnGiftCreate').onclick=async()=>{
   try{ const d=await api('/api/admin/gift-codes/create',{code,reward,maxUses,expiresAt:days?Date.now()+days*86400000:0});
     msg('已建立禮包碼 '+d.code.code); giftList(); }catch(e){ msg(e.message,true); }
 };
+
+$('btnAuditCsv').onclick=async()=>{
+  try{
+    const key=sessionStorage.getItem('ar_admin_key')||'';
+    const r=await fetch('/api/admin/audit.csv',{headers:{'X-Admin-Key':key}});
+    if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||('HTTP '+r.status));}
+    const blob=await r.blob(); const u=URL.createObjectURL(blob);
+    const a=document.createElement('a'); a.href=u; a.download='aether-audit.csv'; a.click(); URL.revokeObjectURL(u);
+    msg('✅ 審計 CSV 已下載');
+  }catch(e){msg(e.message,true);}
+};
+async function snapList(){
+  const userId=$('snapUserId').value.trim(); if(!userId){msg('請輸入 userId',true);return;}
+  const d=await api('/api/admin/snapshots?userId='+encodeURIComponent(userId));
+  $('snapshots').innerHTML=d.snapshots.length?'<table><tr><th>快照時間</th><th>角色</th><th></th></tr>'+
+    d.snapshots.map(sn=>'<tr><td>'+new Date(sn.updatedAt).toLocaleString()+'</td><td>'+
+      esc(sn.characters.map(c=>c.name+' Lv.'+c.lv+' '+Number(c.gold||0).toLocaleString()+'G').join('、'))+
+      '</td><td><button class="danger" data-snaprestore="'+esc(sn.id)+'">還原此快照</button></td></tr>').join('')+'</table>'
+    :'<p>此帳號尚無存檔快照</p>';
+  document.querySelectorAll('[data-snaprestore]').forEach(b=>b.onclick=async()=>{
+    const confirmText=prompt('還原會覆蓋現行存檔（現行存檔會先進歷史快照，在線玩家會被踢下線）。請輸入 RESTORE 確認：');
+    if(confirmText!=='RESTORE')return;
+    try{const r=await api('/api/admin/snapshots/restore',{userId,id:b.dataset.snaprestore,confirm:'RESTORE'});
+      msg('✅ 已還原快照，踢下線 '+r.kicked+' 位（留審計）'); snapList();}
+    catch(e){msg(e.message,true);}
+  });
+}
+$('btnSnapList').onclick=()=>snapList().catch(e=>msg(e.message,true));
 </script></body></html>

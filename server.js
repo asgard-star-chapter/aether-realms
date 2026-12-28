@@ -973,6 +973,22 @@ const server = http.createServer(async (req, res) => {
           sampledAccounts: all.length } });
         return;
       }
+      if (reqUrl === '/api/admin/snapshots' && req.method === 'GET') { // v3503 save snapshots
+        const userId = new URL(req.url, 'http://x').searchParams.get('userId') || '';
+        sendJson(res, 200, { ok: true, snapshots: await db.adminListSnapshots(userId) });
+        return;
+      }
+      if (reqUrl === '/api/admin/audit.csv' && req.method === 'GET') { // v3504 audit CSV export (super only)
+        if (adminRole !== 'super') { sendJson(res, 403, { ok: false, error: '審計匯出需超級管理員' }); return; }
+        const entries = await db.adminListAudit(1000, '');
+        const escCsv = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+        const csv = '\ufefftime,action,target,detail\n' + entries.map(e =>
+          [new Date(e.createdAt).toISOString(), e.action, e.target, JSON.stringify(e.detail || {})].map(escCsv).join(',')).join('\n');
+        res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="aether-audit.csv"' });
+        res.end(csv);
+        return;
+      }
       if (reqUrl === '/api/admin/gift-codes' && req.method === 'GET') { // v3497 gift code list
         sendJson(res, 200, { ok: true, codes: await db.adminListGiftCodes() });
         return;
@@ -1074,6 +1090,15 @@ const server = http.createServer(async (req, res) => {
           const r = await db.adminDisableGiftCode(body && body.code);
           await db.adminAudit('gift_disable', r.code, { role: adminRole });
           sendJson(res, 200, { ok: true, code: r });
+          return;
+        }
+        if (reqUrl === '/api/admin/snapshots/restore') { // v3503 super only, confirm + kick online
+          if (body.confirm !== 'RESTORE') { sendJson(res, 400, { ok: false, error: '請輸入 RESTORE 確認還原' }); return; }
+          const r = await db.adminRestoreSnapshot(String(body.userId || ''), String(body.id || ''));
+          let kicked = 0;
+          for (const p of players.values()) if (p.accountId === body.userId) { try { p.ws.close(4005, 'save restored by GM'); kicked++; } catch {} }
+          await db.adminAudit('snapshot_restore', body.userId, { snapshotId: r.snapshotId, snapshotUpdatedAt: r.snapshotUpdatedAt, kicked, role: adminRole });
+          sendJson(res, 200, { ok: true, restored: r, kicked });
           return;
         }
         if (reqUrl === '/api/admin/worldboss/spawn' || reqUrl === '/api/worldboss/spawn') {
