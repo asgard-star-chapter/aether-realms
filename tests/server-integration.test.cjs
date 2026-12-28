@@ -802,3 +802,46 @@ test('immutable characterId migration/forgery + WS roster gate (v3621-v3626)', {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('server-authoritative appearance sync (v3630-v3632)', { timeout: 60000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aether-appear-'));
+  let server; const socks = [];
+  const suffix = Date.now().toString(36);
+  try {
+    server = await start(dir, postgres);
+    const request = (...args) => server.request(...args);
+    const reg = await request('/api/auth/register', { body: { username: 'ap_' + suffix, password: 'test-password-123' } });
+    assert.equal(reg.status, 201);
+    const data = roster(3, 500);
+    Object.assign(data.characters[0], { gender: 'f', hairStyle: 'twin', hairColor: '#38bdf8', eyeColor: '#c084fc', heightScale: 1.1, widthScale: 0.9, equip: { weapon: { weaponType: 'sword', rarity: 'epic' } } });
+    data.save = data.characters[0];
+    const saved = await request('/api/character', { token: reg.data.token, body: { data, expectedUpdatedAt: null } });
+    assert.equal(saved.status, 200);
+    // Observer joins first (unauthenticated guest view of the room).
+    const obs = socketClient(server.base); socks.push(obs);
+    await once(obs.ws, 'open');
+    obs.send({ type: 'join', name: '觀察者', cls: 'mage', mapId: 'town', channel: 1 });
+    await obs.take('welcome');
+    // Player claims mage/male/huge in join; cloud save must win.
+    const c = socketClient(server.base); socks.push(c);
+    await once(c.ws, 'open');
+    c.send({ type: 'join', token: reg.data.token, name: '銀月奧丁', cls: 'mage', gender: 'm', heightScale: 9, widthScale: 9, mapId: 'town', channel: 1 });
+    await c.take('welcome'); await c.take('authOk');
+    const joined = await obs.take('playerJoin', m => m.player && m.player.name === '銀月奧丁');
+    assert.equal(joined.player.cls, 'vanguard', 'class from cloud save, not join claim');
+    assert.equal(joined.player.gender, 'f');
+    assert.equal(joined.player.hairStyle, 'twin');
+    assert.equal(joined.player.heightScale, 1.1);
+    assert.equal(joined.player.widthScale, 0.9);
+    assert.equal(joined.player.weaponType, 'sword');
+    // Move cannot impersonate another class; epic weapon rarity now syncs.
+    c.send({ type: 'move', gx: 19, gy: 18, mapId: 'town', cls: 'mage', weaponIcon: '🗡️', weaponRarity: 'epic', weaponType: 'sword' });
+    const upd = await obs.take('playerUpdate', m => m.player && m.player.name === '銀月奧丁' && m.player.weaponRarity === 'epic');
+    assert.equal(upd.player.cls, 'vanguard', 'move cannot change authenticated class');
+    assert.equal(upd.player.gender, 'f');
+  } finally {
+    for (const c of socks) try { c.ws.terminate(); } catch {}
+    if (server) await server.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
