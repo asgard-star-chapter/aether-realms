@@ -128,7 +128,8 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     assert.equal((await request('/api/character', { token, body: { data: roster(1, 120), expectedUpdatedAt: version2 } })).status, 409);
     assert.equal((await request('/api/character', { token: secondUser.data.token })).data.character, null);
     const current = await request('/api/character', { token });
-    assert.deepEqual(current.data.character, roster(2, 612));
+    const _stripIds = d => { const c = JSON.parse(JSON.stringify(d)); for (const ch of c.characters || []) delete ch.characterId; if (c.save) delete c.save.characterId; return c; }; // v3621 server-owned ids
+    assert.deepEqual(_stripIds(current.data.character), roster(2, 612));
     // Character name uniqueness across accounts + within one roster.
     const availOther = await request('/api/character/name-available?name=' + encodeURIComponent('銀月奧丁'), { token: secondUser.data.token });
     assert.equal(availOther.data.available, false);
@@ -146,7 +147,7 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     const authOk1 = await socket.take('authOk'); assert.ok(authOk1.sessionId); // v3597
     socket.send({ type: 'load_char' });
     const loaded = await socket.take('charLoaded');
-    assert.deepEqual(loaded.character, roster(2, 612));
+    assert.deepEqual(_stripIds(loaded.character), roster(2, 612));
     socket.send({ type: 'save_char', data: roster(1, 120), expectedUpdatedAt: version1 });
     await socket.take('error', e => e.code === 'SAVE_CONFLICT');
     socket.send({ type: 'auction_list_get' });
@@ -735,6 +736,62 @@ test('unique character session: same character double-open is replaced (v3597)',
     assert.deepEqual((await b2.c.take('presence')).online, ['銀月奧丁']);
     const reloginSave = await request('/api/character', { token, body: { data: roster(3, 701), expectedUpdatedAt: liveSave.data.updatedAt, sessionId: b2.sessionId, activeCharName: '銀月奧丁' } });
     assert.equal(reloginSave.status, 200);
+  } finally {
+    for (const c of socks) try { c.ws.terminate(); } catch {}
+    if (server) await server.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('immutable characterId migration/forgery + WS roster gate (v3621-v3626)', { timeout: 60000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aether-charid-'));
+  let server; const socks = [];
+  const suffix = Date.now().toString(36);
+  try {
+    server = await start(dir, postgres);
+    const request = (...args) => server.request(...args);
+    const reg = await request('/api/auth/register', { body: { username: 'cid_' + suffix, password: 'test-password-123' } });
+    assert.equal(reg.status, 201);
+    const token = reg.data.token;
+    const saved = await request('/api/character', { token, body: { data: roster(2, 612), expectedUpdatedAt: null } });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.data.characterIds.length, 2, 'server assigns characterIds');
+    const [idMain, idAlt] = saved.data.characterIds.map(x => x.characterId);
+    assert.match(idMain, /^char_[0-9a-f]{16,}$/); assert.notEqual(idMain, idAlt);
+    // Forged/changed id is reverted to the server-owned one.
+    const forged = roster(2, 613); forged.characters[0].characterId = 'char_000000000000000000000000';
+    forged.characters[1].characterId = idMain; // duplicate claim also re-issued/reverted
+    const forgedSave = await request('/api/character', { token, body: { data: forged, expectedUpdatedAt: saved.data.updatedAt } });
+    assert.equal(forgedSave.status, 200);
+    assert.equal(forgedSave.data.characterIds[0].characterId, idMain, 'forged id reverted');
+    assert.equal(forgedSave.data.characterIds[1].characterId, idAlt, 'duplicate id claim reverted');
+    const join = async (name) => {
+      const c = socketClient(server.base); socks.push(c);
+      await once(c.ws, 'open');
+      c.send({ type: 'join', token, name, cls: 'vanguard', mapId: 'town', channel: 1 });
+      await c.take('welcome');
+      const ok = await c.take('authOk');
+      return { c, sessionId: ok.sessionId, characterId: ok.characterId };
+    };
+    const main = await join('銀月奧丁');
+    assert.equal(main.characterId, idMain, 'authOk carries immutable characterId');
+    const alt = await join('星界旅人');
+    assert.equal(alt.characterId, idAlt);
+    // WS roster save from the alt must not overwrite the actively-played main.
+    const cur = await request('/api/character', { token });
+    alt.c.send({ type: 'save_char', data: roster(2, 9999), expectedUpdatedAt: cur.data.updatedAt });
+    const blocked = await alt.c.take('error', m => m.code === 'SESSION_REPLACED');
+    assert.ok(blocked, 'WS roster gate blocks alt overwriting live main');
+    const after = await request('/api/character', { token });
+    assert.equal(after.data.character.characters[0].gold, 613, 'live main progress untouched');
+    // Once main disconnects, the alt save lands normally.
+    main.c.ws.close(); await delay(300);
+    alt.c.send({ type: 'save_char', data: roster(2, 700), expectedUpdatedAt: after.data.updatedAt });
+    const okSave = await alt.c.take('charSaved');
+    assert.equal(okSave.characterId, idAlt);
+    const final = await request('/api/character', { token });
+    assert.equal(final.data.character.characters[0].gold, 700);
+    assert.equal(final.data.character.characters[0].characterId, idMain, 'id stable across saves');
   } finally {
     for (const c of socks) try { c.ws.terminate(); } catch {}
     if (server) await server.stop();
