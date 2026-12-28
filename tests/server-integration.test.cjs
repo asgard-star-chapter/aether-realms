@@ -337,12 +337,25 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     socket.send({ type: 'economy_spend', action: 'horn_buy' });
     const hornBought = await socket.take('economyResult', m => m.action === 'horn_buy');
     assert.equal(hornBought.diamonds, 338); assert.equal(hornBought.worldHorns, 7);
-    socket.send({ type: 'economy_spend', action: 'monthly_card' });
-    assert.equal((await socket.take('economyResult', m => m.action === 'monthly_card')).diamonds, 38);
+    // v3554 guardian diamond slots: 30 then 50 (step), server-computed from saved count
+    socket.send({ type: 'economy_spend', action: 'guardian_unlock' });
+    const g1 = await socket.take('economyResult', m => m.action === 'guardian_unlock');
+    assert.equal(g1.cost, 30); assert.equal(g1.diamonds, 308); assert.equal(g1.guardianDiamondUnlocked, 1);
+    socket.send({ type: 'economy_spend', action: 'guardian_unlock' });
+    const g2 = await socket.take('economyResult', m => m.action === 'guardian_unlock');
+    assert.equal(g2.cost, 50); assert.equal(g2.diamonds, 258); assert.equal(g2.guardianDiamondUnlocked, 2);
+    // v3555 zodiac pass: 60 diamonds, ~1h expiry, repeat purchase rejected without charge
+    socket.send({ type: 'economy_spend', action: 'zodiac_pass' });
+    const zp = await socket.take('economyResult', m => m.action === 'zodiac_pass');
+    assert.equal(zp.cost, 60); assert.equal(zp.diamonds, 198);
+    assert.ok(zp.zodiacPassUntil > Date.now() + 55 * 60000 && zp.zodiacPassUntil < Date.now() + 65 * 60000);
+    socket.send({ type: 'economy_spend', action: 'zodiac_pass' });
+    await socket.take('error', e => /不需重複購買/.test(e.message));
     socket.send({ type: 'economy_spend', action: 'monthly_card' });
     await socket.take('error', e => /鑽石不足/.test(e.message));
     const econChar = (await request('/api/character', { token })).data.character.characters[0];
-    assert.equal(econChar.diamonds, 38); assert.equal(econChar.worldHorns, 7); assert.equal(econChar.bagExtraSlots, 6);
+    assert.equal(econChar.diamonds, 198); assert.equal(econChar.worldHorns, 7); assert.equal(econChar.bagExtraSlots, 6);
+    assert.equal(econChar.guardianDiamondUnlocked, 2); assert.ok(econChar.zodiacPassUntil > Date.now());
     socket2.send({ type: 'guild_join', name: '測試公會' });
     await delay(300);
     socket.send({ type: 'guild_apply_review', targetName: '拍賣旅人', approve: true });
