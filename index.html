@@ -583,7 +583,7 @@
       align-items: flex-end;
       gap: 5px;
       pointer-events: none;
-      z-index: 9999;
+      z-index: 100060; /* v3515 toasts must sit above modalOverlay (100050) or panel feedback is invisible */
       max-width: min(260px, 60vw);
     }
     .toast-item {
@@ -21560,7 +21560,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3512–v3514（2026-12-28）', '・<b>檢舉工單</b>：客服面板可直接送出外掛／騷擾／詐騙／BUG 檢舉（每小時最多 5 筆），GM 後台處理並留審計。・GM 後台新增<b>維護模式</b>（開啟時一般玩家無法登入、白名單除外）與<b>聊天關鍵字過濾</b>（命中顯示 ***，全頻道套用）。') +
+        card('📰 v3512–v3515（2026-12-28）', '・<b>檢舉工單</b>：客服面板可直接送出外掛／騷擾／詐騙／BUG 檢舉（每小時最多 5 筆），GM 後台處理並留審計。・GM 後台新增<b>維護模式</b>（開啟時一般玩家無法登入、白名單除外）與<b>聊天關鍵字過濾</b>（命中顯示 ***，全頻道套用）。') +
         card('📰 v3509–v3511（2026-12-28）', '・<b>寵物／AI 隊友上限與重啟設定</b>：GM 後台可調整出戰寵物數量、一般 AI 與鑽石 AI 名額（全服或指定玩家）、鑽石 AI 解鎖價格與能力倍率，調整即時生效；AI 隊友縮編為九職業各一位，可重複招募同職業，第 5 名起（依 GM 一般名額）為💎鑽石 AI。GM 可立即重啟伺服器（全服倒數公告＋自動存檔）並設定每日重啟時間與開關。') +
         card('📰 v3506–v3508（2026-12-28）', '・全服倍率活動上線：GM 後台可調整經驗／金幣／掉寶／信仰倍率並排程活動時段，調整即時生效、全服公告，玩家畫面左上會顯示目前倍率（點擊看詳情）；打怪與世界王獎勵皆由伺服器依倍率計算，試煉之塔同步套用。') +
         card('📰 v3503–v3505（2026-12-28）', '・GM 後台新增存檔快照還原（還原前現行存檔自動進歷史、可再還原回來）與審計日誌 CSV 匯出，管理員專用、玩家無入口。') +
@@ -22144,7 +22144,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3514; // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3515; // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
