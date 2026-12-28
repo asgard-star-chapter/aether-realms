@@ -254,6 +254,7 @@ function createStore(dataDir) {
           CREATE TABLE IF NOT EXISTS admin_audit (id BIGSERIAL PRIMARY KEY, action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', detail JSONB NOT NULL DEFAULT '{}', created_at BIGINT NOT NULL); -- v3486 GM audit
           CREATE TABLE IF NOT EXISTS gift_codes (code TEXT PRIMARY KEY, reward JSONB NOT NULL, max_uses INT NOT NULL DEFAULT 0, used_count INT NOT NULL DEFAULT 0, expires_at BIGINT NOT NULL DEFAULT 0, disabled BOOLEAN NOT NULL DEFAULT FALSE, created_at BIGINT NOT NULL); -- v3497 gift codes
           CREATE TABLE IF NOT EXISTS server_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at BIGINT NOT NULL); -- v3506 GM rates
+          CREATE TABLE IF NOT EXISTS login_logs (id BIGSERIAL PRIMARY KEY, username TEXT NOT NULL DEFAULT '', success BOOLEAN NOT NULL DEFAULT FALSE, reason TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL); -- v3525 login logs
           CREATE TABLE IF NOT EXISTS player_reports (id BIGSERIAL PRIMARY KEY, reporter_user_id TEXT NOT NULL, reporter_name TEXT NOT NULL DEFAULT '', target_name TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'other', detail TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', gm_note TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL, resolved_at BIGINT NOT NULL DEFAULT 0); -- v3514 player reports
           CREATE TABLE IF NOT EXISTS gift_code_redemptions (code TEXT NOT NULL, user_id TEXT NOT NULL, char_name TEXT NOT NULL DEFAULT '', at BIGINT NOT NULL, PRIMARY KEY (code, user_id)); -- v3497
           CREATE TABLE IF NOT EXISTS seller_payouts (
@@ -719,6 +720,20 @@ function createStore(dataDir) {
           targetName: r.target_name, category: r.category, detail: r.detail, status: r.status, gmNote: r.gm_note,
           createdAt: Number(r.created_at), resolvedAt: Number(r.resolved_at || 0) }));
       },
+      async recordLoginLog(input) { // v3525 login audit (never throws to caller path)
+        try { await pool.query('INSERT INTO login_logs (username, success, reason, ip, created_at) VALUES ($1,$2,$3,$4,$5)',
+          [String(input.username||'').slice(0,64), !!input.success, String(input.reason||'').slice(0,32), String(input.ip||'').slice(0,64), Date.now()]);
+          await pool.query('DELETE FROM login_logs WHERE id NOT IN (SELECT id FROM login_logs ORDER BY id DESC LIMIT 5000)');
+        } catch {}
+      },
+      async adminListLoginLogs(limit = 100, username = '') { // v3525 GM login audit (read-only)
+        const n = Math.min(200, Math.max(1, Math.floor(Number(limit) || 100)));
+        const q = String(username||'').trim().toLowerCase();
+        const { rows } = q
+          ? await pool.query('SELECT * FROM login_logs WHERE lower(username) LIKE $1 ORDER BY id DESC LIMIT $2', ['%'+q+'%', n])
+          : await pool.query('SELECT * FROM login_logs ORDER BY id DESC LIMIT $1', [n]);
+        return rows.map(r => ({ id: String(r.id), username: r.username, success: !!r.success, reason: r.reason, ip: r.ip, createdAt: Number(r.created_at) }));
+      },
       async adminListTradeLogs(limit = 100) { // v3520 GM trade ledger (read-only)
         const n = Math.min(200, Math.max(1, Math.floor(Number(limit) || 100)));
         const { rows } = await pool.query(`SELECT t.id, t.from_user_id, t.to_user_id, t.payload, t.created_at,
@@ -786,6 +801,7 @@ function createStore(dataDir) {
   const GIFT_FILE = path.join(dataDir, 'gift_codes.json'); // v3497 gift codes
   const SETTINGS_FILE = path.join(dataDir, 'server_settings.json'); // v3506 GM rates
   const REPORTS_FILE = path.join(dataDir, 'player_reports.json'); // v3514 player reports
+  const LOGIN_LOGS_FILE = path.join(dataDir, 'login_logs.json'); // v3525 login logs
 
   function ensureDir() {
     if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
@@ -815,6 +831,7 @@ function createStore(dataDir) {
   const giftStore = readJson(GIFT_FILE, { codes: {}, redemptions: [] }); // v3497
   const settingsStore = readJson(SETTINGS_FILE, {}); // v3506
   const reportStore = readJson(REPORTS_FILE, []); // v3514
+  const loginLogStore = readJson(LOGIN_LOGS_FILE, []); // v3525
   if (!giftStore.codes) giftStore.codes = {}; if (!Array.isArray(giftStore.redemptions)) giftStore.redemptions = [];
 
   return {
@@ -1162,6 +1179,18 @@ function createStore(dataDir) {
     },
     async adminListReports(status = '') { // v3514
       return reportStore.filter(r => !status || r.status === status).slice(-100).reverse();
+    },
+    async recordLoginLog(input) { // v3525 login audit
+      try { loginLogStore.push({ id: String(Date.now().toString(36)+Math.random().toString(36).slice(2,6)),
+        username: String(input.username||'').slice(0,64), success: !!input.success,
+        reason: String(input.reason||'').slice(0,32), ip: String(input.ip||'').slice(0,64), createdAt: Date.now() });
+        if (loginLogStore.length > 5000) loginLogStore.splice(0, loginLogStore.length - 5000);
+        writeJsonAtomic(LOGIN_LOGS_FILE, loginLogStore); } catch {}
+    },
+    async adminListLoginLogs(limit = 100, username = '') { // v3525 GM login audit (read-only)
+      const n = Math.min(200, Math.max(1, Math.floor(Number(limit) || 100)));
+      const q = String(username||'').trim().toLowerCase();
+      return loginLogStore.filter(r => !q || String(r.username).toLowerCase().includes(q)).slice(-n).reverse();
     },
     async adminListTradeLogs(limit = 100) { // v3520 GM trade ledger (read-only)
       const n = Math.min(200, Math.max(1, Math.floor(Number(limit) || 100)));

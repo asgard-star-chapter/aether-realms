@@ -8765,7 +8765,7 @@
     // frame carries foot lunge, palm/sword angle, shield occlusion, twist.
     attack: [ {bob:0.8,lunge:-4,swordA:-2.35,shieldY:3,shieldPush:-3,twist:-0.14}, {bob:0.2,lunge:-2,swordA:-1.65,shieldY:1,shieldPush:-1,twist:-0.08}, {bob:-0.5,lunge:3,swordA:-0.45,shieldY:-1,shieldPush:1,twist:0.04}, {bob:-0.7,lunge:8,swordA:0.75,shieldY:-2,shieldPush:3,twist:0.13}, {bob:-0.3,lunge:10,swordA:1.25,shieldY:-2,shieldPush:3,twist:0.16}, {bob:0.1,lunge:4,swordA:0.45,shieldY:0,shieldPush:0,twist:0.05} ],
     hurt:   [ {bob:0.8,lunge:-4,swordA:-0.5,shieldY:-5,shieldPush:2,twist:-0.12,flash:1}, {bob:0.3,lunge:-2,swordA:-0.2,shieldY:-3,shieldPush:1,twist:-0.06,flash:0} ],
-    cast:   [ {bob:-2,lunge:0,swordA:-2.5,shieldY:-4,shieldPush:1,twist:0}, {bob:-3.4,lunge:0,swordA:-2.9,shieldY:-5,shieldPush:2,twist:0} ]
+    cast:   [ {bob:-2,lunge:0,swordA:-2.5,shieldY:-4,shieldPush:1,twist:0}, {bob:-3.4,lunge:0,swordA:-2.9,shieldY:-5,shieldPush:2,twist:0}, {bob:-1.2,lunge:3,swordA:-1.4,shieldY:-3,shieldPush:2,twist:0.08} ] // v3528 cast 3 poses
   };
   function vgPose(action, frame) { const t = VG_FRAMES[action] || VG_FRAMES.idle; return t[((frame % t.length) + t.length) % t.length]; }
   // v3460-v3462 Holy Shield hand-painted atlas: original 3.5-head sprite
@@ -8777,7 +8777,7 @@
   // = 144 frames per class (cast reuses raised-weapon frame + magic circle).
   // Style approved by user 2026-12-28; expanding class by class.
   const CLASS_ATLAS = {
-    vanguard: { src: 'vanguard-atlas.webp?v=3462', hair: ['#f472b6','#f9a8d4','#ec4899'] },
+    vanguard: { src: 'vanguard-atlas.webp?v=3529', hair: ['#f472b6','#f9a8d4','#ec4899'] },
     mage: { src: 'mage-atlas.webp?v=3476', hair: ['#f472b6','#7c3aed','#6d28d9','#4c1d95','#3b336b'] }, // v3476 mage atlas; default pink counts as unset
     ranger: { src: 'ranger-atlas.webp?v=3479', hair: ['#f472b6','#d98a3f','#b45309','#92400e','#f59e0b'] }, // v3479 ranger atlas
     cleric: { src: 'cleric-atlas.webp?v=3482', hair: ['#f472b6','#f7d87c','#fde68a','#f59e0b','#fef3c7'] }, // v3482 cleric atlas
@@ -8804,7 +8804,7 @@
     const col = action === 'attack' ? 10 + Math.min(5, frame)
       : action === 'walk' ? 4 + (frame % 6)
       : action === 'hurt' ? 16 + Math.min(1, frame)
-      : action === 'cast' ? 11
+      : action === 'cast' ? (A.img.naturalWidth >= 3360 ? 18 + Math.min(2, frame) : 11) // v3528 dedicated cast frames when 168 atlas present
       : (frame % 4);
     const bob = action === 'idle' ? Math.sin(globalTime * 2.2) * 0.8 : action === 'cast' ? -2.5 - Math.sin(globalTime * 6) * 1.2 : 0; // v3465 cast rise
     c.save();
@@ -9252,7 +9252,7 @@
       const _act = hurtAnim > 0 ? 'hurt' : swingAnim > 0 ? 'attack' : castAnim > 0 ? 'cast' : walkAnim > 0.01 ? 'walk' : 'idle';
       const _frame = _act === 'attack' ? Math.min(5, Math.floor((1 - Math.min(1, swingAnim / 0.24)) * 6)) // v3429 6 attack frames
         : _act === 'hurt' ? (hurtAnim > 0.12 ? 0 : 1)
-        : _act === 'cast' ? (castAnim > 0.26 ? 0 : 1)
+        : _act === 'cast' ? (castAnim > 0.35 ? 0 : castAnim > 0.18 ? 1 : 2) // v3528 gather/charge/release
         : _act === 'walk' ? Math.floor(walkAnim * 0.9) % 6
         : Math.floor(globalTime * 2.2) % 4;
       const _local = scale >= 1.2 && !_o.remote;
@@ -21643,6 +21643,8 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3528–v3530（2026-12-28）', '・<b>聖盾戰士施法專用幀</b>：手繪圖集補齊八方向×施法 3 幀（蓄力／舉劍聚光／釋放），聖盾達 168 幀規格；其餘八職業施法幀依序補齊中。') +
+        card('📰 v3525–v3527（2026-12-28）', '・<b>營運安全強化</b>：GM 後台新增登入紀錄，記錄登入成功／失敗／封禁攔截與來源 IP，供盜帳號與撞庫排查（僅管理員可見）。') +
         card('📰 v3522–v3524（2026-12-28）', '・<b>營運安全強化</b>：GM 後台新增異常偵測警示，唯讀掃描金幣／鑽石／等級等數值異常、背包過量與裝備編號重複，僅警示不自動處置玩家存檔。') +
         card('📰 v3519–v3521（2026-12-28）', '・<b>營運安全強化</b>：GM 後台新增 IP 封禁名單（命中無法註冊／登入）、交易流水查詢（玩家交易與交易所成交紀錄）、強制更新最低版本（舊版玩家會看到更新提示並重新載入，雲端存檔不遺失）。預設皆未開啟，由管理員視需要啟用。') +
         card('📰 v3518（2026-12-28）', '・<b>世界王連續攻擊</b>：世界王面板攻擊鈕旁新增「🔁 連續攻擊」開關，開啟後自動連續攻擊世界王（顯示連續攻擊中），再按一次即可停止；死亡、換圖、世界王死亡／結束或連線中斷會自動停止，收合小膠囊也能按停。連線面板的世界王列也有同一開關。') +
@@ -22230,7 +22232,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3524; // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3530; // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {

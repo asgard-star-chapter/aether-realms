@@ -1141,6 +1141,11 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { ok: true, trades: await db.adminListTradeLogs(q.get('limit') || 100) });
         return;
       }
+      if (reqUrl === '/api/admin/login-logs' && req.method === 'GET') { // v3525 login audit (all roles read)
+        const q = new URL(req.url, 'http://x').searchParams;
+        sendJson(res, 200, { ok: true, logs: await db.adminListLoginLogs(q.get('limit') || 100, cleanText(q.get('username') || '', 64)) });
+        return;
+      }
       if (reqUrl === '/api/admin/anomalies' && req.method === 'GET') { // v3522 anomaly scan (read-only, all roles)
         const all = await db.adminSearchUsers('', 1000);
         const alerts = [];
@@ -1391,20 +1396,23 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (reqUrl === '/api/auth/login' && req.method === 'POST') {
-    if (ipBanned(req)) { sendJson(res, 403, { ok: false, code: 'IP_BANNED', error: '此網路位址已被封禁，無法註冊或登入。如有疑問請聯絡客服。' }); return; } // v3519
+    if (ipBanned(req)) { db.recordLoginLog({ username: '', success: false, reason: 'ip_banned', ip: clientIp(req) }); sendJson(res, 403, { ok: false, code: 'IP_BANNED', error: '此網路位址已被封禁，無法註冊或登入。如有疑問請聯絡客服。' }); return; } // v3519+v3525
     try {
       const body = await readJsonBody(req);
       const user = await db.findUserByUsername(normalizeUsername(body.username));
       if (!user || !verifyPassword(String(body.password || ''), user.salt, user.hash)) {
+        db.recordLoginLog({ username: normalizeUsername(body.username), success: false, reason: user ? 'bad_password' : 'no_account', ip: clientIp(req) }); // v3525
         sendJson(res, 401, { ok: false, error: '帳號或密碼錯誤' });
         return;
       }
       const maintLogin = maintenanceBlock(user.username); // v3512 maintenance blocks login (whitelist exempt)
-      if (maintLogin) { sendJson(res, 503, { ok: false, code: 'MAINTENANCE', error: '🛠️ ' + maintLogin }); return; }
+      if (maintLogin) { db.recordLoginLog({ username: user.username, success: false, reason: 'maintenance', ip: clientIp(req) }); sendJson(res, 503, { ok: false, code: 'MAINTENANCE', error: '🛠️ ' + maintLogin }); return; }
       if ((user.bannedUntil || 0) > Date.now()) { // v3487 GM ban blocks login
+        db.recordLoginLog({ username: user.username, success: false, reason: 'banned', ip: clientIp(req) }); // v3525
         sendJson(res, 403, { ok: false, error: '此帳號已被封禁至 ' + new Date(user.bannedUntil).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) + (user.banReason ? '，原因：' + user.banReason : '') });
         return;
       }
+      db.recordLoginLog({ username: user.username, success: true, reason: 'login', ip: clientIp(req) }); // v3525
       sendJson(res, 200, { ok: true, token: makeToken(user), user: { id: user.id, username: user.username } });
     } catch { sendJson(res, 500, { ok: false, error: '登入失敗，請稍後再試' }); }
     return;
