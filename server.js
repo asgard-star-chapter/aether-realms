@@ -43,11 +43,11 @@ function corsOrigin(req) {
 const WORLD_BOSS_INTERVAL_MS = Math.max(60000, Number(process.env.WORLD_BOSS_INTERVAL_MS || 2 * 60 * 60 * 1000));
 const WORLD_BOSS_DURATION_MS = Math.max(60000, Number(process.env.WORLD_BOSS_DURATION_MS || 30 * 60 * 1000));
 const WORLD_BOSS_WARN_MS = 5 * 60 * 1000;
-const WORLD_BOSS_POOL = [
-  { type: 'genesisdragon', name: '蒼穹星龍・艾瑟瑞斯', lv: 180, maxHp: 6000000, exp: 180000, gold: 120000, faith: 800, mapId: 'genesis' },
-  { type: 'chaoslord',     name: '混沌主宰・阿薩托斯', lv: 195, maxHp: 7500000, exp: 210000, gold: 150000, faith: 950, mapId: 'chaosrift' },
-  { type: 'solartitan',    name: '烈陽泰坦・赫利俄斯', lv: 170, maxHp: 5200000, exp: 160000, gold: 110000, faith: 700, mapId: 'solarforge' },
-  { type: 'eternaldragon', name: '永恆古龍・克洛諾斯', lv: 160, maxHp: 4600000, exp: 145000, gold: 95000,  faith: 620, mapId: 'dawncrest' },
+const WORLD_BOSS_POOL = [ // v3650 hp tuned to real player dps (was 4.6M-7.5M, unkillable in window)
+  { type: 'genesisdragon', name: '蒼穹星龍・艾瑟瑞斯', lv: 180, maxHp: 720000, exp: 180000, gold: 120000, faith: 800, mapId: 'genesis' },
+  { type: 'chaoslord',     name: '混沌主宰・阿薩托斯', lv: 195, maxHp: 900000, exp: 210000, gold: 150000, faith: 950, mapId: 'chaosrift' },
+  { type: 'solartitan',    name: '烈陽泰坦・赫利俄斯', lv: 170, maxHp: 620000, exp: 160000, gold: 110000, faith: 700, mapId: 'solarforge' },
+  { type: 'eternaldragon', name: '永恆古龍・克洛諾斯', lv: 160, maxHp: 540000, exp: 145000, gold: 95000,  faith: 620, mapId: 'dawncrest' },
 ];
 let worldBossIdx = 0;
 
