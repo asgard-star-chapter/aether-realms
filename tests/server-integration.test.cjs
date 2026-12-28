@@ -76,8 +76,8 @@ function socketClient(base) {
   return { ws, take, send: message => ws.send(JSON.stringify(message)) };
 }
 function roster(lv, gold) {
-  const characters = [{ name: '銀月奧丁', classId: 'vanguard', lv, gold, diamonds: 1000, worldHorns: 5, inventory: [] }, // v3546 economy fixture
-    { name: '星界旅人', classId: 'vanguard', lv: 1, gold: 120, inventory: [] }];
+  const characters = [{ name: '銀月奧丁', classId: 'vanguard', lv, gold, diamonds: 1000, worldHorns: 5, inventory: [], diamondSpentTotal: 0 }, // v3546/v3589 economy fixture
+    { name: '星界旅人', classId: 'vanguard', lv: 1, gold: 120, inventory: [], diamondSpentTotal: 0 }];
   return { __isRoster: true, characters, activeCharSlot: 0, save: characters[0] };
 }
 test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL' : 'JSON'), { timeout: 60000 }, async () => {
@@ -347,7 +347,7 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     // v3555 zodiac pass: 60 diamonds, ~1h expiry, repeat purchase rejected without charge
     socket.send({ type: 'economy_spend', action: 'zodiac_pass' });
     const zp = await socket.take('economyResult', m => m.action === 'zodiac_pass');
-    assert.equal(zp.cost, 60); assert.equal(zp.diamonds, 198);
+    assert.equal(zp.cost, 60); assert.equal(zp.diamonds, 198); assert.equal(zp.diamondSpentTotal, 802); // v3589 300+50+300+12+30+50+60
     assert.ok(zp.zodiacPassUntil > Date.now() + 55 * 60000 && zp.zodiacPassUntil < Date.now() + 65 * 60000);
     socket.send({ type: 'economy_spend', action: 'zodiac_pass' });
     await socket.take('error', e => /不需重複購買/.test(e.message));
@@ -355,17 +355,17 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     await socket.take('error', e => /鑽石不足/.test(e.message));
     const econChar = (await request('/api/character', { token })).data.character.characters[0];
     assert.equal(econChar.diamonds, 198); assert.equal(econChar.worldHorns, 7); assert.equal(econChar.bagExtraSlots, 6);
-    assert.equal(econChar.guardianDiamondUnlocked, 2); assert.ok(econChar.zodiacPassUntil > Date.now());
+    assert.equal(econChar.guardianDiamondUnlocked, 2); assert.ok(econChar.zodiacPassUntil > Date.now()); assert.equal(econChar.diamondSpentTotal, 802); // v3589
     // v3564 forged server-owned fields in a client save are reverted to cloud values
     const econFull = await request('/api/character', { token });
     const forged = JSON.parse(JSON.stringify(econFull.data.character));
     forged.characters[0].monthlyCard = { until: Date.now() + 3650 * 86400000, lastClaim: '' };
-    forged.characters[0].guardianDiamondUnlocked = 99; forged.characters[0].zodiacPassUntil = Date.now() + 3650 * 86400000;
+    forged.characters[0].guardianDiamondUnlocked = 99; forged.characters[0].zodiacPassUntil = Date.now() + 3650 * 86400000; forged.characters[0].diamondSpentTotal = 999999; // v3589 forge attempt
     const forgeSave = await request('/api/character', { token, body: { data: forged, expectedUpdatedAt: econFull.data.updatedAt } });
     assert.equal(forgeSave.status, 200);
     const afterForge = (await request('/api/character', { token })).data.character.characters[0];
     assert.equal(afterForge.monthlyCard.until, econChar.monthlyCard.until);
-    assert.equal(afterForge.guardianDiamondUnlocked, 2); assert.equal(afterForge.zodiacPassUntil, econChar.zodiacPassUntil);
+    assert.equal(afterForge.guardianDiamondUnlocked, 2); assert.equal(afterForge.zodiacPassUntil, econChar.zodiacPassUntil); assert.equal(afterForge.diamondSpentTotal, 802); // v3589 forged cumulative reverted
     socket2.send({ type: 'guild_join', name: '測試公會' });
     await delay(300);
     socket.send({ type: 'guild_apply_review', targetName: '拍賣旅人', approve: true });
