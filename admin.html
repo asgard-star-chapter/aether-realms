@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1p
 #msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
 small{color:#c9b98a}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3492 · 測試站 m1-test</small></h1>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3495 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -33,6 +33,8 @@ small{color:#c9b98a}
 <input id="q" size="30" placeholder="搜尋帳號或角色名（空白=最近帳號）">
 <button id="btnSearch">查詢</button>
 <div id="users"></div></div>
+<div class="card"><h2>📈 數據分析</h2><button id="btnAnalytics">載入分析</button><div id="analytics"></div>
+<small>等級分布／職業分布／近 7 天新帳號／金幣前十（取樣最近 1000 帳號）。權限分級：ADMIN_KEY=超管（全部）、GM_KEY=GM（發放/禁言/踢人/公告）、SUPPORT_KEY=客服唯讀；未設定對應環境變數即停用該級。</small></div>
 <div class="card"><h2>🏪 交易所監控（上架中）</h2><button id="btnAuc">載入上架商品</button><div id="auctions"></div></div>
 <div class="card"><h2>🧾 審計日誌（最近 100 筆）</h2>
 <select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>auction_delist</option><option>worldboss_spawn</option></select>
@@ -52,7 +54,7 @@ async function api(path,body){
 }
 async function overview(){
   const d=await api('/api/admin/overview');
-  const s=d.stats;
+  const s=d.stats; $('role').textContent=d.role?('目前權限：'+d.role):'';
   $('stats').innerHTML=[['在線玩家',s.online],['帳號總數',s.accounts],['有存檔帳號',s.savedCharacters],
     ['角色總數',s.characters],['金幣總量',s.totalGold.toLocaleString()],['鑽石總量',s.totalDiamonds.toLocaleString()],
     ['封禁中',s.banned],['禁言中',s.muted||0],['交易紀錄',s.trades||0],['活躍房間',s.activeRooms||0],
@@ -78,6 +80,7 @@ async function search(){
       +(muted?'<button data-act="unmute" data-id="'+esc(u.id)+'">解除禁言</button>'
         :'<button data-act="mute" data-id="'+esc(u.id)+'">禁言</button>')
       +'<button data-act="resetpw" data-id="'+esc(u.id)+'">重置密碼</button>'
+      +'<button class="danger" data-act="delchar" data-id="'+esc(u.id)+'" data-chars="'+esc(JSON.stringify(u.characters.map(c=>c.name)))+'">刪除角色</button>'
       +'</td></tr>';}).join('')+'</table>';
 }
 async function auctions(){
@@ -100,6 +103,11 @@ $('btnRefresh').onclick=()=>overview().then(()=>msg('已更新')).catch(e=>msg(e
 $('btnSearch').onclick=()=>search().catch(e=>msg(e.message,true));
 $('btnAudit').onclick=()=>audit().catch(e=>msg(e.message,true));
 $('btnAuc').onclick=()=>auctions().catch(e=>msg(e.message,true));
+$('btnAnalytics').onclick=async()=>{try{const d=await api('/api/admin/analytics');const a=d.analytics;
+  $('analytics').innerHTML='<p>等級分布：'+esc(JSON.stringify(a.lvBuckets))+'</p><p>職業分布：'+esc(JSON.stringify(a.classCounts))
+  +'</p><p>近7天新帳號：'+esc(JSON.stringify(a.newByDay))+'</p><p>金幣前十：'
+  +esc(a.topGold.map(c=>c.name+' Lv.'+c.lv+' '+c.gold.toLocaleString()+'G').join('、'))+'</p><small>取樣帳號 '+a.sampledAccounts+'</small>';}
+  catch(e){msg(e.message,true);}};
 $('auctions').onclick=async ev=>{const b=ev.target.closest('button[data-delist]');if(!b)return;
   if(!confirm('確定強制下架並退回賣家背包？'))return;
   try{const d=await api('/api/admin/auction/delist',{id:b.dataset.delist});
@@ -152,6 +160,12 @@ $('users').onclick=async ev=>{
     if(b.dataset.act==='resetpw'){const pw=prompt('設定新密碼（4-64字，請透過安全管道告知玩家，勿在聊天傳送）：');if(!pw)return;
       if(!confirm('確定重置此帳號密碼？舊密碼立即失效。'))return;
       await api('/api/admin/reset-password',{userId:id,password:pw});msg('✅ 密碼已重置');}
+    if(b.dataset.act==='delchar'){
+      const names=JSON.parse(b.dataset.chars||'[]');if(!names.length){msg('此帳號無角色',true);return;}
+      const name=names.length===1?names[0]:prompt('要刪除的角色名（'+names.join('、')+'）：',names[0]);if(!name)return;
+      const confirmName=prompt('⚠️ 刪除角色不可直接復原（刪除前存檔會進歷史快照）。請輸入角色名確認：');if(confirmName!==name){msg('確認名稱不符，已取消',true);return;}
+      const d=await api('/api/admin/delete-character',{userId:id,charName:name,confirm:confirmName});
+      msg('✅ 已刪除角色 '+d.removed.name+'，剩餘 '+d.remaining+' 名');}
     await search();await overview();
   }catch(e){msg(e.message,true);}
 };

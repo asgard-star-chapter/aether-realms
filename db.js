@@ -523,7 +523,27 @@ function createStore(dataDir) {
           : await pool.query('SELECT action, target, detail, created_at FROM admin_audit ORDER BY id DESC LIMIT $1', [limit]);
         return rows.map(r => ({ action: r.action, target: r.target, detail: r.detail, createdAt: Number(r.created_at) }));
       },
-      async adminAdjustCharacter(userId, charName, patch) { // v3486 GM: snapshot + clamped patch + mirror sync
+      async adminDeleteCharacter(userId, charName) { // v3495 GM delete (snapshot first, recoverable from history)
+        return this.runInTransaction(async (client) => {
+          await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+          const { rows } = await client.query('SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [userId]);
+          if (!rows.length) throw new Error('此帳號尚無雲端存檔');
+          const data = rows[0].data; const prevAt = Number(rows[0].updated_at);
+          if (!Array.isArray(data.characters)) throw new Error('舊格式存檔不支援刪除角色');
+          const idx = data.characters.findIndex(c => c && c.name === charName);
+          if (idx < 0) throw new Error('找不到角色：' + charName);
+          const removed = data.characters.splice(idx, 1)[0];
+          if (data.save && data.save.name === charName) data.save = data.characters[0] || null;
+          if (Number(data.activeCharSlot) >= data.characters.length) data.activeCharSlot = Math.max(0, data.characters.length - 1);
+          const updatedAt = Math.max(Date.now(), prevAt + 1);
+          await client.query('INSERT INTO character_save_history (user_id, data, updated_at, archived_at) VALUES ($1,$2::jsonb,$3,$4)',
+            [userId, JSON.stringify(rows[0].data), prevAt, updatedAt]);
+          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1',
+            [userId, JSON.stringify(data), updatedAt]);
+          return { removed: { name: removed.name, lv: removed.lv }, remaining: data.characters.length, updatedAt };
+        });
+      },
+    async adminAdjustCharacter(userId, charName, patch) { // v3486 GM: snapshot + clamped patch + mirror sync
         return this.runInTransaction(async (client) => {
           await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
           const { rows } = await client.query('SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [userId]);
@@ -830,6 +850,23 @@ function createStore(dataDir) {
     async adminListAudit(limit = 50, action = '') { // v3486 GM, v3492 filter
       return auditLog.filter(e => !action || e.action === action).slice(-limit).reverse();
     },
+    async adminDeleteCharacter(userId, charName) { // v3495 GM delete (snapshot first)
+    const prev = characters[userId];
+    if (!prev) throw new Error('此帳號尚無雲端存檔');
+    const data = JSON.parse(JSON.stringify(prev.data));
+    if (!Array.isArray(data.characters)) throw new Error('舊格式存檔不支援刪除角色');
+    const idx = data.characters.findIndex(c => c && c.name === charName);
+    if (idx < 0) throw new Error('找不到角色：' + charName);
+    const removed = data.characters.splice(idx, 1)[0];
+    if (data.save && data.save.name === charName) data.save = data.characters[0] || null;
+    if (Number(data.activeCharSlot) >= data.characters.length) data.activeCharSlot = Math.max(0, data.characters.length - 1);
+    const updatedAt = Math.max(Date.now(), (prev.updatedAt || 0) + 1);
+    const records = [...(history[userId] || []), { ...prev, archivedAt: updatedAt }].slice(-100);
+    writeJsonAtomic(HISTORY_FILE, { ...history, [userId]: records }); history[userId] = records;
+    const next = { ...characters, [userId]: { data, updatedAt } };
+    writeJsonAtomic(CHARS_FILE, next); characters[userId] = next[userId];
+    return { removed: { name: removed.name, lv: removed.lv }, remaining: data.characters.length, updatedAt };
+  },
     async adminAdjustCharacter(userId, charName, patch) { // v3486 GM
       const prev = characters[userId];
       if (!prev) throw new Error('此帳號尚無雲端存檔');

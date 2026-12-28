@@ -17,6 +17,8 @@ const RESPAWN_TICK_MS = 250;
 const MAX_BODY_BYTES = 512 * 1024;
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const ADMIN_KEY = String(process.env.ADMIN_KEY || '').trim();
+const GM_KEY = String(process.env.GM_KEY || '').trim(); // v3493 role tier: grant/mute/kick/announce only
+const SUPPORT_KEY = String(process.env.SUPPORT_KEY || '').trim(); // v3493 role tier: read-only
 // CORS: set ALLOWED_ORIGINS=https://example.com,https://foo to tighten.
 // Same-origin and localhost are always allowed; unset keeps '*' for
 // backwards compatibility with any legacy cross-origin client.
@@ -901,9 +903,12 @@ const server = http.createServer(async (req, res) => {
   const isAdminReq = reqUrl.startsWith('/api/admin/') || reqUrl === '/api/worldboss/spawn';
   if (isAdminReq) {
     const given = Buffer.from(String(req.headers['x-admin-key'] || ''));
-    const expect = Buffer.from(ADMIN_KEY);
-    const okKey = ADMIN_KEY && given.length === expect.length && crypto.timingSafeEqual(given, expect);
-    if (!okKey) { sendJson(res, 403, { ok: false, error: ADMIN_KEY ? '需要正確的 ADMIN_KEY' : 'GM 後台未啟用（伺服器未設定 ADMIN_KEY）' }); return; }
+    const matchKey = (k) => !!k && given.length === Buffer.from(k).length && crypto.timingSafeEqual(given, Buffer.from(k));
+    const adminRole = matchKey(ADMIN_KEY) ? 'super' : matchKey(GM_KEY) ? 'gm' : matchKey(SUPPORT_KEY) ? 'support' : null; // v3493
+    if (!adminRole) { sendJson(res, 403, { ok: false, error: ADMIN_KEY ? '需要正確的管理金鑰' : 'GM 後台未啟用（伺服器未設定 ADMIN_KEY）' }); return; }
+    const GM_ALLOWED = ['/api/admin/grant', '/api/admin/mute', '/api/admin/kick', '/api/admin/announce', '/api/admin/worldboss/spawn'];
+    if (req.method === 'POST' && adminRole === 'support') { sendJson(res, 403, { ok: false, error: '客服唯讀權限不可執行寫入操作' }); return; }
+    if (req.method === 'POST' && adminRole === 'gm' && !GM_ALLOWED.includes(reqUrl)) { sendJson(res, 403, { ok: false, error: 'GM 權限不足，此操作需超級管理員' }); return; }
     try {
       const summarize = (row) => {
         const chars = row.data && Array.isArray(row.data.characters) ? row.data.characters
@@ -926,7 +931,7 @@ const server = http.createServer(async (req, res) => {
           if (s.bannedUntil > Date.now()) banned++;
           if (s.mutedUntil > Date.now()) muted++;
           for (const c of s.characters) { totalGold += c.gold; totalDiamonds += c.diamonds; } }
-        sendJson(res, 200, { ok: true, stats: { online: players.size, accounts: counts.accounts,
+        sendJson(res, 200, { ok: true, role: adminRole, stats: { online: players.size, accounts: counts.accounts,
           savedCharacters: counts.savedCharacters, characters, totalGold, totalDiamonds, banned, muted,
           trades: counts.trades, channels: channelCounts(), activeRooms: roomMobs.size,
           memoryMB: Math.round(process.memoryUsage().rss / 1048576), nodeVersion: process.version,
@@ -944,6 +949,24 @@ const server = http.createServer(async (req, res) => {
       if (reqUrl === '/api/admin/audit' && req.method === 'GET') {
         const action = cleanText(new URL(req.url, 'http://x').searchParams.get('action') || '', 32);
         sendJson(res, 200, { ok: true, entries: await db.adminListAudit(100, action) }); // v3492 filter
+        return;
+      }
+      if (reqUrl === '/api/admin/analytics' && req.method === 'GET') { // v3494 data analytics
+        const all = await db.adminSearchUsers('', 1000);
+        const lvBuckets = { '1-9': 0, '10-29': 0, '30-59': 0, '60-99': 0, '100+': 0 };
+        const classCounts = {}; const rich = []; const newByDay = {};
+        const weekAgo = Date.now() - 7 * 86400000;
+        for (const row of all) {
+          if (row.createdAt >= weekAgo) { const d = new Date(row.createdAt).toISOString().slice(0, 10); newByDay[d] = (newByDay[d] || 0) + 1; }
+          for (const c of summarize(row).characters) {
+            const b = c.lv < 10 ? '1-9' : c.lv < 30 ? '10-29' : c.lv < 60 ? '30-59' : c.lv < 100 ? '60-99' : '100+';
+            lvBuckets[b]++; classCounts[c.classId || 'unknown'] = (classCounts[c.classId || 'unknown'] || 0) + 1;
+            rich.push({ name: c.name, lv: c.lv, gold: c.gold, diamonds: c.diamonds });
+          }
+        }
+        rich.sort((a, b) => b.gold - a.gold);
+        sendJson(res, 200, { ok: true, analytics: { lvBuckets, classCounts, newByDay, topGold: rich.slice(0, 10),
+          sampledAccounts: all.length } });
         return;
       }
       if (reqUrl === '/api/admin/auctions' && req.method === 'GET') { // v3491 auction monitor
@@ -1021,6 +1044,16 @@ const server = http.createServer(async (req, res) => {
           const r = await db.adminDelistAuction(String(body.id || ''));
           await db.adminAudit('auction_delist', r.sellerId, { id: r.id, sellerName: r.sellerName, itemName: r.item && r.item.name, price: r.price, returned: r.returned });
           sendJson(res, 200, { ok: true, delisted: { id: r.id, sellerName: r.sellerName, returned: r.returned } });
+          return;
+        }
+        if (reqUrl === '/api/admin/delete-character') { // v3495 super only (role gate above), snapshot recoverable
+          const charName = cleanText(body.charName || '', 24);
+          if (body.confirm !== charName) { sendJson(res, 400, { ok: false, error: '請輸入角色名確認刪除' }); return; }
+          const r = await db.adminDeleteCharacter(String(body.userId || ''), charName);
+          let kicked = 0;
+          for (const p of players.values()) if (p.accountId === body.userId && p.name === charName) { try { p.ws.close(4004, 'character deleted by GM'); kicked++; } catch {} }
+          await db.adminAudit('delete_character', body.userId, { charName, removedLv: r.removed.lv, remaining: r.remaining, kicked, role: adminRole });
+          sendJson(res, 200, { ok: true, removed: r.removed, remaining: r.remaining, kicked });
           return;
         }
         if (reqUrl === '/api/admin/worldboss/spawn' || reqUrl === '/api/worldboss/spawn') {
