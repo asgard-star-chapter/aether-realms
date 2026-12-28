@@ -413,6 +413,52 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     assert.equal(analytics.status, 200);
     assert.ok(analytics.data.analytics.lvBuckets);
     assert.ok(Array.isArray(analytics.data.analytics.topGold));
+    // v3506-v3508 GM global rates: public read, super-only write, schedule, audit
+    const pubRates = await request('/api/server-rates');
+    assert.equal(pubRates.status, 200); assert.equal(pubRates.data.rates.effective.exp, 1);
+    assert.equal((await request('/api/admin/rates', { adminKey: 'integration-gm-key', body: { exp: 2 } })).status, 403);
+    assert.equal((await request('/api/admin/rates', { adminKey: 'integration-support-key', body: { exp: 2 } })).status, 403);
+    const setRates = await request('/api/admin/rates', { adminKey: 'integration-admin-key',
+      body: { label: '測試活動', exp: 2, gold: 1.5, drop: 3, faith: 0.5, startsAt: 0, endsAt: 0 } });
+    assert.equal(setRates.status, 200);
+    assert.equal(setRates.data.rates.effective.exp, 2);
+    assert.equal(setRates.data.rates.effective.drop, 3);
+    // Live kill under rates: lootShare rewards are multiplied server-side.
+    const ratesSocket = socketClient(server.base);
+    await once(ratesSocket.ws, 'open');
+    ratesSocket.send({ type: 'join', token, name: '銀月奧丁', cls: 'vanguard', mapId: 'town', channel: 1 });
+    const ratesWelcome = await ratesSocket.take('welcome');
+    assert.equal(ratesWelcome.rates.effective.exp, 2); // welcome carries live rates
+    ratesSocket.send({ type: 'seed_mobs', seedMobs: [{ uid: 'rates-1', type: 'slime', name: '果凍史萊姆', lv: 1, gx: 18, gy: 18, hp: 34, maxHp: 34, isBoss: false, exp: 28, gold: 12, faith: 2 }] });
+    await ratesSocket.take('mobSnapshot', m => m.mobs.some(x => x.uid === 'rates-1'));
+    await delay(160);
+    ratesSocket.send({ type: 'mob_hit', uid: 'rates-1', dmg: 9999 });
+    const ratesLoot = await ratesSocket.take('lootShare', m => m.uid === 'rates-1');
+    assert.equal(ratesLoot.rates.exp, 2);
+    assert.ok(ratesLoot.exp > 28, 'exp multiplied by GM rate: ' + ratesLoot.exp);
+    assert.ok(ratesLoot.gold > 12, 'gold multiplied by GM rate: ' + ratesLoot.gold);
+    assert.equal(ratesLoot.faith, 1); // 2 * 0.5
+    ratesSocket.ws.close();
+    const pubRates2 = await request('/api/server-rates');
+    assert.equal(pubRates2.data.rates.effective.gold, 1.5);
+    assert.equal(pubRates2.data.rates.config.label, '測試活動');
+    const future = await request('/api/admin/rates', { adminKey: 'integration-admin-key',
+      body: { label: '排程活動', exp: 5, gold: 5, drop: 5, faith: 5, startsAt: Date.now() + 3600000, endsAt: Date.now() + 7200000 } });
+    assert.equal(future.status, 200);
+    assert.equal(future.data.rates.upcoming, true);
+    assert.equal(future.data.rates.effective.exp, 1); // not yet active
+    const badWindow = await request('/api/admin/rates', { adminKey: 'integration-admin-key',
+      body: { exp: 2, startsAt: Date.now() + 7200000, endsAt: Date.now() + 3600000 } });
+    assert.ok(badWindow.status >= 400);
+    const clamped = await request('/api/admin/rates', { adminKey: 'integration-admin-key',
+      body: { exp: 99, gold: -3, drop: 2, faith: 1 } });
+    assert.equal(clamped.data.rates.config.exp, 10);
+    assert.equal(clamped.data.rates.config.gold, 0);
+    const ratesAudit = await request('/api/admin/audit?action=rates_update', { adminKey: 'integration-admin-key' });
+    assert.ok(ratesAudit.data.entries.length >= 3);
+    const resetRates = await request('/api/admin/rates', { adminKey: 'integration-admin-key',
+      body: { label: '', exp: 1, gold: 1, drop: 1, faith: 1, startsAt: 0, endsAt: 0 } });
+    assert.equal(resetRates.data.rates.effective.exp, 1);
     const restored = await request('/api/character', { token });
     assert.equal(restored.data.character.characters[0].gold, goldBefore + 100 + 500); // +500 GM adjust v3487
     assert.ok(restored.data.updatedAt > after.data.updatedAt);
