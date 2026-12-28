@@ -5695,11 +5695,28 @@
     });
     return out;
   }
+  // v3509 GM ops: pet/AI limits set by GM (global or per-player), live-applied.
+  let serverOps = { petLimit: 4, aiNormalLimit: 4, aiDiamondLimit: 10, diamondPrice: 30,
+    diamondPriceStep: 20, diamondPower: 1.5, dailyRestartEnabled: false, restartHour: 4, restartMinute: 0 };
+  function getPetLimit() { return Math.min(8, Math.max(1, Math.floor(Number(serverOps.petLimit) || 4))); }
+  function applyServerOps(ops, announce) {
+    if (!ops || typeof ops !== 'object') return;
+    const prev = JSON.stringify(serverOps);
+    serverOps = { ...serverOps, ...ops };
+    if (Array.isArray(player.activePets)) player.activePets = player.activePets.slice(0, getPetLimit());
+    if (typeof getAiPartySlots === 'function' && Array.isArray(player.party) && player.party.length > getAiPartySlots()) {
+      player.party = player.party.slice(0, getAiPartySlots()); partyStates = {};
+    }
+    if (announce && JSON.stringify(serverOps) !== prev) {
+      toast(`⚙️ 上限已更新：出戰寵物 ${getPetLimit()} 隻、一般 AI ${serverOps.aiNormalLimit} 名、鑽石 AI 最多再 ${serverOps.aiDiamondLimit} 名`, '#fde047');
+    }
+  }
+  try { fetch('/api/server-ops').then(r => r.json()).then(d => { if (d && d.ops) applyServerOps(d.ops, false); }).catch(() => {}); } catch (e) {}
   function getActivePets() {
     if (!Array.isArray(player.activePets) || !player.activePets.length) {
       player.activePets = [player.activePet || 'lumi'];
     }
-    return player.activePets.filter(id => id && PETS[id]).slice(0, 4);
+    return player.activePets.filter(id => id && PETS[id]).slice(0, getPetLimit()); // v3509 GM pet limit
   }
 
   const JOB_TIERS = {
@@ -11364,7 +11381,7 @@
     if (gameStarted) {
       getPartyMembers().forEach((pid, _pIdx) => {
         const def = PARTY_ROSTER.find(r => r.id === pid);
-        const st = partyStates[pid];
+        const st = partyStates[_pIdx]; // v3511
         if (!def || !st) return;
         list.push({
           depth: st.gx + st.gy,
@@ -12200,28 +12217,31 @@
     { id: 'pm_bjorn', name: '比約恩', clsId: 'berserker', role: '狂戰爆發', icon: '🪓', atkMult: 0.64, cd: 1.45, color: '#a3483b', desc: '巨斧旋風重擊，對魔物造成爆發傷害。' },
     { id: 'pm_lyra',  name: '萊拉',   clsId: 'bard',      role: '詩歌輔助', icon: '🎵', atkMult: 0.36, cd: 1.55, color: '#4c7a67', desc: '音波輸出並定時為隊長回復 10% 生命。', healer: true },
     { id: 'pm_sylvi', name: '希爾薇', clsId: 'druid',     role: '自然賢者', icon: '🌿', atkMult: 0.45, cd: 1.50, color: '#4f6e4a', desc: '荊棘牽制敵軍並定時施放甘露回血。', healer: true },
-    { id: 'pm_astrid', name: '阿絲崔德', clsId: 'vanguard',  role: '聖盾衛士', icon: '🛡️', atkMult: 0.50, cd: 1.30, color: '#5c758c', desc: '北境女武神，堅守陣線牽制群敵。' },
-    { id: 'pm_celine', name: '瑟琳',     clsId: 'mage',      role: '星界法師', icon: '✨', atkMult: 0.60, cd: 1.60, color: '#7568a6', desc: '凝聚星辰奧義轟擊遠處敵軍。' },
-    { id: 'pm_kain',   name: '凱恩',     clsId: 'ranger',    role: '疾風遊俠', icon: '🏹', atkMult: 0.54, cd: 1.12, color: '#517a63', desc: '精準連射，擅長穩定壓低敵軍血線。' },
-    { id: 'pm_elena',  name: '艾蓮娜',   clsId: 'cleric',    role: '晨曦祭司', icon: '✝️', atkMult: 0.34, cd: 1.75, color: '#9f8f5c', desc: '定期詠唱聖光，為隊長回復生命值。', healer: true },
-    { id: 'pm_tor',    name: '托爾芬',   clsId: 'berserker', role: '雷斧狂戰', icon: '🪓', atkMult: 0.65, cd: 1.42, color: '#994a3d', desc: '狂暴戰斧橫掃敵陣，爆發傷害驚人。' }
   ];
-  let partyStates = {}; // { [id]: { gx, gy, facing, walkAnim, swingAnim, atkTimer, healTimer } }
+  let partyStates = {}; // v3511 keyed by party index (same class may be recruited multiple times)
+  const PARTY_LEGACY_IDS = { pm_astrid: 'pm_erik', pm_celine: 'pm_freya', pm_kain: 'pm_robin', pm_elena: 'pm_sif', pm_tor: 'pm_bjorn' }; // v3511 nine-class roster
 
   function getPartyMembers() {
     if (!Array.isArray(player.party)) player.party = [];
-    player.party = player.party.filter(id => PARTY_ROSTER.some(r => r.id === id)).slice(0, PARTY_MAX - 1);
+    player.party = player.party.map(id => PARTY_LEGACY_IDS[id] || id)
+      .filter(id => PARTY_ROSTER.some(r => r.id === id)).slice(0, PARTY_MAX - 1);
     return player.party;
   }
-  const AI_PARTY_FREE_SLOTS = 4; // v3085: first 4 AI companions free, extra slots unlock with diamonds
+  // v3509: 一般 AI 名額由 GM 設定；鑽石 AI 名額以鑽石逐格解鎖（價格/上限/能力倍率皆 GM 設定）。
+  function getAiNormalLimit() { return Math.min(PARTY_MAX - 1, Math.max(0, Math.floor(Number(serverOps.aiNormalLimit) || 0))); }
+  function getAiDiamondLimit() { return Math.min(PARTY_MAX - 1, Math.max(0, Math.floor(Number(serverOps.aiDiamondLimit) || 0))); }
   function getAiPartySlots() {
-    const extra = Math.max(0, Math.min(PARTY_MAX - 1 - AI_PARTY_FREE_SLOTS, Math.floor(Number(player.aiSlotsUnlocked) || 0)));
-    return Math.min(PARTY_MAX - 1, AI_PARTY_FREE_SLOTS + extra);
+    const unlocked = Math.min(getAiDiamondLimit(), Math.max(0, Math.floor(Number(player.aiSlotsUnlocked) || 0)));
+    return Math.min(PARTY_MAX - 1, getAiNormalLimit() + unlocked);
   }
   function aiSlotUnlockCost() {
-    const cur = getAiPartySlots();
-    if (cur >= PARTY_MAX - 1) return null;
-    return 30 + (cur - AI_PARTY_FREE_SLOTS) * 20;
+    const unlocked = Math.max(0, Math.floor(Number(player.aiSlotsUnlocked) || 0));
+    if (unlocked >= getAiDiamondLimit() || getAiNormalLimit() + unlocked >= PARTY_MAX - 1) return null;
+    return Math.max(0, Math.floor(Number(serverOps.diamondPrice) || 0))
+      + unlocked * Math.max(0, Math.floor(Number(serverOps.diamondPriceStep) || 0));
+  }
+  function aiTierMult(idx) { // members beyond the normal limit are diamond AI
+    return idx >= getAiNormalLimit() ? Math.max(0.1, Number(serverOps.diamondPower) || 1) : 1;
   }
   function getPartySize() { return 1 + getPartyMembers().length; }
   function getPartyExpMult() { return PARTY_EXP_TABLE[getPartySize()] || 1.0; }
@@ -12240,7 +12260,7 @@
   function syncPartyToPlayer() {
     getPartyMembers().forEach((id, idx) => {
       const o = getPartyOffset(idx);
-      partyStates[id] = { gx: player.gx + o[0], gy: player.gy + o[1], facing: player.facing || 'south', walkAnim: 0, swingAnim: 0, atkTimer: 0.4 + idx * 0.25, healTimer: 2.5 };
+      partyStates[idx] = { gx: player.gx + o[0], gy: player.gy + o[1], facing: player.facing || 'south', walkAnim: 0, swingAnim: 0, atkTimer: 0.4 + idx * 0.25, healTimer: 2.5 }; // v3511
     });
   }
 
@@ -12254,15 +12274,15 @@
     ids.forEach((id, idx) => {
       const def = PARTY_ROSTER.find(r => r.id === id);
       if (!def) return;
-      if (!partyStates[id]) partyStates[id] = { gx: player.gx + offs[idx][0], gy: player.gy + offs[idx][1], facing: 'south', walkAnim: 0, swingAnim: 0, atkTimer: 0.6, healTimer: 2.5 };
-      const st = partyStates[id];
+      if (!partyStates[idx]) partyStates[idx] = { gx: player.gx + offs[idx][0], gy: player.gy + offs[idx][1], facing: 'south', walkAnim: 0, swingAnim: 0, atkTimer: 0.6, healTimer: 2.5 };
+      const st = partyStates[idx]; // v3511 index-keyed (duplicate classes)
       if (st.swingAnim > 0) st.swingAnim = Math.max(0, st.swingAnim - dt);
       if (st.atkTimer > 0) st.atkTimer -= dt;
       if (def.healer) {
         st.healTimer = (st.healTimer || 0) - dt;
         if (st.healTimer <= 0 && player.hp < player.maxHp * 0.78) {
           st.healTimer = 5.0;
-          const heal = Math.max(12, Math.round(player.maxHp * 0.12));
+          const heal = Math.max(12, Math.round(player.maxHp * 0.12 * aiTierMult(idx))); // v3509 diamond AI power
           player.hp = Math.min(player.maxHp, player.hp + heal);
           st.swingAnim = 0.28;
           spawnFloat(player.gx, player.gy - 0.3, `${def.name}治癒 +${heal}`, '#2f7a53', 13);
@@ -12315,7 +12335,7 @@
         if (st.atkTimer <= 0 && mdist <= _atkRange + 0.65) {
           st.atkTimer = def.cd;
           st.swingAnim = 0.24;
-          const mdmg = Math.max(1, Math.round(d.atk * def.atkMult));
+          const mdmg = Math.max(1, Math.round(d.atk * def.atkMult * aiTierMult(idx))); // v3509 diamond AI power
           dealDamage(_target, mdmg, false, 0.08, 'ai'); // v3437 AI party
           spawnBurst(_target.gx, _target.gy, def.color, 3, 60, 'orb');
         }
@@ -12342,7 +12362,7 @@
             st.atkTimer = def.cd;
             st.swingAnim = 0.24;
             st.facing = getFacingFromDelta(m.gx - st.gx, m.gy - st.gy);
-            const mdmg = Math.max(1, Math.round(d.atk * def.atkMult));
+            const mdmg = Math.max(1, Math.round(d.atk * def.atkMult * aiTierMult(idx))); // v3509 diamond AI power
             dealDamage(m, mdmg, false, 0.08, 'ai'); // v3437 AI party
             spawnBurst(m.gx, m.gy, def.color, 3, 60, 'orb');
           }
@@ -12361,24 +12381,25 @@
       <button id="partyAiFreeBtn" class="mini-btn ${_aiFree ? 'blue' : ''}" style="padding:4px 9px;${_aiFree ? '' : 'opacity:0.7;'}">⚔️ 自由狩獵</button>
       <button id="partyAiFollowBtn" class="mini-btn ${!_aiFree && !_aiHold ? 'blue' : ''}" style="padding:4px 9px;${!_aiFree && !_aiHold ? '' : 'opacity:0.7;'}">🛡️ 跟隨護衛</button>
       <button id="partyAiHoldBtn" class="mini-btn ${_aiHold ? 'blue' : ''}" style="padding:4px 9px;${_aiHold ? '' : 'opacity:0.7;'}">✋ 待命不攻擊</button>
-      <span style="font-size:10.5px;color:#475263;font-weight:700;">AI 名額 ${members.length}/${getAiPartySlots()}（免費 ${AI_PARTY_FREE_SLOTS} 名）</span>
-      ${aiSlotUnlockCost() !== null ? `<button id="partyAiUnlockBtn" class="mini-btn amber" style="padding:4px 9px;">💎 ${aiSlotUnlockCost()} 解鎖 +1 名額</button>` : '<span style="font-size:10.5px;color:#1b5e3c;font-weight:800;">AI 名額已全解鎖</span>'}
+      <span style="font-size:10.5px;color:#475263;font-weight:700;">AI 名額 ${members.length}/${getAiPartySlots()}（一般 ${getAiNormalLimit()} 名＋💎鑽石 ${Math.max(0, getAiPartySlots() - getAiNormalLimit())}/${getAiDiamondLimit()} 名，鑽石 AI 能力 ×${serverOps.diamondPower}）</span>
+      ${aiSlotUnlockCost() !== null ? `<button id="partyAiUnlockBtn" class="mini-btn amber" style="padding:4px 9px;">💎 ${aiSlotUnlockCost()} 解鎖 +1 鑽石 AI 名額</button>` : '<span style="font-size:10.5px;color:#1b5e3c;font-weight:800;">鑽石 AI 名額已全解鎖</span>'}
     </div>`;
     const tiersHtml = [2, 4, 6, 8, 10, 12, 15].map(n => {
       const pct = Math.round((PARTY_EXP_TABLE[n] - 1) * 100);
       const act = size === n;
       return `<span style="padding:2px 6px;border-radius:2px;font-size:10.5px;font-weight:800;border:1px solid ${act ? '#3d5575' : '#8a94a6'};background:${act ? '#41556f' : '#e4e8ef'};color:${act ? '#f4f6fa' : '#364152'};">${n}人 +${pct}%</span>`;
     }).join('');
-    const listHtml = PARTY_ROSTER.map(r => {
-      const inParty = members.includes(r.id);
-      const full = members.length >= PARTY_MAX - 1;
-      return `<div class="list-row" style="gap:8px;border-color:${inParty ? '#4a6485' : '#8a94a6'};background:${inParty ? '#dde5f0' : '#edeff3'};">
+    const listHtml = PARTY_ROSTER.map(r => { // v3511 nine classes, same class repeatable
+      const count = members.filter(id => id === r.id).length;
+      const full = members.length >= getAiPartySlots();
+      return `<div class="list-row" style="gap:8px;border-color:${count ? '#4a6485' : '#8a94a6'};background:${count ? '#dde5f0' : '#edeff3'};">
         <div style="font-size:20px;">${r.icon}</div>
         <div style="flex:1;min-width:0;">
-          <div style="font-weight:800;color:#243040;font-size:12px;">${r.name} <span style="font-size:10px;color:#4a607a;font-weight:700;">(${r.role})</span></div>
-          <div style="font-size:10.5px;color:#475263;">${r.desc}</div>
+          <div style="font-weight:800;color:#243040;font-size:12px;">${r.name} <span style="font-size:10px;color:#4a607a;font-weight:700;">(${r.role})</span>${count ? ` <span style="font-size:10px;color:#1b5e3c;font-weight:800;">隊伍中 ×${count}</span>` : ''}</div>
+          <div style="font-size:10.5px;color:#475263;">${r.desc}可重複招募同職業；第 ${getAiNormalLimit() + 1} 名起為💎鑽石 AI（能力 ×${serverOps.diamondPower}）。</div>
         </div>
-        <button data-pm-toggle="${r.id}" class="mini-btn ${inParty ? 'amber' : 'blue'}" style="padding:5px 10px;font-size:11px;white-space:nowrap;" ${(!inParty && full) ? 'disabled' : ''}>${inParty ? '離隊' : '＋ 入隊'}</button>
+        ${count ? `<button data-pm-remove="${r.id}" class="mini-btn amber" style="padding:5px 8px;font-size:11px;white-space:nowrap;">− 離隊</button>` : ''}
+        <button data-pm-add="${r.id}" class="mini-btn blue" style="padding:5px 10px;font-size:11px;white-space:nowrap;" ${full ? 'disabled' : ''}>＋ 入隊</button>
       </div>`;
     }).join('');
 
@@ -12423,7 +12444,7 @@
         const cost = aiSlotUnlockCost();
         if (cost === null) return;
         if ((Number(player.diamonds) || 0) < cost) { toast(`💎 鑽石不足（需 ${cost}，目前 ${Number(player.diamonds) || 0}）`, '#fca5a5'); return; }
-        if (!confirm(`確定花費 💎 ${cost} 鑽石解鎖 +1 AI 隊友名額？（目前 ${getAiPartySlots()} 名）`)) return;
+        if (!confirm(`確定花費 💎 ${cost} 鑽石解鎖 +1 鑽石 AI 名額？（目前 ${getAiPartySlots()} 名，鑽石 AI 能力 ×${serverOps.diamondPower}）`)) return;
         player.diamonds = (Number(player.diamonds) || 0) - cost;
         player.aiSlotsUnlocked = (Math.floor(Number(player.aiSlotsUnlocked) || 0)) + 1;
         toast(`🎉 AI 隊友名額提升至 ${getAiPartySlots()} 名！`, '#fde047');
@@ -12431,28 +12452,30 @@
         if (currentAccount) saveCurrentAccount(true);
         openPartyModal();
       });
-      body.querySelectorAll('[data-pm-toggle]').forEach(btn => btn.addEventListener('click', () => {
-        const id = btn.dataset.pmToggle;
+      body.querySelectorAll('[data-pm-add]').forEach(btn => btn.addEventListener('click', () => { // v3511 repeatable
+        const id = btn.dataset.pmAdd;
         const cur = getPartyMembers();
-        const idx = cur.indexOf(id);
         const def = PARTY_ROSTER.find(r => r.id === id);
-        if (idx >= 0) {
-          cur.splice(idx, 1);
-          delete partyStates[id];
-          toast(`${def.name} 已離開隊伍（目前 EXP +${getPartyExpBonusPct()}%）`, '#cbd5e1');
-        } else if (cur.length >= getAiPartySlots()) {
-          toast(`🔒 AI 隊友名額已滿（${getAiPartySlots()} 名），可用 💎 ${aiSlotUnlockCost()} 鑽石解鎖 +1 名額`, '#fca5a5');
-        } else if (cur.length < PARTY_MAX - 1) {
-          cur.push(id);
-          syncPartyToPlayer();
-          toast(`🎉 ${def.name} 加入隊伍！目前 ${getPartySize()} 人（EXP +${getPartyExpBonusPct()}%）`, '#fde047');
+        if (cur.length >= getAiPartySlots()) {
+          toast(`🔒 AI 隊友名額已滿（一般 ${getAiNormalLimit()}＋鑽石 ${Math.max(0, getAiPartySlots() - getAiNormalLimit())} 名）${aiSlotUnlockCost() !== null ? `，可用 💎 ${aiSlotUnlockCost()} 解鎖 +1 鑽石 AI 名額` : ''}`, '#fca5a5');
+        } else {
+          const tier = cur.length >= getAiNormalLimit() ? '💎鑽石 AI' : '一般 AI';
+          cur.push(id); syncPartyToPlayer();
+          toast(`🎉 ${def.name}（${tier}）加入隊伍！目前 ${getPartySize()} 人（EXP +${getPartyExpBonusPct()}%）`, '#fde047');
         }
-        updateHud();
-        if (currentAccount) saveCurrentAccount(true);
-        openPartyModal();
+        updateHud(); if (currentAccount) saveCurrentAccount(true); openPartyModal();
+      }));
+      body.querySelectorAll('[data-pm-remove]').forEach(btn => btn.addEventListener('click', () => {
+        const id = btn.dataset.pmRemove;
+        const cur = getPartyMembers();
+        const idx = cur.lastIndexOf(id);
+        const def = PARTY_ROSTER.find(r => r.id === id);
+        if (idx >= 0) { cur.splice(idx, 1); partyStates = {}; syncPartyToPlayer();
+          toast(`${def.name} 已離開一位（目前 EXP +${getPartyExpBonusPct()}%）`, '#cbd5e1'); }
+        updateHud(); if (currentAccount) saveCurrentAccount(true); openPartyModal();
       }));
       body.querySelector('#btnPartyFill')?.addEventListener('click', () => {
-        player.party = PARTY_ROSTER.slice(0, getAiPartySlots()).map(r => r.id); // v3085 fill only unlocked AI slots
+        player.party = Array.from({ length: getAiPartySlots() }, (_, i) => PARTY_ROSTER[i % PARTY_ROSTER.length].id); // v3511 cycle nine classes
         syncPartyToPlayer();
         updateHud();
         if (currentAccount) saveCurrentAccount(true);
@@ -16014,9 +16037,9 @@
     player.heroArtMode = (data.heroArtMode === 'classic' ? 'classic' : 'painted');
     player.passiveLevels = (data.passiveLevels && typeof data.passiveLevels === 'object') ? { ...data.passiveLevels } : {};
     player.realmClaimed = Array.isArray(data.realmClaimed) ? data.realmClaimed.slice() : [];
-    player.party = Array.isArray(data.party) ? data.party.filter(id => PARTY_ROSTER.some(r => r.id === id)).slice(0, PARTY_MAX - 1) : [];
+    player.party = Array.isArray(data.party) ? data.party.map(id => PARTY_LEGACY_IDS[id] || id).filter(id => PARTY_ROSTER.some(r => r.id === id)).slice(0, PARTY_MAX - 1) : []; // v3511
     // v3085: grandfather companions recruited before slot unlock existed
-    player.aiSlotsUnlocked = Math.max(Math.max(0, Math.floor(Number(data.aiSlotsUnlocked) || 0)), Math.max(0, player.party.length - AI_PARTY_FREE_SLOTS));
+    player.aiSlotsUnlocked = Math.max(Math.max(0, Math.floor(Number(data.aiSlotsUnlocked) || 0)), Math.max(0, player.party.length - getAiNormalLimit())); // v3509
     player.raidFragments = Math.max(0, Math.floor(Number(data.raidFragments) || 0));
     player.muteToasts = !!data.muteToasts;
     player.statPts = Math.max(0, Number(data.statPts) || 0);
@@ -16025,7 +16048,7 @@
     player.potMp = Math.max(0, Number(data.potMp) || 0);
     player.ownedPets = Array.isArray(data.ownedPets) && data.ownedPets.length ? data.ownedPets.slice() : ['lumi'];
     player.activePet = data.activePet || 'lumi';
-    player.activePets = Array.isArray(data.activePets) && data.activePets.length ? data.activePets.filter(id => PETS[id]).slice(0, 4) : [player.activePet];
+    player.activePets = Array.isArray(data.activePets) && data.activePets.length ? data.activePets.filter(id => PETS[id]).slice(0, 8) : [player.activePet]; // v3509 trimmed by GM limit in getActivePets
     player.petLevels = Object.assign({ lumi: 1, fox: 1, penguin: 1 }, data.petLevels || {});
     player.petEvolve = Object.assign({}, data.petEvolve || {});
     player.petEvolvePity = Object.assign({}, data.petEvolvePity || {});
@@ -17772,7 +17795,7 @@
       `;
     }).join('');
 
-    openModal(`🐾 守護寵物小屋（出戰 ${getActivePets().length}/4）`, `<div class="list-row" style="margin-bottom:6px;border-color:#9c5700;"><div><strong style="color:#8a4b06;">⚔️ 寵物自動助戰技能</strong><div style="font-size:10px;color:#5c4228;">目前：${(PET_SKILLS[player.activePet || 'lumi'] || PET_SKILLS.lumi).icon} ${(PET_SKILLS[player.activePet || 'lumi'] || PET_SKILLS.lumi).name}</div></div><button id="btnTogglePetAssist" class="metal-btn" style="padding:4px 10px;font-size:10.5px;">${petAssist ? '助戰中' : '已關閉'}</button></div>
+    openModal(`🐾 守護寵物小屋（出戰 ${getActivePets().length}/${getPetLimit()}）`, `<div class="list-row" style="margin-bottom:6px;border-color:#9c5700;"><div><strong style="color:#8a4b06;">⚔️ 寵物自動助戰技能</strong><div style="font-size:10px;color:#5c4228;">目前：${(PET_SKILLS[player.activePet || 'lumi'] || PET_SKILLS.lumi).icon} ${(PET_SKILLS[player.activePet || 'lumi'] || PET_SKILLS.lumi).name}</div></div><button id="btnTogglePetAssist" class="metal-btn" style="padding:4px 10px;font-size:10.5px;">${petAssist ? '助戰中' : '已關閉'}</button></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
         <span style="color:#8a4b06;font-weight:800;">持有金幣：💰 ${player.gold} ｜ 信仰：✨ ${player.faithPts || 0}</span>
         <button id="togglePetLootBtn" class="metal-chip" style="${player.petAutoLoot ? 'border-color:#15803d;color:#166534;' : 'opacity:0.75;'}">
@@ -17796,7 +17819,7 @@
         if (player.gold < pd.cost) { toast('金幣不足！', '#fca5a5'); return; }
         player.gold -= pd.cost;
         player.ownedPets.push(pd.id);
-        { const lp = getActivePets(); if (lp.length < 4 && !lp.includes(pd.id)) lp.push(pd.id); player.activePets = lp; player.activePet = lp[0]; }
+        { const lp = getActivePets(); if (lp.length < getPetLimit() && !lp.includes(pd.id)) lp.push(pd.id); player.activePets = lp; player.activePet = lp[0]; }
         syncMaxStats(false); AudioFX.levelUp();
         advanceSideQuest('sq_pet'); toast(`🎉 成功領養【${pd.name}】並召喚出戰！`, '#fde047');
         updateHud(); openPetModal();
@@ -17805,12 +17828,12 @@
         const id = btn.dataset.petEq;
         const list = getActivePets();
         if (list.includes(id)) return;
-        if (list.length >= 4) { toast('⚠ 同時最多召喚 4 隻寵物！請先收回一隻', '#fca5a5'); return; }
+        if (list.length >= getPetLimit()) { toast(`⚠ 同時最多召喚 ${getPetLimit()} 隻寵物（GM 設定）！請先收回一隻`, '#fca5a5'); return; }
         list.push(id);
         player.activePets = list;
         player.activePet = list[0];
         syncMaxStats(false); AudioFX.portal();
-        toast(`🐾 已召喚【${PETS[id].name}】（出戰 ${list.length}/4）！`, '#fde047');
+        toast(`🐾 已召喚【${PETS[id].name}】（出戰 ${list.length}/${getPetLimit()}）！`, '#fde047');
         if (currentAccount) saveCurrentAccount(true);
         updateHud(); openPetModal();
       }));
@@ -17822,7 +17845,7 @@
         player.activePets = list;
         player.activePet = list[0];
         syncMaxStats(false); AudioFX.coin();
-        toast(`已收回【${PETS[id].name}】（出戰 ${list.length}/4）`, '#cbd5e1');
+        toast(`已收回【${PETS[id].name}】（出戰 ${list.length}/${getPetLimit()}）`, '#cbd5e1');
         if (currentAccount) saveCurrentAccount(true);
         updateHud(); openPetModal();
       }));
@@ -19769,6 +19792,7 @@
           if (Array.isArray(msg.mobs) && msg.mobs.length > 0) applyServerMobsSnapshot(msg.mobs);
           if (msg.worldBoss) { mmoWorldBoss = msg.worldBoss; renderWorldBossBanner(); }
           if (msg.rates) applyServerRates(msg.rates, false); // v3507
+          if (msg.ops) applyServerOps(msg.ops, false); // v3509 per-player limits from welcome
           updateMmoUi();
         } else if (msg.type === 'channels') {
           applyMmoChannels(msg);
@@ -19812,6 +19836,12 @@
           }
         } else if (msg.type === 'serverRates') { // v3507 GM changed rates: live update
           applyServerRates(msg.rates, true);
+        } else if (msg.type === 'serverOps') { // v3509 GM changed pet/AI limits
+          applyServerOps(msg.ops, true);
+        } else if (msg.type === 'serverRestart') { // v3510 restart countdown: save immediately
+          toast(`⏰ ${msg.text || '伺服器即將重啟，正在自動存檔…'}`, '#fca5a5');
+          try { if (currentAccount) saveCurrentAccount(true); } catch (e) {}
+          try { if (typeof cloudRosterPush === 'function') cloudRosterPush(true); } catch (e) {}
         } else if (msg.type === 'lootShare') {
           applyMmoLootShare(msg);
         } else if (msg.type === 'authOk') {
@@ -21500,6 +21530,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3509–v3511（2026-12-28）', '・<b>寵物／AI 隊友上限與重啟設定</b>：GM 後台可調整出戰寵物數量、一般 AI 與鑽石 AI 名額（全服或指定玩家）、鑽石 AI 解鎖價格與能力倍率，調整即時生效；AI 隊友縮編為九職業各一位，可重複招募同職業，第 5 名起（依 GM 一般名額）為💎鑽石 AI。GM 可立即重啟伺服器（全服倒數公告＋自動存檔）並設定每日重啟時間與開關。') +
         card('📰 v3506–v3508（2026-12-28）', '・全服倍率活動上線：GM 後台可調整經驗／金幣／掉寶／信仰倍率並排程活動時段，調整即時生效、全服公告，玩家畫面左上會顯示目前倍率（點擊看詳情）；打怪與世界王獎勵皆由伺服器依倍率計算，試煉之塔同步套用。') +
         card('📰 v3503–v3505（2026-12-28）', '・GM 後台新增存檔快照還原（還原前現行存檔自動進歷史、可再還原回來）與審計日誌 CSV 匯出，管理員專用、玩家無入口。') +
         card('📰 v3502（2026-12-28）', '・德魯伊手繪圖集上線：暖棕長髮、鹿角環、葉綠自然袍與鹿角杖，八方向待機／走路／普攻／受傷逐格動畫。九職業手繪圖集全數完成（每職業 144 幀；施法專用幀後續補齊至 168 幀規格）。') +
@@ -22082,7 +22113,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3508; // v3506-v3508 GM global rates schedule/audit/player display // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3511; // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {

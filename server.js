@@ -122,6 +122,54 @@ const ratesTimer = setInterval(() => { // schedule start/end transitions go live
   _ratesSig = sig;
 }, 15000);
 if (ratesTimer.unref) ratesTimer.unref();
+// v3509 GM ops: pet/AI limits (global + per-player override), diamond AI price/power,
+// daily restart schedule. Persisted in server_settings, broadcast live.
+let serverOpsConfig = { petLimit: 4, aiNormalLimit: 4, aiDiamondLimit: 10, diamondPrice: 30,
+  diamondPriceStep: 20, diamondPower: 1.5, dailyRestartEnabled: false, restartHour: 4, restartMinute: 0,
+  overrides: {}, updatedAt: 0 };
+function effectiveOpsFor(username) {
+  const c = serverOpsConfig;
+  const o = (username && c.overrides && c.overrides[String(username).toLowerCase()]) || {};
+  return { petLimit: o.petLimit ?? c.petLimit, aiNormalLimit: o.aiNormalLimit ?? c.aiNormalLimit,
+    aiDiamondLimit: o.aiDiamondLimit ?? c.aiDiamondLimit, diamondPrice: c.diamondPrice,
+    diamondPriceStep: c.diamondPriceStep, diamondPower: c.diamondPower,
+    dailyRestartEnabled: c.dailyRestartEnabled, restartHour: c.restartHour, restartMinute: c.restartMinute,
+    override: Object.keys(o).length > 0, updatedAt: c.updatedAt };
+}
+function broadcastOps(announce) {
+  for (const p of players.values()) send(p.ws, { type: 'serverOps', ops: effectiveOpsFor(p.username) });
+  if (announce) broadcastAll({ type: 'chat', scope: 'system', name: '📢 系統公告', from: '📢 系統公告', text: announce, at: Date.now() });
+}
+// v3510 immediate restart: countdown announcements + client auto-save, then exit (Render restarts).
+let pendingRestart = null; // { at, timers: [] }
+function scheduleRestart(delaySec, message) {
+  cancelRestart(false);
+  const at = Date.now() + delaySec * 1000;
+  const timers = [];
+  const announce = (left) => {
+    const text = `【伺服器重啟】${message || '伺服器將重新啟動'}，${left} 秒後重啟，請立即存檔（系統已自動存檔），重啟後重新登入即可。`;
+    broadcastAll({ type: 'serverRestart', at, leftSec: left, text });
+    broadcastAll({ type: 'chat', scope: 'system', name: '📢 系統公告', from: '📢 系統公告', text, at: Date.now() });
+  };
+  announce(delaySec);
+  for (const left of [60, 30, 10, 5]) if (delaySec > left) timers.push(setTimeout(() => announce(left), (delaySec - left) * 1000));
+  timers.push(setTimeout(() => {
+    broadcastAll({ type: 'serverRestart', at, leftSec: 0, text: '【伺服器重啟】現在重新啟動，請稍候重新登入。' });
+    console.log('[maintenance] GM immediate restart');
+    setTimeout(() => process.exit(0), 800);
+  }, delaySec * 1000));
+  timers.forEach(t => { if (t.unref) t.unref(); });
+  pendingRestart = { at, timers };
+  return at;
+}
+function cancelRestart(announce = true) {
+  if (!pendingRestart) return false;
+  pendingRestart.timers.forEach(clearTimeout);
+  pendingRestart = null;
+  if (announce) broadcastAll({ type: 'chat', scope: 'system', name: '📢 系統公告', from: '📢 系統公告',
+    text: '【伺服器重啟】已取消原定重啟，可繼續遊玩。', at: Date.now() });
+  return true;
+}
 function rollDropCount(baseProb, mult) { // v3506 expected drops scale with drop rate, capped at 2
   if (!(mult > 0) || !(baseProb > 0)) return 0;
   let n = Math.random() < Math.min(1, baseProb * mult) ? 1 : 0;
@@ -727,19 +775,23 @@ function finishWorldBoss(defeated) {
 // v3086: scheduled daily maintenance (04:00 Asia/Taipei = 20:00 UTC).
 // AUTO_RESTART_DAILY=1 enables the actual graceful restart; otherwise only
 // announcements/countdown are served so the schedule is visible first.
-const MAINTENANCE_HOUR_UTC = 20;
-function nextMaintenanceAt(fromMs = Date.now()) {
+function nextMaintenanceAt(fromMs = Date.now()) { // v3510 GM-configured Taipei time
+  const c = serverOpsConfig;
+  const utcHour = ((c.restartHour - 8) % 24 + 24) % 24;
   const d = new Date(fromMs);
-  let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), MAINTENANCE_HOUR_UTC, 0, 0, 0);
+  let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), utcHour, c.restartMinute, 0, 0);
   if (t <= fromMs) t += 24 * 60 * 60 * 1000;
   return t;
 }
+function dailyRestartOn() { return serverOpsConfig.dailyRestartEnabled || process.env.AUTO_RESTART_DAILY === '1'; }
 function maintenanceState() {
+  const c = serverOpsConfig;
   return {
     nextAt: nextMaintenanceAt(),
     windowMin: 10,
-    autoRestart: process.env.AUTO_RESTART_DAILY === '1',
-    tz: 'Asia/Taipei 04:00',
+    autoRestart: dailyRestartOn(),
+    tz: `Asia/Taipei ${String(c.restartHour).padStart(2, '0')}:${String(c.restartMinute).padStart(2, '0')}`,
+    pendingRestartAt: pendingRestart ? pendingRestart.at : 0,
   };
 }
 let maintenanceWarnedFor = 0;
@@ -751,13 +803,14 @@ const maintenanceTimer = setInterval(() => {
     maintenanceWarnedFor = at * 100 + minsLeft;
     broadcastAll({
       type: 'chat', id: '0', name: '維護公告', cls: 'vanguard', lv: 250, channel: 0, mapId: 'world', scope: 'world',
-      text: `【維護公告】每日維護將於 ${minsLeft} 分鐘後開始（04:00，約 10 分鐘），請先存檔並留意掉線重連。`,
+      text: `【維護公告】每日維護將於 ${minsLeft} 分鐘後開始（${maintenanceState().tz}，約 10 分鐘），請先存檔並留意掉線重連。`,
       ts: now,
     });
   }
-  if (process.env.AUTO_RESTART_DAILY === '1' && now >= at && now - at < 60 * 1000 && process.uptime() > 3600) {
+  if (dailyRestartOn() && now >= at && now - at < 60 * 1000 && process.uptime() > 120 && !pendingRestart) {
     console.log('[maintenance] scheduled daily restart');
-    setTimeout(() => process.exit(0), 1000);
+    broadcastAll({ type: 'serverRestart', at: now, leftSec: 0, text: '【每日維護】伺服器現在重新啟動，請稍候重新登入。' });
+    setTimeout(() => process.exit(0), 800);
   }
 }, 20000);
 if (maintenanceTimer.unref) maintenanceTimer.unref();
@@ -829,7 +882,7 @@ function sendRoomSnapshot(p, isWelcome = false) {
     id: p.id, online: players.size, channel: p.channel, mapId: p.mapId,
     channels: channelCounts(), maxPerChannel: MAX_PER_CHANNEL, channelCount: CHANNELS,
     players: mates, mobs: getRoomMobsList(p.roomKey),
-    worldBoss: publicWorldBossState(), rates: publicRatesState(), // v3506
+    worldBoss: publicWorldBossState(), rates: publicRatesState(), ops: effectiveOpsFor(p.username), // v3506 v3509
   });
 }
 
@@ -923,7 +976,7 @@ const server = http.createServer(async (req, res) => {
         savedCharacters: counts.savedCharacters,
         tradesLogged: counts.trades,
         worldBoss: publicWorldBossState(),
-        maintenance: maintenanceState(), rates: publicRatesState(), // v3506
+        maintenance: maintenanceState(), rates: publicRatesState(), ops: effectiveOpsFor(''), // v3506 v3509
         uptimeSec: Math.round(process.uptime()),
       });
     } catch {
@@ -943,6 +996,10 @@ const server = http.createServer(async (req, res) => {
   }
   if (reqUrl === '/api/server-rates' && req.method === 'GET') { // v3506 player-visible rates
     sendJson(res, 200, { ok: true, rates: publicRatesState() });
+    return;
+  }
+  if (reqUrl === '/api/server-ops' && req.method === 'GET') { // v3509 player-visible pet/AI limits (global)
+    sendJson(res, 200, { ok: true, ops: effectiveOpsFor(''), maintenance: maintenanceState() });
     return;
   }
   if (reqUrl === '/api/worldboss' && req.method === 'GET') {
@@ -1043,6 +1100,10 @@ const server = http.createServer(async (req, res) => {
       }
       if (reqUrl === '/api/admin/rates' && req.method === 'GET') { // v3506 GM rates (read: all roles)
         sendJson(res, 200, { ok: true, rates: publicRatesState() });
+        return;
+      }
+      if (reqUrl === '/api/admin/ops' && req.method === 'GET') { // v3509 GM ops (read: all roles)
+        sendJson(res, 200, { ok: true, ops: serverOpsConfig, maintenance: maintenanceState() });
         return;
       }
       if (reqUrl === '/api/admin/auctions' && req.method === 'GET') { // v3491 auction monitor
@@ -1165,6 +1226,30 @@ const server = http.createServer(async (req, res) => {
               ? `📅 全服倍率活動${st.config.label ? '【' + st.config.label + '】' : ''}已排程：${ratesText(st.config)}，${new Date(st.config.startsAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })} 開始。`
               : '全服倍率已調整（目前時段未生效，經驗／金幣／掉寶／信仰 ×1）。');
           sendJson(res, 200, { ok: true, rates: st });
+          return;
+        }
+        if (reqUrl === '/api/admin/ops') { // v3509 super only (not in GM_ALLOWED), audited, live broadcast
+          const before = JSON.parse(JSON.stringify(serverOpsConfig));
+          serverOpsConfig = await db.setServerOps(body || {});
+          await db.adminAudit('ops_update', '', { before, after: serverOpsConfig, role: adminRole });
+          const c = serverOpsConfig;
+          broadcastOps(`⚙️ 寵物／AI 隊友上限已調整：出戰寵物 ${c.petLimit} 隻、一般 AI ${c.aiNormalLimit} 名、鑽石 AI 最多再 ${c.aiDiamondLimit} 名（💎${c.diamondPrice} 起、能力 ×${c.diamondPower}）；每日重啟 ${c.dailyRestartEnabled ? '開啟' : '關閉'}（台北 ${String(c.restartHour).padStart(2, '0')}:${String(c.restartMinute).padStart(2, '0')}）。`);
+          sendJson(res, 200, { ok: true, ops: serverOpsConfig, maintenance: maintenanceState() });
+          return;
+        }
+        if (reqUrl === '/api/admin/restart') { // v3510 super only, confirm + countdown + auto-save notice
+          if (body.confirm !== 'RESTART') { sendJson(res, 400, { ok: false, error: '請輸入 RESTART 確認立即重啟' }); return; }
+          const delaySec = Math.min(600, Math.max(10, Math.floor(Number(body.delaySec) || 60)));
+          const message = cleanText(body.message || '', 120);
+          const at = scheduleRestart(delaySec, message);
+          await db.adminAudit('server_restart', '', { delaySec, message, at, online: players.size, role: adminRole });
+          sendJson(res, 200, { ok: true, restartAt: at, delaySec, online: players.size });
+          return;
+        }
+        if (reqUrl === '/api/admin/restart/cancel') { // v3510 super only
+          const cancelled = cancelRestart(true);
+          await db.adminAudit('server_restart_cancel', '', { cancelled, role: adminRole });
+          sendJson(res, 200, { ok: true, cancelled });
           return;
         }
         if (reqUrl === '/api/admin/worldboss/spawn' || reqUrl === '/api/worldboss/spawn') {
@@ -2128,6 +2213,7 @@ server.on('close', () => {
 
 (async () => {
   await db.init();
+  try { serverOpsConfig = await db.getServerOps(); } catch (e) { console.error('ops load failed', e); } // v3509
   try { serverRatesConfig = await db.getServerRates(); _ratesSig = JSON.stringify(effectiveRates()) + '|' + publicRatesState().active; } catch (e) { console.error('rates load failed', e); } // v3506
   try { for (const g of await db.loadGuilds()) guilds.set(g.name, normalizeGuild({ name: g.name, leader: g.leader, members: new Set(g.members), notice: g.notice || '', extra: g.extra || {} })); } catch (e) { console.error('guild load failed', e); }
   server.listen(PORT, () => {

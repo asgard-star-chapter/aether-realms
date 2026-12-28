@@ -141,6 +141,36 @@ function normalizeServerRates(input) { // v3506 GM global rates: clamp 0-10x, sc
     label: String(src.label || '').replace(/[<>"\r\n]/g, '').trim().slice(0, 40),
     startsAt, endsAt, updatedAt: Math.max(0, Math.floor(Number(src.updatedAt) || 0)) };
 }
+function normalizeServerOps(input) { // v3509 GM ops: pet/AI limits, diamond AI price/power, daily restart, per-player overrides
+  const src = (input && typeof input === 'object') ? input : {};
+  const int = (v, d, lo, hi) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  const overrides = {};
+  if (src.overrides && typeof src.overrides === 'object') {
+    for (const [k, v] of Object.entries(src.overrides).slice(0, 50)) {
+      const name = String(k || '').trim().toLowerCase().slice(0, 40);
+      if (!name || !v || typeof v !== 'object') continue;
+      const o = {};
+      if (v.petLimit !== undefined) o.petLimit = int(v.petLimit, 4, 1, 8);
+      if (v.aiNormalLimit !== undefined) o.aiNormalLimit = int(v.aiNormalLimit, 4, 0, 14);
+      if (v.aiDiamondLimit !== undefined) o.aiDiamondLimit = int(v.aiDiamondLimit, 10, 0, 14);
+      if (Object.keys(o).length) overrides[name] = o;
+    }
+  }
+  const dp = Number(src.diamondPower);
+  return {
+    petLimit: int(src.petLimit, 4, 1, 8),
+    aiNormalLimit: int(src.aiNormalLimit, 4, 0, 14),
+    aiDiamondLimit: int(src.aiDiamondLimit, 10, 0, 14),
+    diamondPrice: int(src.diamondPrice, 30, 0, 10000),
+    diamondPriceStep: int(src.diamondPriceStep, 20, 0, 1000),
+    diamondPower: Number.isFinite(dp) ? Math.round(Math.min(5, Math.max(0.1, dp)) * 100) / 100 : 1.5,
+    dailyRestartEnabled: src.dailyRestartEnabled === true,
+    restartHour: int(src.restartHour, 4, 0, 23),
+    restartMinute: int(src.restartMinute, 0, 0, 59),
+    overrides,
+    updatedAt: Math.max(0, Math.floor(Number(src.updatedAt) || 0)),
+  };
+}
 function createStore(dataDir) {
   const databaseUrl = String(process.env.DATABASE_URL || '').trim();
   const usePg = databaseUrl.length > 0;
@@ -673,6 +703,17 @@ function createStore(dataDir) {
           [JSON.stringify(rates), rates.updatedAt]);
         return rates;
       },
+      async getServerOps() { // v3509
+        const { rows } = await pool.query("SELECT value FROM server_settings WHERE key = 'ops' LIMIT 1");
+        return normalizeServerOps(rows.length ? rows[0].value : {});
+      },
+      async setServerOps(input) { // v3509
+        const ops = { ...normalizeServerOps(input), updatedAt: Date.now() };
+        await pool.query(`INSERT INTO server_settings (key, value, updated_at) VALUES ('ops', $1::jsonb, $2)
+          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`,
+          [JSON.stringify(ops), ops.updatedAt]);
+        return ops;
+      },
       async getCounts() {
         const [uRes, cRes, tRes] = await Promise.all([
           pool.query('SELECT COUNT(*)::int AS cnt FROM users'),
@@ -1068,6 +1109,12 @@ function createStore(dataDir) {
       settingsStore.rates = rates; writeJsonAtomic(SETTINGS_FILE, settingsStore);
       return rates;
     },
+    async getServerOps() { return normalizeServerOps(settingsStore.ops || {}); }, // v3509
+    async setServerOps(input) { // v3509
+      const ops = { ...normalizeServerOps(input), updatedAt: Date.now() };
+      settingsStore.ops = ops; writeJsonAtomic(SETTINGS_FILE, settingsStore);
+      return ops;
+    },
     async getCounts() {
       return {
         accounts: Object.keys(users).length,
@@ -1079,4 +1126,4 @@ function createStore(dataDir) {
   };
 }
 
-module.exports = { createStore, normalizeServerRates }; // v3506
+module.exports = { createStore, normalizeServerRates, normalizeServerOps }; // v3506 v3509
