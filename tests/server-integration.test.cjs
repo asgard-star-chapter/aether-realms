@@ -540,6 +540,28 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     assert.equal(resetOps.data.ops.maintenanceEnabled, false);
     assert.equal((await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789' } })).status, 200);
     assert.equal(resetOps.data.maintenance.autoRestart, false);
+    // v3519-v3521 GM IP ban + trade ledger + forced-update floor
+    const banOps = await request('/api/admin/ops', { adminKey: 'integration-admin-key',
+      body: { petLimit: 4, aiNormalLimit: 4, aiDiamondLimit: 10, diamondPrice: 30, diamondPriceStep: 20,
+        diamondPower: 1.5, dailyRestartEnabled: false, restartHour: 4, restartMinute: 0, overrides: {},
+        bannedIps: ['127.0.0.1', '::1'], minClientVersion: 9999 } });
+    assert.equal(banOps.status, 200);
+    assert.deepEqual(banOps.data.ops.bannedIps, ['127.0.0.1', '::1']);
+    const ipBannedLogin = await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789' } });
+    assert.equal(ipBannedLogin.status, 403); assert.equal(ipBannedLogin.data.code, 'IP_BANNED');
+    assert.equal((await request('/api/auth/register', { body: { username: 'ipban_' + suffix, password: pass } })).status, 403);
+    const pubOps2 = await request('/api/server-ops');
+    assert.equal(pubOps2.data.ops.minClientVersion, 9999);
+    assert.equal(pubOps2.data.ops.bannedIps, undefined); // ban list stays admin-only
+    const trades = await request('/api/admin/trades?limit=10', { adminKey: 'integration-support-key' });
+    assert.equal(trades.status, 200); assert.ok(Array.isArray(trades.data.trades));
+    assert.equal((await request('/api/admin/trades')).status, 403);
+    const unbanOps = await request('/api/admin/ops', { adminKey: 'integration-admin-key',
+      body: { petLimit: 4, aiNormalLimit: 4, aiDiamondLimit: 10, diamondPrice: 30, diamondPriceStep: 20,
+        diamondPower: 1.5, dailyRestartEnabled: false, restartHour: 4, restartMinute: 0, overrides: {},
+        bannedIps: [], minClientVersion: 0 } });
+    assert.equal(unbanOps.data.ops.minClientVersion, 0);
+    assert.equal((await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789' } })).status, 200);
     const restored = await request('/api/character', { token });
     assert.equal(restored.data.character.characters[0].gold, goldBefore + 100 + 500); // +500 GM adjust v3487
     assert.ok(restored.data.updatedAt > after.data.updatedAt);
