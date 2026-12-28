@@ -808,6 +808,7 @@ const STATIC_FILES = new Map([
   ['/lancer-atlas.webp', { file: 'lancer-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3496 lancer atlas
   ['/berserker-atlas.webp', { file: 'berserker-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3500 berserker atlas
   ['/bard-atlas.webp', { file: 'bard-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3501 bard atlas
+  ['/druid-atlas.webp', { file: 'druid-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3502 druid atlas
   ['/admin.html', { file: 'admin.html', type: 'text/html; charset=utf-8', cache: 'no-cache' }], // v3487 GM panel (API still requires ADMIN_KEY)
   ['/favicon.ico', { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
 ]);

@@ -8674,7 +8674,8 @@
     assassin: { src: 'assassin-atlas.webp?v=3485', hair: ['#f472b6','#e2e8f0','#f8fafc','#cbd5e1','#a5b4fc'] }, // v3485 assassin atlas
     lancer: { src: 'lancer-atlas.webp?v=3496', hair: ['#f472b6','#2b2a6b','#1e1b4b','#312e81','#4338ca'] }, // v3496 lancer atlas
     berserker: { src: 'berserker-atlas.webp?v=3500', hair: ['#f472b6','#dc2626','#b91c1c','#ef4444','#991b1b'] }, // v3500 berserker atlas
-    bard: { src: 'bard-atlas.webp?v=3501', hair: ['#f472b6','#a7f3d0','#6ee7b7','#34d399','#d1fae5'] } // v3501 bard atlas
+    bard: { src: 'bard-atlas.webp?v=3501', hair: ['#f472b6','#a7f3d0','#6ee7b7','#34d399','#d1fae5'] }, // v3501 bard atlas
+    druid: { src: 'druid-atlas.webp?v=3502', hair: ['#f472b6','#92400e','#b45309','#78350f','#a16207'] } // v3502 druid atlas
   };
   const VG_ATLAS_ROW = { s: 0, sw: 1, w: 2, nw: 3, n: 4, ne: 5, e: 6, se: 7 };
   function classAtlasEnsure(clsId) {
@@ -21423,6 +21424,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3502（2026-12-28）', '・德魯伊手繪圖集上線：暖棕長髮、鹿角環、葉綠自然袍與鹿角杖，八方向待機／走路／普攻／受傷逐格動畫。九職業手繪圖集全數完成（每職業 144 幀；施法專用幀後續補齊至 168 幀規格）。') +
         card('📰 v3501（2026-12-28）', '・吟遊詩人手繪圖集上線：薄荷綠長髮、羽毛帽、青金吟遊裝與魯特琴，八方向待機／走路／演奏普攻／受傷逐格動畫（手繪圖集 8/9 職業；德魯伊接續）。') +
         card('📰 v3500（2026-12-28）', '・狂戰士手繪圖集上線：緋紅雙馬尾、牛角頭環、毛皮皮甲與雙刃戰斧，八方向待機／走路／普攻／受傷逐格動畫（手繪圖集 7/9 職業；詩人／德魯伊接續）。') +
         card('📰 v3497–v3499（2026-12-28）', '・禮包碼系統上線：信箱內可輸入官方禮包碼兌換獎勵（每帳號限一次、獎勵寄信箱領取）；GM 後台可建立／停用禮包碼並查兌換紀錄。') +
@@ -22002,7 +22004,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3501; // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3502; // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
