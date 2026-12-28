@@ -2641,10 +2641,25 @@ test('landscape HUD declutter + damage merge (v3662)', () => {
 });
 
 test('readable night + monster nameplate declutter (v3663)', () => {
-  assert.match(index, /APP_RES_VERSION = 3663/);
+  assert.match(index, /APP_RES_VERSION = 366\d/);
   assert.match(index, /rgba\(38,54,112,0\.27\)/); // night tint lightened from 0.50
   assert.match(index, /rgba\(10,16,52,0\.16\)/); // vignette lightened from 0.42
   assert.doesNotMatch(index, /rgba\(24,38,96,0\.50\)/);
   assert.match(index, /const _showPlate = m\.isBoss \|\| m\.hp < m\.maxHp/);
   assert.doesNotMatch(index, /spawnFloat\([^)]*, true\)/);
+});
+
+test('important-event immediate cloud save + disconnect flush (v3664)', () => {
+  assert.match(index, /APP_RES_VERSION = 3664/);
+  assert.match(index, /function importantEventSave\(reason\)/);
+  assert.match(index, /const wait = 2500 - \(now - _importantSaveAt\)/); // coalesced, no spam
+  for (const r of ['quest-complete','boss-kill','level-up','rare-loot','salvage','enhance','back-online']) {
+    assert.match(index, new RegExp("importantEventSave\\('" + r + "'\\)"));
+  }
+  assert.match(index, /document\.addEventListener\('freeze'/);
+  assert.match(index, /window\.addEventListener\('online'/);
+  // disconnect flush must not let a replaced session overwrite the live one
+  assert.match(index, /wasOnline && gameStarted && currentAccount && !window\.__sessionReplaced/);
+  // trade completion already saved immediately; keep it that way
+  assert.match(index, /交易完成！[\s\S]{0,400}cloudSaveNow\(true\)/);
 });
