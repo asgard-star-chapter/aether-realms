@@ -499,10 +499,46 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     assert.ok(opsAudit.data.entries.length >= 2);
     const restartAudit = await request('/api/admin/audit?action=server_restart', { adminKey: 'integration-admin-key' });
     assert.ok(restartAudit.data.entries.length >= 1);
+    // v3512-v3514 GM maintenance mode + chat filter + report tickets
+    const maintOps = await request('/api/admin/ops', { adminKey: 'integration-admin-key',
+      body: { petLimit: 4, aiNormalLimit: 4, aiDiamondLimit: 10, diamondPrice: 30, diamondPriceStep: 20,
+        diamondPower: 1.5, dailyRestartEnabled: false, restartHour: 4, restartMinute: 0, overrides: {},
+        maintenanceEnabled: true, maintenanceMessage: '測試維護中', maintenanceWhitelist: [other],
+        chatFilterWords: ['badword', '詐騙詞'] } });
+    assert.equal(maintOps.status, 200);
+    assert.equal(maintOps.data.ops.maintenanceEnabled, true);
+    const maintLogin = await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789' } });
+    assert.equal(maintLogin.status, 503); assert.match(maintLogin.data.error, /測試維護中/);
+    assert.equal((await request('/api/auth/login', { body: { username: other, password: pass } })).status, 200); // whitelist exempt
+    assert.equal((await request('/api/auth/register', { body: { username: 'new_' + suffix, password: pass } })).status, 503);
+    const pubMaint = await request('/api/server-ops');
+    assert.equal(pubMaint.data.ops.maintenanceEnabled, true);
+    assert.equal(pubMaint.data.ops.maintenanceWhitelist, undefined); // whitelist stays admin-only
+    const chatSocket = socketClient(server.base);
+    await once(chatSocket.ws, 'open');
+    chatSocket.send({ type: 'join', token, name: '銀月奧丁', cls: 'vanguard', mapId: 'town', channel: 1 });
+    await chatSocket.take('welcome');
+    chatSocket.send({ type: 'chat', scope: 'world', text: 'hello BADWORD 和 詐騙詞 test' });
+    const filtered = await chatSocket.take('chat', m => m.scope === 'world');
+    assert.ok(!/badword/i.test(filtered.text) && !filtered.text.includes('詐騙詞') && filtered.text.includes('***'));
+    chatSocket.ws.close();
+    assert.equal((await request('/api/report', { body: { category: 'scam', detail: 'x' } })).status, 401);
+    const rep = await request('/api/report', { token, body: { category: 'scam', targetName: '壞人甲', reporterName: '銀月奧丁', detail: '私訊詐騙送鑽' } });
+    assert.equal(rep.status, 201); assert.ok(rep.data.report.id);
+    assert.equal((await request('/api/report', { token, body: { category: 'scam', targetName: '壞人甲', detail: '重複' } })).status, 400);
+    const repList = await request('/api/admin/reports?status=open', { adminKey: 'integration-support-key' });
+    assert.ok(repList.data.reports.some(r => String(r.id) === String(rep.data.report.id) && r.targetName === '壞人甲'));
+    assert.equal((await request('/api/admin/reports/resolve', { adminKey: 'integration-support-key', body: { id: rep.data.report.id, status: 'resolved' } })).status, 403);
+    assert.equal((await request('/api/admin/reports/resolve', { adminKey: 'integration-gm-key', body: { id: rep.data.report.id, status: 'resolved', note: '已禁言' } })).status, 200);
+    const repAudit = await request('/api/admin/audit?action=report_resolve', { adminKey: 'integration-admin-key' });
+    assert.ok(repAudit.data.entries.length >= 1);
     const resetOps = await request('/api/admin/ops', { adminKey: 'integration-admin-key',
       body: { petLimit: 4, aiNormalLimit: 4, aiDiamondLimit: 10, diamondPrice: 30, diamondPriceStep: 20,
-        diamondPower: 1.5, dailyRestartEnabled: false, restartHour: 4, restartMinute: 0, overrides: {} } });
+        diamondPower: 1.5, dailyRestartEnabled: false, restartHour: 4, restartMinute: 0, overrides: {},
+        maintenanceEnabled: false, maintenanceWhitelist: [], chatFilterWords: [] } });
     assert.equal(resetOps.data.ops.petLimit, 4);
+    assert.equal(resetOps.data.ops.maintenanceEnabled, false);
+    assert.equal((await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789' } })).status, 200);
     assert.equal(resetOps.data.maintenance.autoRestart, false);
     const restored = await request('/api/character', { token });
     assert.equal(restored.data.character.characters[0].gold, goldBefore + 100 + 500); // +500 GM adjust v3487
