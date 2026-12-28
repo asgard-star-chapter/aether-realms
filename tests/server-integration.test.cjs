@@ -621,6 +621,30 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     assert.ok(llogs.data.logs.some(l => l.success === false && l.reason === 'bad_password'));
     assert.ok(llogs.data.logs.some(l => l.success === true && l.reason === 'login'));
     assert.equal((await request('/api/admin/login-logs')).status, 403);
+    // v3567 device ban: banned device cannot login/register, list admin-only, unban restores
+    const devOps = await request('/api/admin/ops', { adminKey: 'integration-admin-key',
+      body: { petLimit: 4, aiNormalLimit: 4, aiDiamondLimit: 10, diamondPrice: 30, diamondPriceStep: 20,
+        diamondPower: 1.5, dailyRestartEnabled: false, restartHour: 4, restartMinute: 0, overrides: {},
+        bannedDevices: ['dev_testbanned0001'] } });
+    assert.equal(devOps.status, 200); assert.deepEqual(devOps.data.ops.bannedDevices, ['dev_testbanned0001']);
+    const devLogin = await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789', deviceId: 'dev_testbanned0001' } });
+    assert.equal(devLogin.status, 403); assert.equal(devLogin.data.code, 'DEVICE_BANNED');
+    assert.equal((await request('/api/auth/register', { body: { username: 'devban_' + suffix, password: pass, deviceId: 'dev_testbanned0001' } })).status, 403);
+    assert.equal((await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789', deviceId: 'dev_otherdevice001' } })).status, 200);
+    const pubOps3 = await request('/api/server-ops');
+    assert.equal(pubOps3.data.ops.bannedDevices, undefined);
+    const undevOps = await request('/api/admin/ops', { adminKey: 'integration-admin-key',
+      body: { petLimit: 4, aiNormalLimit: 4, aiDiamondLimit: 10, diamondPrice: 30, diamondPriceStep: 20,
+        diamondPower: 1.5, dailyRestartEnabled: false, restartHour: 4, restartMinute: 0, overrides: {}, bannedDevices: [] } });
+    assert.deepEqual(undevOps.data.ops.bannedDevices, []);
+    assert.equal((await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789', deviceId: 'dev_testbanned0001' } })).status, 200);
+    // v3568 login throttle: 12 failures lock that IP+username, correct password gets 429, other user unaffected
+    const throttleUser = 'thr_' + suffix;
+    assert.equal((await request('/api/auth/register', { body: { username: throttleUser, password: pass } })).status, 201);
+    for (let i = 0; i < 12; i++) assert.equal((await request('/api/auth/login', { body: { username: throttleUser, password: 'wrong-' + i } })).status, 401);
+    const locked = await request('/api/auth/login', { body: { username: throttleUser, password: pass } });
+    assert.equal(locked.status, 429); assert.equal(locked.data.code, 'LOGIN_THROTTLE');
+    assert.equal((await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789' } })).status, 200);
     const restored = await request('/api/character', { token });
     assert.equal(restored.data.character.characters[0].gold, goldBefore + 100 + 500); // +500 GM adjust v3487
     assert.ok(restored.data.updatedAt > after.data.updatedAt);
