@@ -1989,6 +1989,16 @@ wss.on('connection', (ws) => {
       if (Array.isArray(msg.hits)) for (const h of msg.hits.slice(0, 24)) if (h && typeof h === 'object') handleMobHit(h);
       return;
     }
+    if (msg.type === 'economy_spend') { // v3546 bag expand / monthly card / horn purchase, server-verified
+      if (!p.accountId) { send(ws, { type: 'error', message: '請先登入雲端帳號再進行此操作' }); return; }
+      const action = ['bag_expand', 'monthly_card', 'horn_buy'].includes(msg.action) ? msg.action : null;
+      if (!action) { send(ws, { type: 'error', message: '未知的經濟操作' }); return; }
+      try {
+        const spent = await db.economySpendAtomic({ userId: p.accountId, name: p.name, action });
+        send(ws, { type: 'economyResult', ...spent });
+      } catch (e) { send(ws, { type: 'error', message: e.message || '操作失敗' }); }
+      return;
+    }
     if (msg.type && msg.type.startsWith('guild_')) { // v3199 expanded guild
       if (!p.accountId) { send(ws, { type: 'error', message: '請先登入帳號再使用公會' }); return; }
       const gname = cleanText(msg.name || '', 16);
@@ -1997,13 +2007,19 @@ wss.on('connection', (ws) => {
       const myRole = myGuild ? guildRoleOf(myGuild, p.accountId) : null;
       const isMgr = myRole === 'leader' || myRole === 'officer';
       const findMemberByName = (g, nm) => [...g.members].find(aid => (g.extra.info[aid]?.name || '') === nm);
-      if (msg.type === 'guild_create') {
+      if (msg.type === 'guild_create') { // v3546 creating a guild costs 300 diamonds (server-verified)
         if (!gname) { send(ws, { type: 'error', message: '請輸入公會名稱' }); return; }
         if (myGuild) { send(ws, { type: 'error', message: '你已在公會中' }); return; }
         if (guilds.has(gname)) { send(ws, { type: 'error', message: '公會名稱已存在' }); return; }
+        let spent;
+        try { spent = await db.economySpendAtomic({ userId: p.accountId, name: p.name, action: 'guild_create' }); }
+        catch (e) { send(ws, { type: 'error', message: e.message || '建立公會失敗' }); return; }
+        if (guilds.has(gname)) { send(ws, { type: 'error', message: '公會名稱已存在' }); return; }
         const g = normalizeGuild({ name: gname, leader: p.name, members: new Set([p.accountId]), notice: '歡迎加入公會！', extra: {} });
         guilds.set(gname, g); syncGuildMemberInfo(g, p); g.extra.info[p.accountId].role = 'leader';
-        db.saveGuild(g).catch(()=>{}); p.guildName = gname; send(ws, guildStateMsg(g, p)); return;
+        db.saveGuild(g).catch(()=>{}); p.guildName = gname;
+        send(ws, { type: 'economyResult', ...spent });
+        send(ws, guildStateMsg(g, p)); return;
       }
       if (msg.type === 'guild_join' || msg.type === 'guild_apply') {
         const g = guilds.get(gname);
@@ -2252,7 +2268,14 @@ wss.on('connection', (ws) => {
       }
       const scope = msg.scope === 'world' ? 'world' : (msg.scope === 'party' ? 'party' : 'map');
       const packet = { type: 'chat', id, name: p.name, cls: p.cls, lv: p.lv, channel: p.channel, mapId: p.mapId, scope, text, ts: now };
-      if (scope === 'world') broadcastAll(packet);
+      if (scope === 'world') { // v3546 world channel requires consuming 1 world horn (server-verified)
+        if (!p.accountId) { send(ws, { type: 'error', message: '世界頻道需登入雲端帳號並消耗世界喇叭 ×1' }); return; }
+        try {
+          const spent = await db.economySpendAtomic({ userId: p.accountId, name: p.name, action: 'world_chat' });
+          send(ws, { type: 'economyResult', ...spent });
+        } catch (e) { send(ws, { type: 'error', code: e.code || undefined, message: e.message || '世界頻道發言失敗' }); return; }
+        broadcastAll(packet);
+      }
       else if (scope === 'party') {
         if (!p.partyId || !parties.has(p.partyId)) { send(ws, { type: 'error', message: '尚未加入隊伍，無法使用隊伍頻道' }); return; }
         for (const pid of parties.get(p.partyId)) { const m = players.get(pid); if (m) send(m.ws, packet); }

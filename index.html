@@ -12556,6 +12556,7 @@
       getPlayer: () => player,
       updateHud: () => updateHud(),
       save: (silent) => { if (typeof saveCurrentAccount === 'function') saveCurrentAccount(silent); },
+      economySpend: async (action) => { if (await economyPreSave()) mmoSend({ type: 'economy_spend', action }); }, // v3546
       open: (name) => {
         const fnMap = {
           map: typeof openMapModal === 'function' ? openMapModal : null,
@@ -14552,7 +14553,7 @@
     });
   }
 
-  // v3131 星界月卡：以遊戲鑽石購買 30 天，每日領取（無真實金流）
+  // v3546 星界月卡：💎300 購買 30 天（伺服器驗證扣鑽），每日領取（無真實金流）
   function ensureMonthlyCard() {
     if (!player.monthlyCard || typeof player.monthlyCard !== 'object') player.monthlyCard = { until: 0, lastClaim: '' };
     return player.monthlyCard;
@@ -14563,20 +14564,16 @@
     const daysLeft = active ? Math.ceil((mc.until - Date.now()) / 86400000) : 0;
     const dia = Number(player.diamonds) || 0;
     openModal('🌙 星界月卡', `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">以遊戲內鑽石購買（無真實金流）｜持有 💎${dia}${active ? `｜月卡剩餘 ${daysLeft} 天` : ''}</div>
-      <div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🌙 ${active ? '續購月卡 30 天' : '購買月卡 30 天'}（💎30）</div>
+      <div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🌙 ${active ? '續購月卡 30 天' : '購買月卡 30 天'}（💎300）</div>
       <div style="font-size:10px;color:#5c4228;">每日可領 2,000G / 80 信仰 / 生命藥水 ×3</div></div>
-      <button data-monthly-buy="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${dia < 30 ? 'disabled' : ''}>購買</button></div>
+      <button data-monthly-buy="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${dia < 300 ? 'disabled' : ''}>購買</button></div>
       <div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🎁 領取今日月卡獎勵</div>
       <div style="font-size:10px;color:#5c4228;">${!active ? '尚未購買月卡' : mc.lastClaim === today ? '今日已領取' : '可領取'}</div></div>
       <button data-monthly-claim="1" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${active && mc.lastClaim !== today ? '' : 'disabled'}>領取</button></div>`, (body) => {
-      body.querySelectorAll('[data-monthly-buy]').forEach(btn => btn.addEventListener('click', () => {
-        if ((Number(player.diamonds) || 0) < 30) return;
-        player.diamonds -= 30;
-        const ee = ensureMonthlyCard();
-        ee.until = Math.max(Date.now(), ee.until || 0) + 30 * 86400000;
-        toast('🌙 星界月卡已生效 30 天', '#fde047');
-        if (currentAccount) saveCurrentAccount(true);
-        updateHud(); openMonthlyCardModal();
+      body.querySelectorAll('[data-monthly-buy]').forEach(btn => btn.addEventListener('click', async () => { // v3546
+        if ((Number(player.diamonds) || 0) < 300) { toast(`星界鑽石不足！月卡需要 💎300（持有 💎${Number(player.diamonds) || 0}）`, '#fca5a5'); return; }
+        if (!confirm('確定花費 💎300 購買／續購星界月卡 30 天？')) return;
+        if (await economyPreSave()) mmoSend({ type: 'economy_spend', action: 'monthly_card' });
       }));
       body.querySelectorAll('[data-monthly-claim]').forEach(btn => btn.addEventListener('click', () => {
         const ee = ensureMonthlyCard(); const t = dailyToday();
@@ -15879,6 +15876,7 @@
       race: player.race && typeof player.race === 'object' ? JSON.parse(JSON.stringify(player.race)) : null, // v3128
       lifeContestClaimed: Array.isArray(player.lifeContestClaimed) ? player.lifeContestClaimed.slice() : [], // v3130
       monthlyCard: player.monthlyCard && typeof player.monthlyCard === 'object' ? JSON.parse(JSON.stringify(player.monthlyCard)) : null, // v3131
+      worldHorns: Math.max(0, Math.floor(Number(player.worldHorns) || 0)), // v3546
       wheel: player.wheel && typeof player.wheel === 'object' ? JSON.parse(JSON.stringify(player.wheel)) : null, // v3132
       lockedUids: Array.isArray(player.lockedUids) ? player.lockedUids.slice() : [], // v3137
       equipPresets: Array.isArray(player.equipPresets) ? JSON.parse(JSON.stringify(player.equipPresets)) : [null, null, null], // v3138
@@ -15965,7 +15963,7 @@
     if (!data || typeof data !== 'object') return data;
     const arr = ['friends','blockedNames','guardians','bestiaryClaimed','bestiaryBingoClaimed','achClaimed','mailClaimed','inventory','ownedMounts','ownedPets','activePets','lifeContestClaimed','craftFav','aucFav','enemies','lockedUids','visitedMaps','exploreClaimed']; // v3239
     arr.forEach(k => { if (!Array.isArray(data[k])) data[k] = (k === 'ownedMounts' ? ['white_horse'] : k === 'ownedPets' || k === 'activePets' ? ['lumi'] : []); });
-    ['gold','diamonds','faithPts','gemShards','starCrystals','zodiacPity','bagExtraSlots'].forEach(k => { data[k] = Math.max(0, Number(data[k]) || 0); });
+    ['gold','diamonds','faithPts','gemShards','starCrystals','zodiacPity','bagExtraSlots','worldHorns'].forEach(k => { data[k] = Math.max(0, Number(data[k]) || 0); });
     if (!data.equip || typeof data.equip !== 'object') data.equip = {};
     if (!data.kills || typeof data.kills !== 'object') data.kills = {};
     ['expBless','playground','qolFlags','petCustomNames'].forEach(k => { if (!data[k] || typeof data[k] !== 'object') data[k] = k === 'expBless' || k === 'playground' ? null : {}; }); // v3239
@@ -16030,6 +16028,7 @@
     player.race = data.race && typeof data.race === 'object' ? data.race : null; // v3128
     player.lifeContestClaimed = Array.isArray(data.lifeContestClaimed) ? data.lifeContestClaimed.slice() : []; // v3130
     player.monthlyCard = data.monthlyCard && typeof data.monthlyCard === 'object' ? data.monthlyCard : null; // v3131
+    player.worldHorns = Math.max(0, Math.floor(Number(data.worldHorns) || 0)); // v3546
     player.wheel = data.wheel && typeof data.wheel === 'object' ? data.wheel : null; // v3132
     player.lockedUids = Array.isArray(data.lockedUids) ? data.lockedUids.slice() : []; // v3137
     player.equipPresets = Array.isArray(data.equipPresets) ? data.equipPresets.slice(0, 3) : [null, null, null]; // v3138
@@ -17568,7 +17567,7 @@
       AudioFX.equip(isUnequip);
     } catch (e) {}
   }
-  // === v3058: 付費解鎖背包空間 (預設 36 格，最高可擴充 10 次至 96 格) ===
+  // === v3546: 背包擴充一次 +6 格 50 鑽石，伺服器驗證扣鑽 (預設 36 格，最高 96 格) ===
   function getBagMax() {
     const extra = Math.min(60, Math.max(0, Math.floor(Number(player && player.bagExtraSlots) || 0)));
     return 36 + extra;
@@ -17577,7 +17576,7 @@
     const extra = Math.min(60, Math.max(0, Math.floor(Number(player && player.bagExtraSlots) || 0)));
     if (extra >= 60) return null;
     const step = Math.floor(extra / 6);
-    return { step, nextMax: 36 + extra + 6, gold: 3000 + step * 2500, faith: 15 + step * 15 };
+    return { step, nextMax: 36 + extra + 6, diamonds: 50 }; // v3546
   }
 
   function openInventoryModal(bagTab = 'all') { // v3232
@@ -17625,7 +17624,7 @@
           <button id="btnAutoEquip" class="metal-btn" style="padding:5px 9px;font-size:11px;">⚡ 一鍵穿裝</button><button id="btnUnequipAll" class="mini-btn" style="padding:5px 9px;font-size:11px;background:#5a6b82;color:#ffffff;">📤 全卸</button><button id="btnOpenEnhance" class="metal-btn" style="padding:5px 9px;font-size:11px;background:linear-gradient(180deg,#0369a1,#0c4a6e);border-color:#38bdf8;color:#e0f2fe;">🔨 強化</button>${(() => {
             const ec = getBagExpandCost();
             return ec
-              ? `<button id="btnExpandBag" class="metal-btn" title="花費 ${ec.gold.toLocaleString()}G・信仰 ${ec.faith} 解鎖 +6 格（上限 96 格）" style="padding:5px 9px;font-size:11px;background:linear-gradient(180deg,#7c3aed,#4c1d95);border-color:#c084fc;color:#f3e8ff;">➕ 擴充+6格 (${ec.nextMax})</button>`
+              ? `<button id="btnExpandBag" class="metal-btn" title="花費 💎50 解鎖 +6 格（上限 96 格，伺服器驗證扣鑽）" style="padding:5px 9px;font-size:11px;background:linear-gradient(180deg,#7c3aed,#4c1d95);border-color:#c084fc;color:#f3e8ff;">➕ 擴充+6格 💎50 (${ec.nextMax})</button>`
               : `<button class="mini-btn" disabled style="padding:5px 9px;font-size:10.5px;opacity:0.75;">🎒 已滿階 96 格</button>`;
           })()}
           <button id="btnAutoSell" class="metal-btn" style="padding:5px 10px;font-size:11px;background:linear-gradient(180deg,#b45309,#78350f);border-color:#fbbf24;color:#fef3c7;">💰 一鍵出售</button>
@@ -17635,7 +17634,7 @@
       <div style="display:flex;gap:4px;flex-wrap:wrap;margin:6px 0;">${[['all','全部'],['weapon','武器'],['armor','防具'],['item','道具'],['equip','裝備欄']].map(([id,lb]) => `<button data-bag-tab="${id}" class="mini-btn ${bagTab === id ? 'amber' : ''}" style="padding:4px 10px;font-size:11px;">${lb}</button>`).join('')}<button id="btnBagSort" class="mini-btn" style="padding:4px 10px;font-size:11px;margin-left:auto;">🧹 整理</button></div>
       <div style="font-size:10.5px;color:#6b4f2f;margin-bottom:4px;">負重 ${Math.round(player.inventory.length / Math.max(1, getBagMax()) * 100)}%（${player.inventory.length}/${getBagMax()} 格）</div>
       <div style="height:7px;border-radius:99px;background:#e8dcc2;overflow:hidden;margin-bottom:6px;"><div style="height:100%;width:${Math.min(100, player.inventory.length / Math.max(1, getBagMax()) * 100)}%;background:${player.inventory.length / Math.max(1, getBagMax()) > 0.9 ? '#dc2626' : '#b45309'};"></div></div>
-      ${bagTab === 'item' ? `<div class="list-row"><span style="font-size:12px;">🧪 生命藥水 ×${player.potHp}</span><button data-bag-use="hp" class="mini-btn blue" style="padding:4px 10px;font-size:11px;">使用</button></div><div class="list-row"><span style="font-size:12px;">💧 魔力藥水 ×${player.potMp}</span><button data-bag-use="mp" class="mini-btn blue" style="padding:4px 10px;font-size:11px;">使用</button></div><div class="list-row"><span style="font-size:12px;">🔷 寶石碎片 ×${Number(player.gemShards) || 0}｜💎 鑽石 ×${Number(player.diamonds) || 0}</span></div>` : ''}
+      ${bagTab === 'item' ? `<div class="list-row"><span style="font-size:12px;">🧪 生命藥水 ×${player.potHp}</span><button data-bag-use="hp" class="mini-btn blue" style="padding:4px 10px;font-size:11px;">使用</button></div><div class="list-row"><span style="font-size:12px;">💧 魔力藥水 ×${player.potMp}</span><button data-bag-use="mp" class="mini-btn blue" style="padding:4px 10px;font-size:11px;">使用</button></div><div class="list-row"><span style="font-size:12px;">🔷 寶石碎片 ×${Number(player.gemShards) || 0}｜💎 鑽石 ×${Number(player.diamonds) || 0}｜📣 世界喇叭 ×${Number(player.worldHorns) || 0}</span></div>` : ''}
       ${bagTab === 'equip' ? `<div style="font-size:11px;color:#6b4f2f;margin-bottom:6px;">上方為裝備欄紙娃娃（左右欄位、強化值顯示於圖示角標），點裝備可卸下。裝備組合可存 3 套：</div><button id="btnBagPreset" class="metal-btn" style="width:100%;padding:8px;font-size:12px;margin-bottom:6px;">👕 換裝預設組（存兩套以上）</button>` : ''}
       <input id="bagSearch" type="search" placeholder="🔍 搜尋背包裝備名稱／部位…" style="width:100%;box-sizing:border-box;padding:8px 10px;margin:6px 0;border:1.5px solid #c8ab72;border-radius:8px;font-size:12px;">
       ${bagHtml}`, (body) => {
@@ -17671,19 +17670,12 @@
         updateHud(); openInventoryModal(bagTab);
       }));
       body.querySelector('#btnOpenEnhance')?.addEventListener('click', openEnhanceModal);
-      body.querySelector('#btnExpandBag')?.addEventListener('click', () => {
+      body.querySelector('#btnExpandBag')?.addEventListener('click', async () => { // v3546 server-verified 50 diamonds
         const ec = getBagExpandCost();
         if (!ec) { toast('🎒 背包已達最高 96 格上限！', '#fde047'); return; }
-        if (player.gold < ec.gold) { toast(`金幣不足！擴充 +6 格需要 ${ec.gold.toLocaleString()} G`, '#fca5a5'); return; }
-        if ((player.faithPts || 0) < ec.faith) { toast(`信仰點不足！擴充 +6 格需要 ${ec.faith} 信仰`, '#fca5a5'); return; }
-        player.gold -= ec.gold;
-        player.faithPts -= ec.faith;
-        player.bagExtraSlots = Math.min(60, (Number(player.bagExtraSlots) || 0) + 6);
-        try { AudioFX.levelUp(); } catch (e) {}
-        toast(`🎒 背包擴充成功！目前容量上限 ${getBagMax()} 格`, '#c084fc');
-        if (currentAccount) saveCurrentAccount(true);
-        updateHud();
-        openInventoryModal(bagTab);
+        if ((Number(player.diamonds) || 0) < 50) { toast(`星界鑽石不足！擴充 +6 格需要 💎50（持有 💎${Number(player.diamonds) || 0}）`, '#fca5a5'); return; }
+        if (!confirm(`確定花費 💎50 擴充背包 +6 格（${getBagMax()} → ${ec.nextMax} 格）？`)) return;
+        if (await economyPreSave()) mmoSend({ type: 'economy_spend', action: 'bag_expand' });
       });
       body.querySelector('#btnUnequipAll')?.addEventListener('click', () => {
         let moved = 0;
@@ -19459,9 +19451,9 @@
     }
   }
   async function economyPreSave() {
-    if (!hasCloudSession()) { toast('交易／拍賣需先登入雲端帳號', '#fca5a5'); return false; }
+    if (!hasCloudSession()) { toast('此操作需先登入雲端帳號（伺服器驗證扣鑽）', '#fca5a5'); return false; }
     const ok = await cloudSaveNow(true);
-    if (!ok) toast('雲端存檔未成功，已取消本次交易／拍賣操作', '#fca5a5');
+    if (!ok) toast('雲端存檔未成功，已取消本次操作', '#fca5a5');
     return ok;
   }
 
@@ -20005,6 +19997,21 @@
           openAuctionModal();
         } else if (msg.type === 'tradeComplete') {
           applyTradeComplete(msg);
+        } else if (msg.type === 'economyResult') { // v3546 server-verified spend result
+          applyEconomyRevision(msg);
+          if (Number.isFinite(Number(msg.diamonds))) player.diamonds = Math.max(0, Math.floor(Number(msg.diamonds)));
+          if (Number.isFinite(Number(msg.worldHorns))) player.worldHorns = Math.max(0, Math.floor(Number(msg.worldHorns)));
+          if (Number.isFinite(Number(msg.bagExtraSlots))) player.bagExtraSlots = Math.min(60, Math.max(0, Math.floor(Number(msg.bagExtraSlots))));
+          if (msg.monthlyCard && typeof msg.monthlyCard === 'object') player.monthlyCard = msg.monthlyCard;
+          updateHud();
+          const _ecoMsg = { guild_create: '🏰 公會建立成功（-💎300）', bag_expand: `🎒 背包擴充成功！目前容量上限 ${getBagMax()} 格（-💎50）`,
+            monthly_card: '🌙 星界月卡已生效 30 天（-💎300）', horn_buy: `📣 已購買世界喇叭 ×3（持有 ${player.worldHorns} 個，-💎12）`,
+            world_chat: `📣 世界頻道發言消耗喇叭 ×1（剩餘 ${player.worldHorns} 個）` }[msg.action];
+          if (_ecoMsg) toast(_ecoMsg, '#86efac');
+          const _mt = document.getElementById('modalTitle')?.textContent || '';
+          if (msg.action === 'bag_expand' && _mt.includes('背包')) openInventoryModal();
+          if (msg.action === 'monthly_card' && _mt.includes('月卡')) openMonthlyCardModal();
+          if (cloudAuth && cloudAuth.token) cloudSaveNow(true);
         } else if (msg.type === 'guildState') {
           player.guildName = msg.guild?.name || '';
           window.__guildInfo = msg.guild || null;
@@ -20507,12 +20514,30 @@
         const fm = text.match(/^\/friend\s+(add|remove|block|unblock)\s+(.+)$/i);
         if (fm && typeof window.__friendAction === 'function') { window.__friendAction(fm[1].toLowerCase(), fm[2].trim()); return; }
         const gm = text.match(/^\/guild\s+(create|join|leave|list)(?:\s+(.+))?$/i);
-        if (gm) { mmoSend({ type: 'guild_' + gm[1].toLowerCase(), name: (gm[2] || '').trim() }); return; }
+        if (gm) { // v3546 guild create costs 300 diamonds
+          if (gm[1].toLowerCase() === 'create') {
+            if ((Number(player.diamonds) || 0) < 300) { appendMmoChat('[系統]', `星界鑽石不足！建立公會需要 💎300（持有 💎${Number(player.diamonds) || 0}）`, '#fca5a5'); return; }
+            if (!confirm(`確定花費 💎300 建立公會【${(gm[2] || '').trim()}】？`)) return;
+            economyPreSave().then(ok => { if (ok) mmoSend({ type: 'guild_create', name: (gm[2] || '').trim() }); });
+            return;
+          }
+          mmoSend({ type: 'guild_' + gm[1].toLowerCase(), name: (gm[2] || '').trim() }); return;
+        }
         if (text.startsWith('/')) { appendMmoChat('[系統]', '未知指令，輸入 /help 查看可用指令', '#fca5a5'); return; } // v3345
         if (window.__activeChatTab === 'guild') { mmoSend({ type: 'guild_chat', text }); return; }
         if (window.__activeChatTab === 'party') { mmoSend({ type: 'chat', scope: 'party', text }); return; }
-        if (window.__activeChatTab === 'world') { mmoSend({ type: 'chat', scope: 'world', text }); return; }
-        mmoSend({ type: 'chat', scope: mmoScope, text });
+        const _scope = window.__activeChatTab === 'world' ? 'world' : mmoScope;
+        if (_scope === 'world') { // v3546 world channel consumes 1 horn
+          if ((Number(player.worldHorns) || 0) < 1) {
+            inp.value = text;
+            appendMmoChat('[系統]', '世界頻道發言需要世界喇叭 ×1，請至商城社交分頁購買（💎12 得 3 個）', '#fca5a5');
+            toast('📣 沒有世界喇叭，無法在世界頻道發言（商城社交分頁 💎12 得 3 個）', '#fca5a5');
+            return;
+          }
+          economyPreSave().then(ok => { if (ok) mmoSend({ type: 'chat', scope: 'world', text }); });
+          return;
+        }
+        mmoSend({ type: 'chat', scope: _scope, text });
       } else {
         appendMmoChat('[我]', text, '#f5d68a');
         mmoLocalBubble = { text, life: 5.0 };
@@ -21317,18 +21342,20 @@
         ${appRows ? `<div style="font-weight:900;">入會申請</div>${appRows}` : ''}
         ${memberRows ? `<div style="font-weight:900;">成員名單（${mine.memberList.length}）</div>${memberRows}` : ''}`
       : `<div style="display:flex;gap:6px;"><input id="guildNameInput" maxlength="16" placeholder="輸入公會名稱（最多16字）" style="flex:1;padding:7px 9px;border-radius:7px;border:1px solid #bfa065;font-size:12px;" />
-        <button type="button" id="guildCreateBtn" class="metal-btn" style="padding:6px 12px;font-size:11.5px;">🏰 建立公會</button></div>
-        <div style="font-size:10.5px;color:#6b4f2f;">點選地圖上的其他玩家，可直接邀請組隊／加入公會／交易。</div>`}
+        <button type="button" id="guildCreateBtn" class="metal-btn" style="padding:6px 12px;font-size:11.5px;">🏰 建立公會 💎300</button></div>
+        <div style="font-size:10.5px;color:#6b4f2f;">建立公會需花費 💎300（伺服器驗證扣鑽，持有 💎${Number(player.diamonds) || 0}）。點選地圖上的其他玩家，可直接邀請組隊／加入公會／交易。</div>`}
       <div style="font-weight:900;">公會列表（${list.length}）</div>
       ${rows}
     </div>`;
     openModal('🏰 公會', html, (body) => {
       const needOnline = () => { if (mmoStatus !== 'online') { toast('公會需先連線', '#fca5a5'); return true; } return false; };
-      body.querySelector('#guildCreateBtn')?.addEventListener('click', () => {
+      body.querySelector('#guildCreateBtn')?.addEventListener('click', async () => { // v3546
         if (needOnline()) return;
         const v = (body.querySelector('#guildNameInput')?.value || '').trim();
         if (!v) { toast('請輸入公會名稱', '#fde68a'); return; }
-        mmoSend({ type: 'guild_create', name: v });
+        if ((Number(player.diamonds) || 0) < 300) { toast(`星界鑽石不足！建立公會需要 💎300（持有 💎${Number(player.diamonds) || 0}）`, '#fca5a5'); return; }
+        if (!confirm(`確定花費 💎300 建立公會【${v}】？`)) return;
+        if (await economyPreSave()) mmoSend({ type: 'guild_create', name: v });
       });
       body.querySelector('#guildLeaveBtn')?.addEventListener('click', () => { if (!needOnline() && confirm('確定要離開公會嗎？')) mmoSend({ type: 'guild_leave' }); });
       body.querySelectorAll('[data-guild-join]').forEach(b => b.addEventListener('click', () => {
@@ -21647,7 +21674,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3543–v3545（2026-12-28）', '・<b>新手保護</b>：Lv.5 以下未被攻擊的一般怪物只在貼身距離才會主動追擊，不再一進原野就被怪群圍攻；Lv.10 以下開啟地圖／面板時一般怪物暫停攻擊，傳送回城途中不會被打死（BOSS 不受影響）。') + card('📰 v3540–v3542（2026-12-28）', '・<b>龍魂槍師／狂戰士／吟遊詩人／德魯伊施法專用幀</b>：四職業手繪圖集補齊八方向×施法 3 幀（蓄力／舉武器聚光／釋放，槍師龍焰、狂戰怒焰、詩人音符、德魯伊自然之光），達 168 幀規格。九職業施法專用幀全數完成（9/9）。') + card('📰 v3537–v3539（2026-12-28）', '・<b>疾風遊俠／光輝牧師／暗影刺客施法專用幀</b>：三職業手繪圖集補齊八方向×施法 3 幀（蓄力／舉武器聚光／釋放，遊俠風葉、牧師聖光、刺客紫影），達 168 幀規格（已完成聖盾、法師、遊俠、牧師、刺客 5/9 職業，槍師／狂戰／詩人／德魯伊依序補齊）。') + card('📰 v3534–v3536（2026-12-28）', '・<b>世界王排程修復</b>：伺服器在世界王降臨時段內重啟（例如更新部署）不再跳過該場世界王，會立即補降臨，連續攻擊開關可正常使用。') +
+        card('📰 v3546–v3548（2026-12-28）', '・<b>經濟規則調整</b>：建立公會 <b>💎300</b>、背包擴充一次 +6 格 <b>💎50</b>、星界月卡 <b>💎300</b>，全部由伺服器驗證扣鑽、餘額不足會提示；商城取消測試鑽石領取。・<b>世界頻道需世界喇叭</b>：發言消耗 📣 世界喇叭 ×1（商城社交分頁 💎12 得 3 個，持有數見背包道具分頁），沒有喇叭無法在世界頻道發言（地圖／隊伍／公會／密語不受影響）。') + card('📰 v3543–v3545（2026-12-28）', '・<b>新手保護</b>：Lv.5 以下未被攻擊的一般怪物只在貼身距離才會主動追擊，不再一進原野就被怪群圍攻；Lv.10 以下開啟地圖／面板時一般怪物暫停攻擊，傳送回城途中不會被打死（BOSS 不受影響）。') + card('📰 v3540–v3542（2026-12-28）', '・<b>龍魂槍師／狂戰士／吟遊詩人／德魯伊施法專用幀</b>：四職業手繪圖集補齊八方向×施法 3 幀（蓄力／舉武器聚光／釋放，槍師龍焰、狂戰怒焰、詩人音符、德魯伊自然之光），達 168 幀規格。九職業施法專用幀全數完成（9/9）。') + card('📰 v3537–v3539（2026-12-28）', '・<b>疾風遊俠／光輝牧師／暗影刺客施法專用幀</b>：三職業手繪圖集補齊八方向×施法 3 幀（蓄力／舉武器聚光／釋放，遊俠風葉、牧師聖光、刺客紫影），達 168 幀規格（已完成聖盾、法師、遊俠、牧師、刺客 5/9 職業，槍師／狂戰／詩人／德魯伊依序補齊）。') + card('📰 v3534–v3536（2026-12-28）', '・<b>世界王排程修復</b>：伺服器在世界王降臨時段內重啟（例如更新部署）不再跳過該場世界王，會立即補降臨，連續攻擊開關可正常使用。') +
         card('📰 v3531–v3533（2026-12-28）', '・<b>星辰法師施法專用幀</b>：手繪圖集補齊八方向×施法 3 幀（蓄力／舉杖聚光／釋放星光），法師達 168 幀規格（已完成聖盾、法師 2/9 職業，其餘依序補齊）。') +
         card('📰 v3528–v3530（2026-12-28）', '・<b>聖盾戰士施法專用幀</b>：手繪圖集補齊八方向×施法 3 幀（蓄力／舉劍聚光／釋放），聖盾達 168 幀規格；其餘八職業施法幀依序補齊中。') +
         card('📰 v3525–v3527（2026-12-28）', '・<b>營運安全強化</b>：GM 後台新增登入紀錄，記錄登入成功／失敗／封禁攔截與來源 IP，供盜帳號與撞庫排查（僅管理員可見）。') +
@@ -22238,7 +22265,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3545; // v3543-v3545 novice protection // v3540-v3542 lancer/berserker/bard/druid cast frames 168 (9/9) // v3537-v3539 ranger/cleric/assassin cast frames 168 (5/9) // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3548; // v3546-v3548 economy rules // v3543-v3545 novice protection // v3540-v3542 lancer/berserker/bard/druid cast frames 168 (9/9) // v3537-v3539 ranger/cleric/assassin cast frames 168 (5/9) // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -23150,7 +23177,6 @@
       <div class="cshop-wallet">
         <span class="cshop-pill" id="cshopGoldText">💰 0</span>
         <span class="cshop-pill dia" id="cshopDiaText">💎 0</span>
-        <button id="cshopTestDiaBtn" type="button" style="margin-left:auto;padding:3px 8px;border-radius:999px;border:1px solid #38bdf8;background:#0c4a6e;color:#e0f2fe;font-size:10.5px;font-weight:800;cursor:pointer;">🎁 領取測試 50 鑽</button>
       </div>
       <div class="cshop-tabs">
         <button type="button" class="cshop-tab active" data-ctab="featured">月卡</button>
@@ -23285,8 +23311,8 @@
           <div class="cshop-item">
             <div class="cshop-item-ic">🌙</div>
             <div class="cshop-item-name">星界榮耀月卡</div>
-            <div class="cshop-item-desc">立即領 300 鑽＋每日登入 50 鑽＋掛機經驗 +15%（30天）</div>
-            <button type="button" class="cshop-buy-btn cash" data-buy="cash:monthly">NT$ 150（待串接金流）</button>
+            <div class="cshop-item-desc">💎300 購買 30 天，每日領 2,000G／80 信仰／生命藥水 ×3（伺服器驗證扣鑽）</div>
+            <button type="button" class="cshop-buy-btn dia" data-buy="open:monthly">💎 300 購買月卡</button>
           </div>
           <div class="cshop-item">
             <div class="cshop-item-ic">🎁</div>
@@ -23361,7 +23387,7 @@
           </div>`;
       } else if (cshopTab === 'social' || cshopTab === 'guardian' || cshopTab === 'hate' || cshopTab === 'pet') { // v3234
         const items = {
-          social: [['🎁','好友贈禮包','贈送好友禮物，自己也得信仰 ×80','dia:gift80',8],['📣','世界喇叭 ×3','在世界頻道醒目發言（社交）','dia:horn',12]],
+          social: [['🎁','好友贈禮包','贈送好友禮物，自己也得信仰 ×80','dia:gift80',8],['📣','世界喇叭 ×3','世界頻道發言消耗 1 個（持有數見背包道具分頁）','dia:horn',12]],
           guardian: [['✨','守護信仰包','信仰點 +300，培養守護神','dia:faith300',20],['🛡️','守護祝福','HP/MP 全滿＋信仰 +50','dia:guardbless',15]],
           hate: [['⚔️','仇人追蹤卷','記錄仇人並查看仇人面板','open:character',0],['✨','經驗祝福','金幣購買經驗加成時數','open:expbless',0]],
           pet: [['🐾','寵物點心包','寵物開心，信仰 +80','dia:pet80',8],['🧭','寵物探險券','前往寵物探險','open:expedition',0]]
@@ -23405,7 +23431,7 @@
       const p = getPlayerRef();
       if (!p) return;
       if (code.startsWith('cash:')) {
-        safeToast('金流尚未串接：請先申請綠界／藍新／Stripe 商店代號，或點上方「領取測試 50 鑽」體驗商城購買', '#fde68a');
+        safeToast('金流尚未串接：真實儲值尚未開放，請使用遊戲內鑽石購買', '#fde68a');
         return;
       }
       if (code.startsWith('open:')) {
@@ -23429,8 +23455,12 @@
         if ((p.diamonds || 0) < 15) return safeToast('星界鑽石不足（需要 15 鑽）', '#fca5a5');
         p.diamonds -= 15; p.gold += 500;
         safeToast('✅ 已兌換 +500 金幣！', '#86efac');
-      } else if (code.startsWith('dia:') && ['dia:gift80','dia:horn','dia:faith300','dia:guardbless','dia:pet80'].includes(code)) { // v3234
-        const cost = { 'dia:gift80': 8, 'dia:horn': 12, 'dia:faith300': 20, 'dia:guardbless': 15, 'dia:pet80': 8 }[code];
+      } else if (code === 'dia:horn') { // v3546 server-verified horn purchase
+        if ((p.diamonds || 0) < 12) return safeToast('星界鑽石不足（需要 12 鑽）', '#fca5a5');
+        bridge()?.economySpend('horn_buy');
+        return;
+      } else if (code.startsWith('dia:') && ['dia:gift80','dia:faith300','dia:guardbless','dia:pet80'].includes(code)) { // v3234
+        const cost = { 'dia:gift80': 8, 'dia:faith300': 20, 'dia:guardbless': 15, 'dia:pet80': 8 }[code];
         if ((p.diamonds || 0) < cost) return safeToast('星界鑽石不足（需要 ' + cost + ' 鑽）', '#fca5a5');
         p.diamonds -= cost;
         if (code === 'dia:faith300') p.faithPts += 300; else if (code === 'dia:guardbless') { p.hp = p.maxHp; p.mp = p.maxMp; p.faithPts += 50; } else p.faithPts += 80;
@@ -23472,14 +23502,6 @@
         document.querySelectorAll('.cshop-tab').forEach(x => x.classList.toggle('active', x === t));
         renderCashShop();
       });
-    });
-    document.getElementById('cshopTestDiaBtn')?.addEventListener('click', () => {
-      const p = getPlayerRef();
-      if (!p) return;
-      p.diamonds = (p.diamonds || 0) + 50;
-      bridge()?.save(true);
-      syncWallet();
-      safeToast('🎁 已領取測試 50 星界鑽石！', '#bae6fd');
     });
   })();
   </script>

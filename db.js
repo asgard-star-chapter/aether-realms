@@ -80,6 +80,33 @@ function addGold(data, name, delta) {
   return c.gold;
 }
 
+
+// v3546 economy rules: server-authoritative diamond/horn spending on the saved roster.
+const ECONOMY_ACTIONS = { guild_create: 300, bag_expand: 50, monthly_card: 300, horn_buy: 12, world_chat: 0 };
+function applyEconomySpend(data, name, action) {
+  if (!(action in ECONOMY_ACTIONS)) throw new Error('未知的經濟操作');
+  const c = econChar(data, name);
+  c.diamonds = Math.max(0, Math.floor(Number(c.diamonds) || 0));
+  c.worldHorns = Math.max(0, Math.floor(Number(c.worldHorns) || 0));
+  const cost = ECONOMY_ACTIONS[action];
+  if (action === 'bag_expand' && Math.floor(Number(c.bagExtraSlots) || 0) >= 60) throw new Error('背包已達最高 96 格上限');
+  if (action === 'world_chat' && c.worldHorns < 1) { const e = new Error('世界頻道發言需要世界喇叭 ×1，請至商城社交分頁購買（💎12 得 3 個）'); e.code = 'NEED_HORN'; throw e; }
+  if (c.diamonds < cost) throw new Error(`星界鑽石不足（需要 💎${cost}，持有 💎${c.diamonds}）`);
+  c.diamonds -= cost;
+  if (action === 'bag_expand') c.bagExtraSlots = Math.min(60, Math.floor(Number(c.bagExtraSlots) || 0) + 6);
+  if (action === 'horn_buy') c.worldHorns += 3;
+  if (action === 'world_chat') c.worldHorns -= 1;
+  if (action === 'monthly_card') {
+    const mc = (c.monthlyCard && typeof c.monthlyCard === 'object') ? c.monthlyCard : { until: 0, lastClaim: '' };
+    mc.until = Math.max(Date.now(), Number(mc.until) || 0) + 30 * 86400000;
+    c.monthlyCard = mc;
+  }
+  syncMirror(data, c);
+  return { action, cost, diamonds: c.diamonds, worldHorns: c.worldHorns,
+    bagExtraSlots: Math.floor(Number(c.bagExtraSlots) || 0),
+    monthlyCard: (c.monthlyCard && typeof c.monthlyCard === 'object') ? { until: Number(c.monthlyCard.until) || 0, lastClaim: c.monthlyCard.lastClaim || '' } : null };
+}
+
 function applyAdminPatch(char, patch) { // v3486 GM: only whitelisted numeric fields, always clamped finite
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.floor(Number(v) || 0)));
   const fields = { lv: [1, 999], exp: [0, 1e12], gold: [0, 1e12], diamonds: [0, 1e9], faith: [0, 1e9] };
@@ -493,6 +520,17 @@ function createStore(dataDir) {
           await client.query('UPDATE seller_payouts SET gold = 0, updated_at = $2 WHERE seller_id = $1', [sellerId, Date.now()]);
           await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1', [sellerId, JSON.stringify(data), revision]);
           return { gold: amt, revision };
+        });
+      },
+      async economySpendAtomic({ userId, name, action }) { // v3546
+        return this.runInTransaction(async (client) => {
+          const { rows } = await client.query('SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [userId]);
+          if (!rows.length) throw new Error('請先執行一次雲端存檔再進行此操作');
+          const data = rows[0].data;
+          const result = applyEconomySpend(data, name, action);
+          const revision = Math.max(Date.now(), Number(rows[0].updated_at) + 1);
+          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1', [userId, JSON.stringify(data), revision]);
+          return { ...result, revision };
         });
       },
       async loadGuilds() {
@@ -986,6 +1024,15 @@ function createStore(dataDir) {
       rec.data = data; rec.updatedAt = Math.max(Date.now(), (rec.updatedAt || 0) + 1);
       writeJsonAtomic(CHARS_FILE, characters); writeJsonAtomic(PAYOUTS_FILE, payouts);
       return { gold: amt, revision: rec.updatedAt };
+    },
+    async economySpendAtomic({ userId, name, action }) { // v3546
+      const rec = characters[userId];
+      if (!rec) throw new Error('請先執行一次雲端存檔再進行此操作');
+      const data = JSON.parse(JSON.stringify(rec.data));
+      const result = applyEconomySpend(data, name, action);
+      rec.data = data; rec.updatedAt = Math.max(Date.now(), (rec.updatedAt || 0) + 1);
+      writeJsonAtomic(CHARS_FILE, characters);
+      return { ...result, revision: rec.updatedAt };
     },
     async loadGuilds() { return readJson(GUILDS_FILE, []); },
     async saveGuild(g) { const all = readJson(GUILDS_FILE, []).filter(x => x.name !== g.name); all.push({ name: g.name, leader: g.leader, members: [...g.members], notice: g.notice || '', extra: g.extra || {} }); writeJsonAtomic(GUILDS_FILE, all); },
