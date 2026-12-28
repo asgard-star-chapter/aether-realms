@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>星界紀元 GM 後台</title>
+<style>
+body{font-family:system-ui,"Noto Sans TC",sans-serif;background:#14101f;color:#f3ead2;margin:0;padding:16px}
+h1{font-size:22px;color:#f5c85b} h2{font-size:16px;color:#f5c85b;margin:18px 0 8px}
+.card{background:#221a33;border:1px solid #6b5320;border-radius:12px;padding:14px;margin:12px 0}
+input,button,select{background:#171126;color:#f3ead2;border:1px solid #8a6d2f;border-radius:8px;padding:8px 10px;margin:3px}
+button{cursor:pointer;background:#3a2a12} button:hover{background:#54401c}
+button.danger{background:#5b1a1a;border-color:#a33}
+table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1px solid #3d2f55;padding:6px;text-align:left;vertical-align:top}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:#2b1f42;border-radius:10px;padding:12px}.stat b{font-size:22px;color:#f5c85b;display:block}
+#msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
+small{color:#c9b98a}
+</style></head><body>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3487 · 測試站 m1-test</small></h1>
+<div class="card">
+  <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
+  <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
+  <div id="msg"></div>
+  <small>金鑰只放在本分頁 sessionStorage，關閉分頁即清除；所有操作都會寫入審計日誌。高風險操作（封禁／調整）會二次確認。</small>
+</div>
+<div class="card"><h2>📊 儀表板</h2><div class="grid" id="stats">尚未登入</div>
+<button id="btnRefresh">重新整理</button>
+<button id="btnBoss">召喚世界王</button></div>
+<div class="card"><h2>📢 全服公告</h2>
+<input id="annText" size="60" maxlength="200" placeholder="公告內容（送到全服系統頻道）">
+<button id="btnAnn">發送公告</button></div>
+<div class="card"><h2>👥 玩家管理</h2>
+<input id="q" size="30" placeholder="搜尋帳號或角色名（空白=最近帳號）">
+<button id="btnSearch">查詢</button>
+<div id="users"></div></div>
+<div class="card"><h2>🧾 審計日誌（最近 50 筆）</h2><button id="btnAudit">載入</button><div id="audit"></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function msg(t,err){$('msg').textContent=t;$('msg').className=err?'err':'';}
+async function api(path,body){
+  const key=sessionStorage.getItem('ar_admin_key')||'';
+  const r=await fetch(path,{method:body===undefined?'GET':'POST',
+    headers:{'X-Admin-Key':key,...(body===undefined?{}:{'Content-Type':'application/json'})},
+    body:body===undefined?undefined:JSON.stringify(body)});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok||d.ok===false) throw new Error(d.error||('HTTP '+r.status));
+  return d;
+}
+async function overview(){
+  const d=await api('/api/admin/overview');
+  const s=d.stats;
+  $('stats').innerHTML=[['在線玩家',s.online],['帳號總數',s.accounts],['有存檔帳號',s.savedCharacters],
+    ['角色總數',s.characters],['金幣總量',s.totalGold.toLocaleString()],['鑽石總量',s.totalDiamonds.toLocaleString()],
+    ['封禁中',s.banned],['儲存模式',s.storage],['運行時間(分)',Math.floor(s.uptimeSec/60)]]
+    .map(x=>'<div class="stat"><b>'+esc(x[1])+'</b>'+esc(x[0])+'</div>').join('')
+    +'<div class="stat"><b>'+esc(s.onlineList.length)+'</b>線上名單：'+esc(s.onlineList.map(p=>p.name+' Lv.'+p.lv+' ('+p.mapId+')').join('、')||'無')+'</div>';
+}
+async function search(){
+  const d=await api('/api/admin/users?q='+encodeURIComponent($('q').value.trim()));
+  if(!d.users.length){$('users').innerHTML='<p>查無玩家</p>';return;}
+  $('users').innerHTML='<table><tr><th>帳號</th><th>角色</th><th>狀態</th><th>操作</th></tr>'+d.users.map(u=>{
+    const chars=u.characters.map(c=>esc(c.name)+'（'+esc(c.classId)+' Lv.'+c.lv+'，金幣 '+c.gold.toLocaleString()+'，鑽石 '+c.diamonds+'，信仰 '+c.faith+'，背包 '+c.inventory+'）').join('<br>')||'無角色';
+    const banned=u.bannedUntil>Date.now();
+    return '<tr><td>'+esc(u.username)+'<br><small>'+esc(u.id)+'<br>建立 '+new Date(u.createdAt).toLocaleString()+'</small></td>'
+      +'<td>'+chars+'</td><td>'+(u.online?'🟢 在線':'⚪ 離線')+(banned?'<br>🚫 封禁至 '+new Date(u.bannedUntil).toLocaleString()+'<br>'+esc(u.banReason):'')+'</td>'
+      +'<td><button data-act="kick" data-id="'+esc(u.id)+'">踢下線</button>'
+      +(banned?'<button data-act="unban" data-id="'+esc(u.id)+'">解封</button>'
+        :'<button class="danger" data-act="ban" data-id="'+esc(u.id)+'">封禁</button>')
+      +'<button data-act="adjust" data-id="'+esc(u.id)+'" data-chars="'+esc(JSON.stringify(u.characters.map(c=>c.name)))+'">調整角色</button>'
+      +'</td></tr>';}).join('')+'</table>';
+}
+async function audit(){
+  const d=await api('/api/admin/audit');
+  $('audit').innerHTML='<table><tr><th>時間</th><th>操作</th><th>對象</th><th>詳情</th></tr>'
+    +d.entries.map(e=>'<tr><td>'+new Date(e.createdAt).toLocaleString()+'</td><td>'+esc(e.action)+'</td><td>'+esc(e.target)+'</td><td>'+esc(JSON.stringify(e.detail))+'</td></tr>').join('')+'</table>';
+}
+$('btnLogin').onclick=async()=>{sessionStorage.setItem('ar_admin_key',$('key').value.trim());$('key').value='';
+  try{await overview();msg('✅ 已登入 GM 後台');await search();}catch(e){msg('登入失敗：'+e.message,true);}};
+$('btnLogout').onclick=()=>{sessionStorage.removeItem('ar_admin_key');msg('已登出');};
+$('btnRefresh').onclick=()=>overview().then(()=>msg('已更新')).catch(e=>msg(e.message,true));
+$('btnSearch').onclick=()=>search().catch(e=>msg(e.message,true));
+$('btnAudit').onclick=()=>audit().catch(e=>msg(e.message,true));
+$('btnBoss').onclick=async()=>{if(!confirm('確定召喚世界王？'))return;
+  try{await api('/api/admin/worldboss/spawn',{});msg('✅ 世界王已召喚');}catch(e){msg(e.message,true);}};
+$('btnAnn').onclick=async()=>{const text=$('annText').value.trim();if(!text)return;
+  if(!confirm('確定發送全服公告？\n'+text))return;
+  try{const d=await api('/api/admin/announce',{text});msg('✅ 公告已送達 '+d.sent+' 位在線玩家');$('annText').value='';}catch(e){msg(e.message,true);}};
+$('users').onclick=async ev=>{
+  const b=ev.target.closest('button');if(!b)return;const id=b.dataset.id;
+  try{
+    if(b.dataset.act==='kick'){if(!confirm('確定踢下線？'))return;const d=await api('/api/admin/kick',{userId:id});msg('已踢下線 '+d.kicked+' 條連線');}
+    if(b.dataset.act==='ban'){const days=prompt('封禁天數（1-365）：','7');if(days===null)return;
+      const reason=prompt('封禁原因：','違反遊戲規範');if(reason===null)return;
+      if(!confirm('確定封禁 '+days+' 天？原因：'+reason))return;
+      await api('/api/admin/ban',{userId:id,days:Number(days),reason});msg('✅ 已封禁');}
+    if(b.dataset.act==='unban'){if(!confirm('確定解封？'))return;await api('/api/admin/ban',{userId:id,days:0,reason:''});msg('✅ 已解封');}
+    if(b.dataset.act==='adjust'){
+      const names=JSON.parse(b.dataset.chars||'[]');if(!names.length){msg('此帳號無角色',true);return;}
+      const name=names.length===1?names[0]:prompt('角色名（'+names.join('、')+'）：',names[0]);if(!name)return;
+      const field=prompt('調整欄位：lv / exp / gold / diamonds / faith','gold');if(!field)return;
+      const delta=prompt('增減量（正數增加、負數扣除；lv 為直接設定等級請用 set:數字）：','1000');if(delta===null)return;
+      const patch={};if(delta.startsWith('set:'))patch[field]=Number(delta.slice(4));else patch[field+'Delta']=Number(delta);
+      if(!confirm('確定調整 '+name+' 的 '+field+'：'+delta+'？（操作會留審計、調整前存檔會進歷史快照）'))return;
+      const d=await api('/api/admin/adjust',{userId:id,charName:name,patch});
+      msg('✅ 調整完成：'+JSON.stringify(d.character));}
+    await search();await overview();
+  }catch(e){msg(e.message,true);}
+};
+if(sessionStorage.getItem('ar_admin_key')){overview().then(search).catch(()=>{});}
+</script></body></html>

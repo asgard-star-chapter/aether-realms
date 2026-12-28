@@ -80,6 +80,15 @@ function addGold(data, name, delta) {
   return c.gold;
 }
 
+function applyAdminPatch(char, patch) { // v3486 GM: only whitelisted numeric fields, always clamped finite
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.floor(Number(v) || 0)));
+  const fields = { lv: [1, 999], exp: [0, 1e12], gold: [0, 1e12], diamonds: [0, 1e9], faith: [0, 1e9] };
+  for (const [f, [lo, hi]] of Object.entries(fields)) {
+    if (patch[f] !== undefined) char[f] = clamp(patch[f], lo, hi);
+    if (patch[f + 'Delta'] !== undefined) char[f] = clamp((Number(char[f]) || 0) + (Number(patch[f + 'Delta']) || 0), lo, hi);
+  }
+  return char;
+}
 function createStore(dataDir) {
   const databaseUrl = String(process.env.DATABASE_URL || '').trim();
   const usePg = databaseUrl.length > 0;
@@ -149,6 +158,9 @@ function createStore(dataDir) {
             updated_at BIGINT NOT NULL
           );
           ALTER TABLE guilds ADD COLUMN IF NOT EXISTS extra JSONB NOT NULL DEFAULT '{}'; -- v3199 guild roles/contrib/warehouse/applications
+          ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_until BIGINT NOT NULL DEFAULT 0; -- v3486 GM ban
+          ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_reason TEXT NOT NULL DEFAULT ''; -- v3486 GM ban
+          CREATE TABLE IF NOT EXISTS admin_audit (id BIGSERIAL PRIMARY KEY, action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', detail JSONB NOT NULL DEFAULT '{}', created_at BIGINT NOT NULL); -- v3486 GM audit
           CREATE TABLE IF NOT EXISTS seller_payouts (
             seller_id TEXT PRIMARY KEY,
             gold BIGINT NOT NULL DEFAULT 0,
@@ -159,12 +171,12 @@ function createStore(dataDir) {
       async findUserByUsername(username) {
         const key = String(username || '').toLowerCase();
         const { rows } = await pool.query(
-          'SELECT id, username, salt, hash, created_at FROM users WHERE username_lower = $1 LIMIT 1',
+          'SELECT id, username, salt, hash, created_at, banned_until, ban_reason FROM users WHERE username_lower = $1 LIMIT 1',
           [key]
         );
         if (!rows.length) return null;
         const r = rows[0];
-        return { id: r.id, username: r.username, salt: r.salt, hash: r.hash, createdAt: Number(r.created_at) };
+        return { id: r.id, username: r.username, salt: r.salt, hash: r.hash, createdAt: Number(r.created_at), bannedUntil: Number(r.banned_until) || 0, banReason: r.ban_reason || '' }; // v3486
       },
       async updateUserPassword(userId, salt, hash) { // v3207 cloud change-password
         const r = await pool.query('UPDATE users SET salt = $2, hash = $3 WHERE id = $1', [userId, salt, hash]);
@@ -412,6 +424,47 @@ function createStore(dataDir) {
            LIMIT 1`, [nameKey, excludeUserId || '']);
         return rows.length > 0;
       },
+      async adminSearchUsers(q, limit = 30) { // v3486 GM
+        const like = '%' + String(q || '').toLowerCase() + '%';
+        const { rows } = await pool.query(
+          `SELECT u.id, u.username, u.created_at, u.banned_until, u.ban_reason, c.data, c.updated_at
+             FROM users u LEFT JOIN characters c ON c.user_id = u.id
+            WHERE $1 = '%%' OR lower(u.username) LIKE $1 OR lower(COALESCE(c.data::text,'')) LIKE $1
+            ORDER BY u.created_at DESC LIMIT $2`, [like, limit]);
+        return rows.map(r => ({ id: r.id, username: r.username, createdAt: Number(r.created_at),
+          bannedUntil: Number(r.banned_until) || 0, banReason: r.ban_reason || '',
+          data: r.data || null, updatedAt: r.updated_at ? Number(r.updated_at) : null }));
+      },
+      async adminSetBan(userId, until, reason) { // v3486 GM
+        const r = await pool.query('UPDATE users SET banned_until = $2, ban_reason = $3 WHERE id = $1', [userId, until, reason || '']);
+        return r.rowCount > 0;
+      },
+      async adminAudit(action, target, detail) { // v3486 GM
+        await pool.query('INSERT INTO admin_audit (action, target, detail, created_at) VALUES ($1,$2,$3::jsonb,$4)',
+          [action, String(target || ''), JSON.stringify(detail || {}), Date.now()]);
+      },
+      async adminListAudit(limit = 50) { // v3486 GM
+        const { rows } = await pool.query('SELECT action, target, detail, created_at FROM admin_audit ORDER BY id DESC LIMIT $1', [limit]);
+        return rows.map(r => ({ action: r.action, target: r.target, detail: r.detail, createdAt: Number(r.created_at) }));
+      },
+      async adminAdjustCharacter(userId, charName, patch) { // v3486 GM: snapshot + clamped patch + mirror sync
+        return this.runInTransaction(async (client) => {
+          await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+          const { rows } = await client.query('SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [userId]);
+          if (!rows.length) throw new Error('此帳號尚無雲端存檔');
+          const data = rows[0].data; const prevAt = Number(rows[0].updated_at);
+          const char = pickChar(data, charName);
+          if (!char || (charName && char.name !== charName)) throw new Error('找不到角色：' + charName);
+          const before = { lv: char.lv, exp: char.exp, gold: char.gold, diamonds: char.diamonds, faith: char.faith };
+          applyAdminPatch(char, patch); syncMirror(data, char);
+          const updatedAt = Math.max(Date.now(), prevAt + 1);
+          await client.query('INSERT INTO character_save_history (user_id, data, updated_at, archived_at) VALUES ($1,$2::jsonb,$3,$4)',
+            [userId, JSON.stringify(rows[0].data), prevAt, updatedAt]);
+          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1',
+            [userId, JSON.stringify(data), updatedAt]);
+          return { before, after: { lv: char.lv, exp: char.exp, gold: char.gold, diamonds: char.diamonds, faith: char.faith }, updatedAt };
+        });
+      },
       async getCounts() {
         const [uRes, cRes, tRes] = await Promise.all([
           pool.query('SELECT COUNT(*)::int AS cnt FROM users'),
@@ -438,6 +491,7 @@ function createStore(dataDir) {
   const AUCTIONS_FILE = path.join(dataDir, 'auctions.json');
   const PAYOUTS_FILE = path.join(dataDir, 'payouts.json');
   const GUILDS_FILE = path.join(dataDir, 'guilds.json');
+  const AUDIT_FILE = path.join(dataDir, 'admin_audit.json'); // v3486 GM
 
   function ensureDir() {
     if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
@@ -463,6 +517,7 @@ function createStore(dataDir) {
   const tradeLogs = readJson(TRADES_FILE, []);
   const auctions = readJson(AUCTIONS_FILE, []);
   const payouts = readJson(PAYOUTS_FILE, {});
+  const auditLog = readJson(AUDIT_FILE, []); // v3486 GM
 
   return {
     mode: 'json',
@@ -633,6 +688,46 @@ function createStore(dataDir) {
         for (const c of list) if (String(c?.name || '').trim().toLowerCase() === nameKey) return true;
       }
       return false;
+    },
+    async adminSearchUsers(q, limit = 30) { // v3486 GM
+      const needle = String(q || '').toLowerCase();
+      return Object.values(users)
+        .filter(u => u && (!needle || u.username.toLowerCase().includes(needle)
+          || JSON.stringify(characters[u.id]?.data || '').toLowerCase().includes(needle)))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, limit)
+        .map(u => ({ id: u.id, username: u.username, createdAt: u.createdAt || 0,
+          bannedUntil: Number(u.bannedUntil) || 0, banReason: u.banReason || '',
+          data: characters[u.id]?.data || null, updatedAt: characters[u.id]?.updatedAt || null }));
+    },
+    async adminSetBan(userId, until, reason) { // v3486 GM
+      const u = Object.values(users).find(x => x && x.id === userId);
+      if (!u) return false;
+      u.bannedUntil = until; u.banReason = reason || '';
+      writeJsonAtomic(USERS_FILE, users);
+      return true;
+    },
+    async adminAudit(action, target, detail) { // v3486 GM
+      auditLog.push({ action, target: String(target || ''), detail: detail || {}, createdAt: Date.now() });
+      if (auditLog.length > 5000) auditLog.splice(0, auditLog.length - 5000);
+      writeJsonAtomic(AUDIT_FILE, auditLog);
+    },
+    async adminListAudit(limit = 50) { // v3486 GM
+      return auditLog.slice(-limit).reverse();
+    },
+    async adminAdjustCharacter(userId, charName, patch) { // v3486 GM
+      const prev = characters[userId];
+      if (!prev) throw new Error('此帳號尚無雲端存檔');
+      const data = JSON.parse(JSON.stringify(prev.data));
+      const char = pickChar(data, charName);
+      if (!char || (charName && char.name !== charName)) throw new Error('找不到角色：' + charName);
+      const before = { lv: char.lv, exp: char.exp, gold: char.gold, diamonds: char.diamonds, faith: char.faith };
+      applyAdminPatch(char, patch); syncMirror(data, char);
+      const updatedAt = Math.max(Date.now(), (prev.updatedAt || 0) + 1);
+      const records = [...(history[userId] || []), { ...prev, archivedAt: updatedAt }].slice(-100);
+      writeJsonAtomic(HISTORY_FILE, { ...history, [userId]: records }); history[userId] = records;
+      const next = { ...characters, [userId]: { data, updatedAt } };
+      writeJsonAtomic(CHARS_FILE, next); characters[userId] = next[userId];
+      return { before, after: { lv: char.lv, exp: char.exp, gold: char.gold, diamonds: char.diamonds, faith: char.faith }, updatedAt };
     },
     async getCounts() {
       return {

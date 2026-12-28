@@ -802,6 +802,8 @@ const STATIC_FILES = new Map([
   ['/mage-atlas.webp', { file: 'mage-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3476 mage atlas
   ['/ranger-atlas.webp', { file: 'ranger-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3479 ranger atlas
   ['/cleric-atlas.webp', { file: 'cleric-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3482 cleric atlas
+  ['/assassin-atlas.webp', { file: 'assassin-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3485 assassin atlas
+  ['/admin.html', { file: 'admin.html', type: 'text/html; charset=utf-8', cache: 'no-cache' }], // v3487 GM panel (API still requires ADMIN_KEY)
   ['/favicon.ico', { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
 ]);
 const _gzipCache = new Map();
@@ -894,13 +896,97 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (reqUrl === '/api/worldboss/spawn' && req.method === 'POST') {
-    if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) {
-      sendJson(res, 403, { ok: false, error: '需要正確的 ADMIN_KEY' });
-      return;
+  // v3487 GM backend: every /api/admin/* route requires ADMIN_KEY (timing-safe compare);
+  // when ADMIN_KEY is unset the whole backend stays disabled. All writes are audited.
+  const isAdminReq = reqUrl.startsWith('/api/admin/') || reqUrl === '/api/worldboss/spawn';
+  if (isAdminReq) {
+    const given = Buffer.from(String(req.headers['x-admin-key'] || ''));
+    const expect = Buffer.from(ADMIN_KEY);
+    const okKey = ADMIN_KEY && given.length === expect.length && crypto.timingSafeEqual(given, expect);
+    if (!okKey) { sendJson(res, 403, { ok: false, error: ADMIN_KEY ? '需要正確的 ADMIN_KEY' : 'GM 後台未啟用（伺服器未設定 ADMIN_KEY）' }); return; }
+    try {
+      const summarize = (row) => {
+        const chars = row.data && Array.isArray(row.data.characters) ? row.data.characters
+          : (row.data && row.data.name ? [row.data] : []);
+        return { id: row.id, username: row.username, createdAt: row.createdAt,
+          bannedUntil: row.bannedUntil || 0, banReason: row.banReason || '',
+          online: [...players.values()].some(p => p.accountId === row.id),
+          characters: chars.filter(Boolean).map(c => ({ name: c.name, classId: c.classId || c.clsId || '',
+            lv: Math.max(1, Number(c.lv) || 1), gold: Math.max(0, Math.floor(Number(c.gold) || 0)),
+            diamonds: Math.max(0, Math.floor(Number(c.diamonds) || 0)),
+            faith: Math.max(0, Math.floor(Number(c.faith) || 0)),
+            inventory: Array.isArray(c.inventory) ? c.inventory.length : 0 })) };
+      };
+      if (reqUrl === '/api/admin/overview' && req.method === 'GET') {
+        const counts = await db.getCounts();
+        const all = await db.adminSearchUsers('', 1000);
+        let characters = 0, totalGold = 0, totalDiamonds = 0, banned = 0;
+        for (const row of all) { const s = summarize(row); characters += s.characters.length;
+          if (s.bannedUntil > Date.now()) banned++;
+          for (const c of s.characters) { totalGold += c.gold; totalDiamonds += c.diamonds; } }
+        sendJson(res, 200, { ok: true, stats: { online: players.size, accounts: counts.accounts,
+          savedCharacters: counts.savedCharacters, characters, totalGold, totalDiamonds, banned,
+          storage: db.mode, uptimeSec: Math.round(process.uptime()),
+          onlineList: [...players.values()].map(p => ({ name: p.name, lv: p.lv, mapId: p.mapId, username: p.username || '' })) } });
+        return;
+      }
+      if (reqUrl === '/api/admin/users' && req.method === 'GET') {
+        const q = new URL(req.url, 'http://x').searchParams.get('q') || '';
+        const rows = await db.adminSearchUsers(q.slice(0, 40), 30);
+        sendJson(res, 200, { ok: true, users: rows.map(summarize) });
+        return;
+      }
+      if (reqUrl === '/api/admin/audit' && req.method === 'GET') {
+        sendJson(res, 200, { ok: true, entries: await db.adminListAudit(50) });
+        return;
+      }
+      if (req.method === 'POST') {
+        const body = await readJsonBody(req);
+        if (reqUrl === '/api/admin/ban') {
+          const days = Math.min(365, Math.max(0, Number(body.days) || 0));
+          const until = days > 0 ? Date.now() + days * 86400000 : 0;
+          const reason = cleanText(body.reason || '', 120);
+          const ok = await db.adminSetBan(String(body.userId || ''), until, reason);
+          if (!ok) { sendJson(res, 404, { ok: false, error: '找不到帳號' }); return; }
+          let kicked = 0;
+          if (until) for (const p of players.values()) if (p.accountId === body.userId) { try { p.ws.close(4003, 'banned'); kicked++; } catch {} }
+          await db.adminAudit(days > 0 ? 'ban' : 'unban', body.userId, { days, reason, kicked });
+          sendJson(res, 200, { ok: true, bannedUntil: until, kicked });
+          return;
+        }
+        if (reqUrl === '/api/admin/kick') {
+          let kicked = 0;
+          for (const p of players.values()) if (p.accountId === body.userId) { try { p.ws.close(4002, 'kicked by GM'); kicked++; } catch {} }
+          await db.adminAudit('kick', body.userId, { kicked });
+          sendJson(res, 200, { ok: true, kicked });
+          return;
+        }
+        if (reqUrl === '/api/admin/adjust') {
+          const patch = (body.patch && typeof body.patch === 'object') ? body.patch : {};
+          const result = await db.adminAdjustCharacter(String(body.userId || ''), cleanText(body.charName || '', 24), patch);
+          await db.adminAudit('adjust', body.userId, { charName: body.charName, patch, before: result.before, after: result.after });
+          sendJson(res, 200, { ok: true, character: result.after, updatedAt: result.updatedAt });
+          return;
+        }
+        if (reqUrl === '/api/admin/announce') {
+          const text = cleanText(body.text || '', 200);
+          if (!text) { sendJson(res, 400, { ok: false, error: '公告內容不可空白' }); return; }
+          broadcastAll({ type: 'chat', scope: 'system', from: '📢 系統公告', text, at: Date.now() });
+          await db.adminAudit('announce', '', { text, sent: players.size });
+          sendJson(res, 200, { ok: true, sent: players.size });
+          return;
+        }
+        if (reqUrl === '/api/admin/worldboss/spawn' || reqUrl === '/api/worldboss/spawn') {
+          if (!worldBoss) spawnWorldBoss();
+          await db.adminAudit('worldboss_spawn', '', {});
+          sendJson(res, 200, { ok: true, worldBoss: publicWorldBossState() });
+          return;
+        }
+      }
+      sendJson(res, 404, { ok: false, error: '未知 GM 操作' });
+    } catch (e) {
+      sendJson(res, 400, { ok: false, error: String(e && e.message || 'GM 操作失敗').slice(0, 200) });
     }
-    if (!worldBoss) spawnWorldBoss();
-    sendJson(res, 200, { ok: true, worldBoss: publicWorldBossState() });
     return;
   }
 
@@ -929,6 +1015,10 @@ const server = http.createServer(async (req, res) => {
       const user = await db.findUserByUsername(normalizeUsername(body.username));
       if (!user || !verifyPassword(String(body.password || ''), user.salt, user.hash)) {
         sendJson(res, 401, { ok: false, error: '帳號或密碼錯誤' });
+        return;
+      }
+      if ((user.bannedUntil || 0) > Date.now()) { // v3487 GM ban blocks login
+        sendJson(res, 403, { ok: false, error: '此帳號已被封禁至 ' + new Date(user.bannedUntil).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) + (user.banReason ? '，原因：' + user.banReason : '') });
         return;
       }
       sendJson(res, 200, { ok: true, token: makeToken(user), user: { id: user.id, username: user.username } });
