@@ -336,7 +336,7 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     socket.send({ type: 'economy_spend', action: 'monthly_card' });
     const mcSpent = await socket.take('economyResult', m => m.action === 'monthly_card');
     assert.equal(mcSpent.diamonds, 350); assert.ok(mcSpent.monthlyCard.until > Date.now() + 29 * 86400000);
-    socket.send({ type: 'economy_spend', action: 'horn_buy' });
+    socket.send({ type: 'economy_spend', action: 'horn_buy', requestId: 'eco_integ_0001' }); // v3615
     const hornBought = await socket.take('economyResult', m => m.action === 'horn_buy');
     assert.equal(hornBought.diamonds, 338); assert.equal(hornBought.worldHorns, 7);
     // v3554 guardian diamond slots: 30 then 50 (step), server-computed from saved count
@@ -355,6 +355,13 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     await socket.take('error', e => /不需重複購買/.test(e.message));
     socket.send({ type: 'economy_spend', action: 'monthly_card' });
     await socket.take('error', e => /鑽石不足/.test(e.message));
+    // v3615 idempotency: replaying the horn_buy requestId must not charge or grant again,
+    // and must report current balances (198), not the stale receipt balances (338).
+    socket.send({ type: 'economy_spend', action: 'horn_buy', requestId: 'eco_integ_0001' });
+    const dupSpent = await socket.take('economyResult', m => m.action === 'horn_buy');
+    assert.equal(dupSpent.duplicate, true); assert.equal(dupSpent.diamonds, 198); assert.equal(dupSpent.worldHorns, 7);
+    socket.send({ type: 'economy_spend', action: 'bag_expand', requestId: 'eco_integ_0001' });
+    await socket.take('error', e => /請求編號已用於其他操作/.test(e.message));
     const econChar = (await request('/api/character', { token })).data.character.characters[0];
     assert.equal(econChar.diamonds, 198); assert.equal(econChar.worldHorns, 7); assert.equal(econChar.bagExtraSlots, 6);
     assert.equal(econChar.guardianDiamondUnlocked, 2); assert.ok(econChar.zodiacPassUntil > Date.now()); assert.equal(econChar.diamondSpentTotal, 802); // v3589
@@ -363,11 +370,13 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     const forged = JSON.parse(JSON.stringify(econFull.data.character));
     forged.characters[0].monthlyCard = { until: Date.now() + 3650 * 86400000, lastClaim: '' };
     forged.characters[0].guardianDiamondUnlocked = 99; forged.characters[0].zodiacPassUntil = Date.now() + 3650 * 86400000; forged.characters[0].diamondSpentTotal = 999999; // v3589 forge attempt
+    forged.characters[0].economyReceipts = []; // v3615 erase-receipts replay attempt
     const forgeSave = await request('/api/character', { token, body: { data: forged, expectedUpdatedAt: econFull.data.updatedAt, sessionId: authOk1.sessionId, activeCharName: '銀月奧丁' } });
     assert.equal(forgeSave.status, 200);
     const afterForge = (await request('/api/character', { token })).data.character.characters[0];
     assert.equal(afterForge.monthlyCard.until, econChar.monthlyCard.until);
     assert.equal(afterForge.guardianDiamondUnlocked, 2); assert.equal(afterForge.zodiacPassUntil, econChar.zodiacPassUntil); assert.equal(afterForge.diamondSpentTotal, 802); // v3589 forged cumulative reverted
+    assert.ok(Array.isArray(afterForge.economyReceipts) && afterForge.economyReceipts.some(r => r.id === 'eco_integ_0001')); // v3615 receipts preserved
     socket2.send({ type: 'guild_join', name: '測試公會' });
     await delay(300);
     socket.send({ type: 'guild_apply_review', targetName: '拍賣旅人', approve: true });
