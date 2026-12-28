@@ -459,6 +459,51 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     const resetRates = await request('/api/admin/rates', { adminKey: 'integration-admin-key',
       body: { label: '', exp: 1, gold: 1, drop: 1, faith: 1, startsAt: 0, endsAt: 0 } });
     assert.equal(resetRates.data.rates.effective.exp, 1);
+    // v3509-v3511 GM ops: pet/AI limits + override, diamond price/power, daily restart, immediate restart cancel
+    const pubOps = await request('/api/server-ops');
+    assert.equal(pubOps.status, 200); assert.equal(pubOps.data.ops.petLimit, 4);
+    assert.equal(pubOps.data.ops.aiNormalLimit, 4); assert.equal(pubOps.data.ops.aiDiamondLimit, 10);
+    assert.equal((await request('/api/admin/ops', { adminKey: 'integration-gm-key', body: { petLimit: 6 } })).status, 403);
+    assert.equal((await request('/api/admin/ops', { adminKey: 'integration-support-key', body: { petLimit: 6 } })).status, 403);
+    const setOps = await request('/api/admin/ops', { adminKey: 'integration-admin-key',
+      body: { petLimit: 6, aiNormalLimit: 5, aiDiamondLimit: 3, diamondPrice: 50, diamondPriceStep: 10,
+        diamondPower: 2, dailyRestartEnabled: true, restartHour: 5, restartMinute: 30,
+        overrides: { [user]: { petLimit: 8, aiNormalLimit: 7 } } } });
+    assert.equal(setOps.status, 200);
+    assert.equal(setOps.data.ops.petLimit, 6);
+    assert.equal(setOps.data.maintenance.autoRestart, true);
+    assert.equal(setOps.data.maintenance.tz, 'Asia/Taipei 05:30');
+    const opsSocket = socketClient(server.base);
+    await once(opsSocket.ws, 'open');
+    opsSocket.send({ type: 'join', token, name: '銀月奧丁', cls: 'vanguard', mapId: 'town', channel: 1 });
+    const opsWelcome = await opsSocket.take('welcome');
+    assert.equal(opsWelcome.ops.petLimit, 8); // per-player override wins
+    assert.equal(opsWelcome.ops.aiNormalLimit, 7);
+    assert.equal(opsWelcome.ops.diamondPower, 2);
+    opsSocket.ws.close();
+    const clampedOps = await request('/api/admin/ops', { adminKey: 'integration-admin-key',
+      body: { petLimit: 99, aiNormalLimit: 99, aiDiamondLimit: -1, diamondPower: 99, restartHour: 99 } });
+    assert.equal(clampedOps.data.ops.petLimit, 8);
+    assert.equal(clampedOps.data.ops.aiNormalLimit, 14);
+    assert.equal(clampedOps.data.ops.aiDiamondLimit, 0);
+    assert.equal(clampedOps.data.ops.diamondPower, 5);
+    // immediate restart requires confirm; schedule then cancel (never actually exits in test)
+    assert.ok((await request('/api/admin/restart', { adminKey: 'integration-admin-key', body: { delaySec: 60 } })).status >= 400);
+    assert.equal((await request('/api/admin/restart', { adminKey: 'integration-gm-key', body: { confirm: 'RESTART', delaySec: 600 } })).status, 403);
+    const sched = await request('/api/admin/restart', { adminKey: 'integration-admin-key',
+      body: { confirm: 'RESTART', delaySec: 600, message: '測試重啟' } });
+    assert.equal(sched.status, 200); assert.ok(sched.data.restartAt > Date.now());
+    const cancelled = await request('/api/admin/restart/cancel', { adminKey: 'integration-admin-key', body: {} });
+    assert.equal(cancelled.data.cancelled, true);
+    const opsAudit = await request('/api/admin/audit?action=ops_update', { adminKey: 'integration-admin-key' });
+    assert.ok(opsAudit.data.entries.length >= 2);
+    const restartAudit = await request('/api/admin/audit?action=server_restart', { adminKey: 'integration-admin-key' });
+    assert.ok(restartAudit.data.entries.length >= 1);
+    const resetOps = await request('/api/admin/ops', { adminKey: 'integration-admin-key',
+      body: { petLimit: 4, aiNormalLimit: 4, aiDiamondLimit: 10, diamondPrice: 30, diamondPriceStep: 20,
+        diamondPower: 1.5, dailyRestartEnabled: false, restartHour: 4, restartMinute: 0, overrides: {} } });
+    assert.equal(resetOps.data.ops.petLimit, 4);
+    assert.equal(resetOps.data.maintenance.autoRestart, false);
     const restored = await request('/api/character', { token });
     assert.equal(restored.data.character.characters[0].gold, goldBefore + 100 + 500); // +500 GM adjust v3487
     assert.ok(restored.data.updatedAt > after.data.updatedAt);
