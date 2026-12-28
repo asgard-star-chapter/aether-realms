@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1p
 #msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
 small{color:#c9b98a}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3566 · 測試站 m1-test</small></h1> <span id="role"></span>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3569 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -67,6 +67,8 @@ small{color:#c9b98a}
 <textarea id="opsChatFilter" rows="3" cols="60" placeholder="例：加賴送鑽"></textarea></label><br>
 <label>IP 封禁名單（每行一個 IP，命中無法註冊／登入；名單不外洩玩家端）<br>
 <textarea id="opsBannedIps" rows="2" cols="60" placeholder="例：203.0.113.7"></textarea></label><br>
+<label>裝置封禁名單（每行一個裝置編號 dev_…，可自登入紀錄複製；命中無法註冊／登入，名單不外洩玩家端）<br>
+<textarea id="opsBannedDevices" rows="2" cols="60" placeholder="例：dev_0123456789abcdef01234567"></textarea></label><br>
 <label>強制更新最低版本（0=關閉；低於此版的玩家會看到更新提示並須重新載入） <input id="opsMinVer" type="number" min="0" style="width:90px"></label><br>
 <button id="btnOpsLoad">載入目前設定</button>
 <button id="btnOpsSave">儲存並即時生效</button>
@@ -283,7 +285,7 @@ async function opsLoad(){
   $('opsMaintOn').checked=!!c.maintenanceEnabled; $('opsMaintMsg').value=c.maintenanceMessage||'';
   $('opsMaintWhitelist').value=(c.maintenanceWhitelist||[]).join('\n');
   $('opsChatFilter').value=(c.chatFilterWords||[]).join('\n');
-  $('opsBannedIps').value=(c.bannedIps||[]).join('\n'); $('opsMinVer').value=c.minClientVersion||0;
+  $('opsBannedIps').value=(c.bannedIps||[]).join('\n'); $('opsBannedDevices').value=(c.bannedDevices||[]).join('\n'); $('opsMinVer').value=c.minClientVersion||0; // v3567
   $('opsStatus').innerHTML='目前：出戰寵物 '+c.petLimit+' 隻、一般 AI '+c.aiNormalLimit+' 名、鑽石 AI 最多再 '+c.aiDiamondLimit
     +' 名（💎'+c.diamondPrice+' 起、每格 +'+c.diamondPriceStep+'、能力 ×'+c.diamondPower+'）'
     +'<br>守護神：一般 '+(c.guardianNormalLimit??1)+' 種＋鑽石最多再 '+(c.guardianDiamondLimit??8)+' 種（可複選同神，💎'+(c.guardianDiamondPrice??30)+' 起、每格 +'+(c.guardianDiamondPriceStep??20)+'、鑽石級加成 ×'+(c.guardianDiamondPower??1.5)+'）'
@@ -291,7 +293,7 @@ async function opsLoad(){
     +'<br>每日重啟：'+(m.autoRestart?'開啟':'關閉')+'（'+esc(m.tz)+'，下次 '+new Date(m.nextAt).toLocaleString()+'）'
     +(m.pendingRestartAt?'<br>⏰ 已排程立即重啟：'+new Date(m.pendingRestartAt).toLocaleString():'')
     +'<br>維護模式：'+(c.maintenanceEnabled?'🛠️ 開啟中（白名單 '+(c.maintenanceWhitelist||[]).length+' 個帳號）':'關閉')
-    +'；聊天過濾詞 '+(c.chatFilterWords||[]).length+' 個；IP 封禁 '+(c.bannedIps||[]).length+' 個'
+    +'；聊天過濾詞 '+(c.chatFilterWords||[]).length+' 個；IP 封禁 '+(c.bannedIps||[]).length+' 個；裝置封禁 '+(c.bannedDevices||[]).length+' 個'
     +'；強制更新最低版本 '+(c.minClientVersion?('v'+c.minClientVersion):'關閉')
     +(c.updatedAt?'<br><small>上次調整：'+new Date(c.updatedAt).toLocaleString()+'</small>':'');
 }
@@ -312,6 +314,7 @@ $('btnOpsSave').onclick=async()=>{
     maintenanceWhitelist:$('opsMaintWhitelist').value.split('\n').map(x=>x.trim()).filter(Boolean),
     chatFilterWords:$('opsChatFilter').value.split('\n').map(x=>x.trim()).filter(Boolean),
     bannedIps:$('opsBannedIps').value.split('\n').map(x=>x.trim()).filter(Boolean),
+    bannedDevices:$('opsBannedDevices').value.split('\n').map(x=>x.trim()).filter(Boolean), // v3567
     minClientVersion:+$('opsMinVer').value||0};
   if(!confirm('確定調整寵物／AI 上限與重啟設定並即時廣播全服？\n寵物 '+payload.petLimit+'、一般 AI '+payload.aiNormalLimit
     +'、鑽石 AI '+payload.aiDiamondLimit+'（💎'+payload.diamondPrice+' 起、能力 ×'+payload.diamondPower+'）'
@@ -346,7 +349,7 @@ $('btnTrades').onclick=()=>tradesLoad().catch(e=>msg(e.message,true));
 async function loginLogsLoad(){ // v3526 login audit
   const q=$('loginLogQ').value.trim();
   const d=await api('/api/admin/login-logs?limit=100'+(q?'&username='+encodeURIComponent(q):''));
-  $('loginLogs').innerHTML=d.logs.length?'<table><tr><th>時間</th><th>帳號</th><th>結果</th><th>原因</th><th>IP</th></tr>'+
+  $('loginLogs').innerHTML=d.logs.length?'<table><tr><th>時間</th><th>帳號</th><th>結果</th><th>原因</th><th>IP</th><th>裝置</th></tr>'+
     d.logs.map(l=>'<tr><td>'+new Date(l.createdAt).toLocaleString()+'</td><td>'+esc(l.username||'-')+'</td><td>'+(l.success?'✅成功':'❌失敗')+'</td><td>'+esc(l.reason)+'</td><td>'+esc(l.ip||'-')+'</td></tr>').join('')+'</table>'
     :'<small>目前沒有登入紀錄。</small>';
 }

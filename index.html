@@ -16380,11 +16380,23 @@
     try { return await cloudFetchWithTimeout(url, opts, ms); }
     catch (e) { await new Promise(r => setTimeout(r, 3000)); return cloudFetchWithTimeout(url, opts, ms); }
   }
+  function arDeviceId() { // v3567 persistent random device id for GM device ban (stored locally, no fingerprinting)
+    try {
+      let id = __arStore.getItem('ar_device_id') || '';
+      if (!/^[a-z0-9_-]{8,64}$/i.test(id)) {
+        const buf = new Uint8Array(12);
+        if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf); else for (let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
+        id = 'dev_' + [...buf].map(b => b.toString(16).padStart(2, '0')).join('');
+        __arStore.setItem('ar_device_id', id);
+      }
+      return id;
+    } catch (e) { return ''; }
+  }
   async function cloudRegisterAccount(user, pass) {
     try {
       const res = await cloudFetchRetryWake(getCloudApiBase() + '/api/auth/register', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: user, password: pass })
+        body: JSON.stringify({ username: user, password: pass, deviceId: (typeof arDeviceId === 'function' ? arDeviceId() : '') }) // v3567
       }, 90000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.ok || !j.token) return { ok: false, status: res.status, error: (j.error || '註冊失敗') + (res.status === 409 ? '（已自動改為登入）' : '') }; // v3280
@@ -16396,7 +16408,7 @@
     try {
       const res = await cloudFetchRetryWake(getCloudApiBase() + '/api/auth/login', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: user, password: pass })
+        body: JSON.stringify({ username: user, password: pass, deviceId: (typeof arDeviceId === 'function' ? arDeviceId() : '') }) // v3567
       }, 90000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.ok || !j.token) return { ok: false, error: res.status === 401 ? '帳號或密碼錯誤。快速帳號（Guest 開頭）預設密碼為 guest_pass；若曾改過密碼請輸入新密碼。' : (j.error || '登入失敗，請稍後再試') };
@@ -21785,6 +21797,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3567–v3569（2026-12-28）', '・<b>帳號安全強化</b>：GM 後台新增<b>裝置封禁</b>（登入紀錄顯示裝置編號，封禁後該裝置無法註冊／登入，名單不外洩玩家端）；登入失敗節流上線（同一來源連續失敗 12 次暫停登入 5 分鐘，帳號與存檔不受影響），防止暴力試密碼。預設未封禁任何裝置。') +
         card('📰 v3558–v3566（2026-12-28）', '・<b>選單整理續</b>：任務指引／信箱／隱藏介面／截圖下載／存檔備份／快捷鍵／地圖探索／快速回城／帳號切角／遊戲指南自「更多」移到<b>設定「⚙️ 系統」列表</b>；生活技能／烹飪／家園種植／領地建設／生活競賽／採集圖鑑自「更多」移到<b>遊樂場「🎣 生活列表」</b>。・<b>稱號字體放大</b>（自己與同屏玩家名牌上方更醒目）。・<b>包月專用稱號 💎 星界貴族</b>：月卡有效期間於稱號收藏裝備，<b>攻速+10%、HP/MP+10%、經驗+5%</b>，月卡到期自動失效（顯示與加成皆停，伺服器驗證月卡到期時間）。') + card('📰 v3554–v3556（2026-12-28）', '・<b>守護神信仰分一般／鑽石</b>：一般守護神上限 <b>1 種</b>，鑽石守護神最多再 <b>8 種</b>、<b>可複選同一位守護神</b>疊加（💎30 起、每格 +20 解鎖，鑽石級加成 ×1.5，伺服器驗證扣鑽；GM 後台可調整上限／價格／加成）。原已選超過名額的守護神選擇保留，解鎖名額後自動生效。・<b>星宮挑戰改鑽石入場</b>：星宮通行證 <b>💎60</b>，購買後 <b>1 小時內無限進出</b> 12 星宮（顯示剩餘時間、有效期間不重複扣鑽，伺服器記錄到期）。・<b>星宮強度升級</b>：BOSS 血攻防提升並有星宮守衛助戰，星輝碎片／星神結晶／套裝掉率與經驗金幣信仰獎勵同步提升。') + card('📰 v3549–v3553（2026-12-28）', '・<b>選單整理</b>：寵物／寵物探險／寵物心情／寵物改名移到<b>設定「🐾 寵物」分頁</b>；裝備養成九項（製作強化／附魔／寶石／分解／圖鑑／換裝預設／倉庫／強化保底／碎片兌換）移到<b>背包「⚔️ 裝備養成」列表</b>；頭頂血條／技能特效／怪物血條／地板掉落／省電／背景音樂／音效／自訂快捷列／線上客服移到<b>設定「⚙️ 系統」列表</b>；公會／公會任務／公會戰／公會捐獻／師徒／師徒任務移到<b>設定「🏰 公會師徒」分頁</b>（連線分流／隊伍組隊／好友密語保留在更多）；幸運轉盤／幸運數字／星象占卜／尋寶羅盤／星塵挖寶移到<b>遊樂場「🎲 小遊戲列表」</b>。功能不變，返回上一頁正常。') + card('📰 v3546–v3548（2026-12-28）', '・<b>經濟規則調整</b>：建立公會 <b>💎300</b>、背包擴充一次 +6 格 <b>💎50</b>、星界月卡 <b>💎300</b>，全部由伺服器驗證扣鑽、餘額不足會提示；商城取消測試鑽石領取。・<b>世界頻道需世界喇叭</b>：發言消耗 📣 世界喇叭 ×1（商城社交分頁 💎12 得 3 個，持有數見背包道具分頁），沒有喇叭無法在世界頻道發言（地圖／隊伍／公會／密語不受影響）。') + card('📰 v3543–v3545（2026-12-28）', '・<b>新手保護</b>：Lv.5 以下未被攻擊的一般怪物只在貼身距離才會主動追擊，不再一進原野就被怪群圍攻；Lv.10 以下開啟地圖／面板時一般怪物暫停攻擊，傳送回城途中不會被打死（BOSS 不受影響）。') + card('📰 v3540–v3542（2026-12-28）', '・<b>龍魂槍師／狂戰士／吟遊詩人／德魯伊施法專用幀</b>：四職業手繪圖集補齊八方向×施法 3 幀（蓄力／舉武器聚光／釋放，槍師龍焰、狂戰怒焰、詩人音符、德魯伊自然之光），達 168 幀規格。九職業施法專用幀全數完成（9/9）。') + card('📰 v3537–v3539（2026-12-28）', '・<b>疾風遊俠／光輝牧師／暗影刺客施法專用幀</b>：三職業手繪圖集補齊八方向×施法 3 幀（蓄力／舉武器聚光／釋放，遊俠風葉、牧師聖光、刺客紫影），達 168 幀規格（已完成聖盾、法師、遊俠、牧師、刺客 5/9 職業，槍師／狂戰／詩人／德魯伊依序補齊）。') + card('📰 v3534–v3536（2026-12-28）', '・<b>世界王排程修復</b>：伺服器在世界王降臨時段內重啟（例如更新部署）不再跳過該場世界王，會立即補降臨，連續攻擊開關可正常使用。') +
         card('📰 v3531–v3533（2026-12-28）', '・<b>星辰法師施法專用幀</b>：手繪圖集補齊八方向×施法 3 幀（蓄力／舉杖聚光／釋放星光），法師達 168 幀規格（已完成聖盾、法師 2/9 職業，其餘依序補齊）。') +
         card('📰 v3528–v3530（2026-12-28）', '・<b>聖盾戰士施法專用幀</b>：手繪圖集補齊八方向×施法 3 幀（蓄力／舉劍聚光／釋放），聖盾達 168 幀規格；其餘八職業施法幀依序補齊中。') +
@@ -22376,7 +22389,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3566; // v3558-v3566 menu moves2 + monthly title // v3554-v3556 guardian tiers + zodiac pass // v3549-v3553 menu moves pet/gear/system/guild/playground // v3546-v3548 economy rules // v3543-v3545 novice protection // v3540-v3542 lancer/berserker/bard/druid cast frames 168 (9/9) // v3537-v3539 ranger/cleric/assassin cast frames 168 (5/9) // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3569; // v3567-v3569 GM device ban + login throttle // v3558-v3566 menu moves2 + monthly title // v3554-v3556 guardian tiers + zodiac pass // v3549-v3553 menu moves pet/gear/system/guild/playground // v3546-v3548 economy rules // v3543-v3545 novice protection // v3540-v3542 lancer/berserker/bard/druid cast frames 168 (9/9) // v3537-v3539 ranger/cleric/assassin cast frames 168 (5/9) // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
@@ -23843,13 +23856,13 @@
         gateMsg('☁️ 正在驗證雲端帳號（伺服器喚醒可能需 30–60 秒）...', '#92400e');
         var res = await fetch('/api/auth/' + (mode === 'register' ? 'register' : 'login'), {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: user, password: pass })
+          body: JSON.stringify({ username: user, password: pass, deviceId: (typeof arDeviceId === 'function' ? arDeviceId() : '') }) // v3567
         });
         var j = await res.json().catch(function () { return {}; });
         if (mode === 'register' && res.status === 409) { // v3280 existing account: auto-login
           setMode('login');
           gateMsg('🔄 此帳號已存在，已自動改為登入…', '#92400e');
-          res = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: user, password: pass }) });
+          res = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: user, password: pass, deviceId: (typeof arDeviceId === 'function' ? arDeviceId() : '') }) });
           j = await res.json().catch(function () { return {}; });
         }
         if (!res.ok || !j.ok || !j.token) {

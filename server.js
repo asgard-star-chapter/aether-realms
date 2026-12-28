@@ -139,6 +139,32 @@ function ipBanned(req) { // v3519 GM IP ban blocks register/login
   const list = serverOpsConfig.bannedIps || [];
   return list.length > 0 && list.includes(clientIp(req));
 }
+function cleanDeviceId(v) { // v3567 client-generated persistent device id (not a hardware fingerprint)
+  const s = String(v || '').trim().toLowerCase().slice(0, 64);
+  return /^[a-z0-9_-]{8,64}$/.test(s) ? s : '';
+}
+function deviceBanned(deviceId) { // v3567 GM device ban blocks register/login
+  const list = serverOpsConfig.bannedDevices || [];
+  return !!deviceId && list.length > 0 && list.includes(deviceId);
+}
+// v3568 login brute-force throttle: 12 failures per IP+username in 10 min -> 5 min lockout (memory only)
+const loginFails = new Map();
+function loginThrottleKey(req, username) { return clientIp(req) + '|' + String(username || '').toLowerCase(); }
+function loginLockedFor(req, username) {
+  const rec = loginFails.get(loginThrottleKey(req, username));
+  if (!rec) return 0;
+  if (rec.lockedUntil > Date.now()) return Math.ceil((rec.lockedUntil - Date.now()) / 1000);
+  if (Date.now() - rec.firstAt > 10 * 60 * 1000) loginFails.delete(loginThrottleKey(req, username));
+  return 0;
+}
+function noteLoginFailure(req, username) {
+  const k = loginThrottleKey(req, username); const now = Date.now();
+  let rec = loginFails.get(k);
+  if (!rec || now - rec.firstAt > 10 * 60 * 1000) rec = { count: 0, firstAt: now, lockedUntil: 0 };
+  rec.count++; if (rec.count >= 12) rec.lockedUntil = now + 5 * 60 * 1000;
+  loginFails.set(k, rec);
+  if (loginFails.size > 5000) { for (const [kk, vv] of loginFails) if (now - vv.firstAt > 10 * 60 * 1000 && vv.lockedUntil < now) loginFails.delete(kk); }
+}
 function maintenanceBlock(username) { // v3512 GM maintenance mode (whitelist may still log in)
   const c = serverOpsConfig;
   if (!c.maintenanceEnabled) return null;
@@ -1409,6 +1435,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const username = normalizeUsername(body.username);
       const password = String(body.password || '');
+      if (deviceBanned(cleanDeviceId(body.deviceId))) { db.recordLoginLog({ username, success: false, reason: 'device_banned', ip: clientIp(req), device: cleanDeviceId(body.deviceId) }); sendJson(res, 403, { ok: false, code: 'DEVICE_BANNED', error: '此裝置已被封禁，無法註冊或登入。如有疑問請聯絡客服。' }); return; } // v3567
       const maintReg = maintenanceBlock(username); // v3512
       if (maintReg) { sendJson(res, 503, { ok: false, code: 'MAINTENANCE', error: '🛠️ ' + maintReg }); return; }
       if (!isValidUsername(username)) { sendJson(res, 400, { ok: false, error: '帳號需為 2～20 字（中英文、數字或底線）' }); return; }
@@ -1429,12 +1456,18 @@ const server = http.createServer(async (req, res) => {
     if (ipBanned(req)) { db.recordLoginLog({ username: '', success: false, reason: 'ip_banned', ip: clientIp(req) }); sendJson(res, 403, { ok: false, code: 'IP_BANNED', error: '此網路位址已被封禁，無法註冊或登入。如有疑問請聯絡客服。' }); return; } // v3519+v3525
     try {
       const body = await readJsonBody(req);
+      const deviceId = cleanDeviceId(body.deviceId); // v3567
+      if (deviceBanned(deviceId)) { db.recordLoginLog({ username: normalizeUsername(body.username), success: false, reason: 'device_banned', ip: clientIp(req), device: deviceId }); sendJson(res, 403, { ok: false, code: 'DEVICE_BANNED', error: '此裝置已被封禁，無法註冊或登入。如有疑問請聯絡客服。' }); return; }
+      const lockSec = loginLockedFor(req, normalizeUsername(body.username)); // v3568
+      if (lockSec > 0) { db.recordLoginLog({ username: normalizeUsername(body.username), success: false, reason: 'login_throttle', ip: clientIp(req), device: deviceId }); sendJson(res, 429, { ok: false, code: 'LOGIN_THROTTLE', error: '登入失敗次數過多，請 ' + Math.ceil(lockSec / 60) + ' 分鐘後再試（帳號與存檔不受影響）。' }); return; }
       const user = await db.findUserByUsername(normalizeUsername(body.username));
       if (!user || !verifyPassword(String(body.password || ''), user.salt, user.hash)) {
-        db.recordLoginLog({ username: normalizeUsername(body.username), success: false, reason: user ? 'bad_password' : 'no_account', ip: clientIp(req) }); // v3525
+        noteLoginFailure(req, normalizeUsername(body.username)); // v3568
+        db.recordLoginLog({ username: normalizeUsername(body.username), success: false, reason: user ? 'bad_password' : 'no_account', ip: clientIp(req), device: deviceId }); // v3525
         sendJson(res, 401, { ok: false, error: '帳號或密碼錯誤' });
         return;
       }
+      loginFails.delete(loginThrottleKey(req, user.username)); // v3568 success clears failures
       const maintLogin = maintenanceBlock(user.username); // v3512 maintenance blocks login (whitelist exempt)
       if (maintLogin) { db.recordLoginLog({ username: user.username, success: false, reason: 'maintenance', ip: clientIp(req) }); sendJson(res, 503, { ok: false, code: 'MAINTENANCE', error: '🛠️ ' + maintLogin }); return; }
       if ((user.bannedUntil || 0) > Date.now()) { // v3487 GM ban blocks login
@@ -1442,7 +1475,7 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 403, { ok: false, error: '此帳號已被封禁至 ' + new Date(user.bannedUntil).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) + (user.banReason ? '，原因：' + user.banReason : '') });
         return;
       }
-      db.recordLoginLog({ username: user.username, success: true, reason: 'login', ip: clientIp(req) }); // v3525
+      db.recordLoginLog({ username: user.username, success: true, reason: 'login', ip: clientIp(req), device: deviceId }); // v3525 v3567
       sendJson(res, 200, { ok: true, token: makeToken(user), user: { id: user.id, username: user.username } });
     } catch { sendJson(res, 500, { ok: false, error: '登入失敗，請稍後再試' }); }
     return;

@@ -226,6 +226,7 @@ function normalizeServerOps(input) { // v3509 GM ops: pet/AI limits, diamond AI 
     maintenanceWhitelist: cleanList(src.maintenanceWhitelist, 50, 40).map(x => x.toLowerCase()),
     chatFilterWords: cleanList(src.chatFilterWords, 100, 20), // v3513 GM chat keyword filter
     bannedIps: cleanList(src.bannedIps, 200, 45).map(x => x.toLowerCase()), // v3519 GM IP ban (admin-only, never sent to players)
+    bannedDevices: cleanList(src.bannedDevices, 200, 64).map(x => x.toLowerCase()), // v3567 GM device ban (admin-only)
     minClientVersion: int(src.minClientVersion, 0, 0, 999999), // v3521 GM forced update floor (0 = off)
     updatedAt: Math.max(0, Math.floor(Number(src.updatedAt) || 0)),
   };
@@ -306,6 +307,7 @@ function createStore(dataDir) {
           CREATE TABLE IF NOT EXISTS gift_codes (code TEXT PRIMARY KEY, reward JSONB NOT NULL, max_uses INT NOT NULL DEFAULT 0, used_count INT NOT NULL DEFAULT 0, expires_at BIGINT NOT NULL DEFAULT 0, disabled BOOLEAN NOT NULL DEFAULT FALSE, created_at BIGINT NOT NULL); -- v3497 gift codes
           CREATE TABLE IF NOT EXISTS server_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at BIGINT NOT NULL); -- v3506 GM rates
           CREATE TABLE IF NOT EXISTS login_logs (id BIGSERIAL PRIMARY KEY, username TEXT NOT NULL DEFAULT '', success BOOLEAN NOT NULL DEFAULT FALSE, reason TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL); -- v3525 login logs
+          ALTER TABLE login_logs ADD COLUMN IF NOT EXISTS device TEXT NOT NULL DEFAULT ''; -- v3567 device id for GM device ban
           CREATE TABLE IF NOT EXISTS player_reports (id BIGSERIAL PRIMARY KEY, reporter_user_id TEXT NOT NULL, reporter_name TEXT NOT NULL DEFAULT '', target_name TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'other', detail TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', gm_note TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL, resolved_at BIGINT NOT NULL DEFAULT 0); -- v3514 player reports
           CREATE TABLE IF NOT EXISTS gift_code_redemptions (code TEXT NOT NULL, user_id TEXT NOT NULL, char_name TEXT NOT NULL DEFAULT '', at BIGINT NOT NULL, PRIMARY KEY (code, user_id)); -- v3497
           CREATE TABLE IF NOT EXISTS seller_payouts (
@@ -783,8 +785,8 @@ function createStore(dataDir) {
           createdAt: Number(r.created_at), resolvedAt: Number(r.resolved_at || 0) }));
       },
       async recordLoginLog(input) { // v3525 login audit (never throws to caller path)
-        try { await pool.query('INSERT INTO login_logs (username, success, reason, ip, created_at) VALUES ($1,$2,$3,$4,$5)',
-          [String(input.username||'').slice(0,64), !!input.success, String(input.reason||'').slice(0,32), String(input.ip||'').slice(0,64), Date.now()]);
+        try { await pool.query('INSERT INTO login_logs (username, success, reason, ip, device, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
+          [String(input.username||'').slice(0,64), !!input.success, String(input.reason||'').slice(0,32), String(input.ip||'').slice(0,64), String(input.device||'').slice(0,64), Date.now()]); // v3567
           await pool.query('DELETE FROM login_logs WHERE id NOT IN (SELECT id FROM login_logs ORDER BY id DESC LIMIT 5000)');
         } catch {}
       },
@@ -794,7 +796,7 @@ function createStore(dataDir) {
         const { rows } = q
           ? await pool.query('SELECT * FROM login_logs WHERE lower(username) LIKE $1 ORDER BY id DESC LIMIT $2', ['%'+q+'%', n])
           : await pool.query('SELECT * FROM login_logs ORDER BY id DESC LIMIT $1', [n]);
-        return rows.map(r => ({ id: String(r.id), username: r.username, success: !!r.success, reason: r.reason, ip: r.ip, createdAt: Number(r.created_at) }));
+        return rows.map(r => ({ id: String(r.id), username: r.username, success: !!r.success, reason: r.reason, ip: r.ip, device: r.device || '', createdAt: Number(r.created_at) })); // v3567
       },
       async adminListTradeLogs(limit = 100) { // v3520 GM trade ledger (read-only)
         const n = Math.min(200, Math.max(1, Math.floor(Number(limit) || 100)));
@@ -1254,7 +1256,7 @@ function createStore(dataDir) {
     async recordLoginLog(input) { // v3525 login audit
       try { loginLogStore.push({ id: String(Date.now().toString(36)+Math.random().toString(36).slice(2,6)),
         username: String(input.username||'').slice(0,64), success: !!input.success,
-        reason: String(input.reason||'').slice(0,32), ip: String(input.ip||'').slice(0,64), createdAt: Date.now() });
+        reason: String(input.reason||'').slice(0,32), ip: String(input.ip||'').slice(0,64), device: String(input.device||'').slice(0,64), createdAt: Date.now() }); // v3567
         if (loginLogStore.length > 5000) loginLogStore.splice(0, loginLogStore.length - 5000);
         writeJsonAtomic(LOGIN_LOGS_FILE, loginLogStore); } catch {}
     },
