@@ -8663,19 +8663,26 @@
   // (cast reuses raised-sword frame; 168-frame spec not yet complete).
   // Lazy-loaded WebP; rig remains fallback while loading / on error /
   // when unequipped (empty hand) / when hair colour is customised.
-  const VG_ATLAS = { img: null, ready: false, failed: false };
+  // v3476 class atlas registry: hand-painted 8-dir x idle4/walk6/attack6/hurt2
+  // = 144 frames per class (cast reuses raised-weapon frame + magic circle).
+  // Style approved by user 2026-12-28; expanding class by class.
+  const CLASS_ATLAS = {
+    vanguard: { src: 'vanguard-atlas.webp?v=3462', hair: ['#f472b6','#f9a8d4','#ec4899'] },
+    mage: { src: 'mage-atlas.webp?v=3476', hair: ['#f472b6','#7c3aed','#6d28d9','#4c1d95','#3b336b'] } // v3476 mage atlas; default pink counts as unset
+  };
   const VG_ATLAS_ROW = { s: 0, sw: 1, w: 2, nw: 3, n: 4, ne: 5, e: 6, se: 7 };
-  function vgAtlasEnsure() {
-    if (VG_ATLAS.img || VG_ATLAS.failed) return;
+  function classAtlasEnsure(clsId) {
+    const A = CLASS_ATLAS[clsId]; if (!A || A.img || A.failed) return A;
     const im = new Image();
-    im.onload = () => { VG_ATLAS.ready = true; };
-    im.onerror = () => { VG_ATLAS.failed = true; };
-    im.src = 'vanguard-atlas.webp?v=3462';
-    VG_ATLAS.img = im;
+    im.onload = () => { A.ready = true; };
+    im.onerror = () => { A.failed = true; };
+    im.src = A.src;
+    A.img = im;
+    return A;
   }
-  function drawVanguardAtlas(c, dir8, action, frame) {
-    vgAtlasEnsure();
-    if (!VG_ATLAS.ready) return false;
+  function drawClassAtlas(c, clsId, dir8, action, frame) {
+    const A = classAtlasEnsure(clsId);
+    if (!A || !A.ready) return false;
     const row = VG_ATLAS_ROW[dir8] ?? 0;
     const col = action === 'attack' ? 10 + Math.min(5, frame)
       : action === 'walk' ? 4 + (frame % 6)
@@ -8695,7 +8702,7 @@
       c.restore();
     }
     c.imageSmoothingEnabled = true;
-    c.drawImage(VG_ATLAS.img, col * 160, row * 160, 160, 160, -39, -71 + bob, 78, 78); // v3463 atlas size matched to NPC scale (was ~2x NPC)
+    c.drawImage(A.img, col * 160, row * 160, 160, 160, -39, -71 + bob, 78, 78); // v3463 atlas size matched to NPC scale (was ~2x NPC)
     c.restore();
     return true;
   }
@@ -9134,8 +9141,9 @@
       const _local = scale >= 1.2 && !_o.remote;
       const _hair = _o.hairColor || (_local ? player.hairColor : null);
       const _hasW = _o.hasWeapon !== undefined ? _o.hasWeapon : (_local ? !!(player.equip && player.equip.weapon) : true);
-      const _atlasOk = clsId === 'vanguard' && _hasW && (!_hair || ['#f472b6','#f9a8d4','#ec4899'].includes(String(_hair).toLowerCase())); // v3461 atlas only when it matches appearance
-      if (_atlasOk && drawVanguardAtlas(c, _d8, _act, _frame)) { c.restore(); return; }
+      const _atlasDef = CLASS_ATLAS[clsId];
+      const _atlasOk = !!_atlasDef && _hasW && (!_hair || _atlasDef.hair.includes(String(_hair).toLowerCase())); // v3461 atlas only when it matches appearance
+      if (_atlasOk && drawClassAtlas(c, clsId, _d8, _act, _frame)) { c.restore(); return; }
       drawVanguardRig(c, _d8, _act, _frame, {
         clsId, // v3412 v3413
         hairStyle: _o.hairStyle || (_local ? player.hairStyle : null),
@@ -21351,6 +21359,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3476–v3478（2026-12-28）', '・<b>星辰法師正式手繪圖集</b>：原創 3.5 頭身深紫長髮星辰法師（尖頂星紋巫師帽、星杖法珠、法書），八方向待機／走路／普攻 6 幀／受傷共 144 幀進遊戲，本地與連線玩家同標準；施法暫用舉杖幀＋魔法陣。聖盾風格經確認後依序擴其他職業，其餘職業仍為程式 rig、尚未完成。') +
         card('📰 v3473–v3475（2026-12-28）', '・修復<b>鎖定後自動攻擊</b>：Tab／R／第一次點怪只鎖定、絕不自動出手（先前鎖定怪在射程內會被自動普攻，待命模式也擋不住）；再點一次怪或按空白鍵才進入交戰，點地面或換鎖定即解除交戰。') +
         card('📰 v3470–v3472（2026-12-28）', '・Tab／R 鎖定立即顯示目標數字血量框，鎖定提示也帶血量（例如 54/54），只鎖定不攻擊一眼可確認。・寵物助戰開關後技能列寵技說明同步更新。・切換 AI「待命不攻擊」時一併暫停自動狩獵與任務自動尋路（任務抵達會自動開狩獵），待命期間不再有自動擊殺來源。') +
         card('📰 v3467–v3469（2026-12-28）', '・修復<b>寵物助戰關閉只停技能、普攻仍自動打怪</b>：關閉後寵物完全不攻擊（拾取不受影響）。・AI 隊友新增<b>「✋ 待命不攻擊」</b>模式（組隊面板切換、隨存檔保存）：只跟隨、不攻擊不放增益，不再搶怪，方便自己練功或驗證戰鬥。') +
@@ -21920,7 +21929,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3475; // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3478; // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
