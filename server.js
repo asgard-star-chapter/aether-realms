@@ -1141,6 +1141,34 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { ok: true, trades: await db.adminListTradeLogs(q.get('limit') || 100) });
         return;
       }
+      if (reqUrl === '/api/admin/anomalies' && req.method === 'GET') { // v3522 anomaly scan (read-only, all roles)
+        const all = await db.adminSearchUsers('', 1000);
+        const alerts = [];
+        const badNum = (v) => v !== undefined && v !== null && !Number.isFinite(Number(v));
+        for (const row of all) {
+          const chars = row.data && Array.isArray(row.data.characters) ? row.data.characters
+            : (row.data && row.data.name ? [row.data] : []);
+          for (const c of chars.filter(Boolean)) {
+            const push = (type, detail) => alerts.push({ username: row.username, name: c.name || '', type, detail });
+            for (const f of ['gold','diamonds','faith','exp','lv'])
+              if (badNum(c[f])) push('nonfinite', f + '=' + String(c[f]).slice(0, 24));
+            if (Number(c.gold) < 0) push('negative', 'gold=' + c.gold);
+            if (Number(c.diamonds) < 0) push('negative', 'diamonds=' + c.diamonds);
+            if (Number(c.gold) > 50000000) push('huge_gold', 'gold=' + Math.floor(Number(c.gold)));
+            if (Number(c.diamonds) > 1000000) push('huge_diamonds', 'diamonds=' + Math.floor(Number(c.diamonds)));
+            if (Number(c.lv) > 300) push('huge_lv', 'lv=' + c.lv);
+            const inv = Array.isArray(c.inventory) ? c.inventory : [];
+            if (inv.length > 400) push('huge_inventory', 'inventory=' + inv.length);
+            const seen = new Set(); let dup = 0;
+            for (const it of inv) { if (!it || it.uid === undefined) continue;
+              const k = String(it.uid); if (seen.has(k)) dup++; seen.add(k); }
+            if (dup) push('dup_uid', 'duplicate item uid x' + dup);
+          }
+        }
+        sendJson(res, 200, { ok: true, anomalies: alerts.slice(0, 200),
+          scannedAccounts: all.length, totalAlerts: alerts.length });
+        return;
+      }
       if (reqUrl === '/api/admin/auctions' && req.method === 'GET') { // v3491 auction monitor
         const list = await db.listAuctions(100);
         sendJson(res, 200, { ok: true, auctions: list.map(a => ({ id: a.id, sellerName: a.sellerName,

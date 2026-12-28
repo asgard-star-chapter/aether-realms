@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1p
 #msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
 small{color:#c9b98a}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3521 · 測試站 m1-test</small></h1> <span id="role"></span>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3524 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -82,6 +82,8 @@ small{color:#c9b98a}
 <button id="btnReports">載入檢舉</button><div id="reports"></div>
 <small>玩家於遊戲內「客服」面板送出；GM／超管可處理或駁回（客服唯讀），操作留審計 report_resolve。</small></div>
 <div class="card"><h2>🧾 交易流水（玩家交易／交易所成交紀錄，唯讀）</h2><button id="btnTrades">載入最近 100 筆</button><div id="trades"></div></div>
+<div class="card"><h2>🕵️ 異常偵測警示（唯讀掃描）</h2><button id="btnAnomalies">掃描存檔異常</button><div id="anomalies"></div>
+<small>掃描：金幣／鑽石／信仰／經驗／等級非數字或負值、金幣&gt;5千萬、鑽石&gt;100萬、等級&gt;300、背包&gt;400 件、裝備編號重複。僅警示不自動處置。</small></div>
 <div class="card"><h2>🏪 交易所監控（上架中）</h2><button id="btnAuc">載入上架商品</button><div id="auctions"></div></div>
 <div class="card"><h2>🎁 禮包碼（超管建立，玩家信箱兌換，每帳號限一次）</h2>
 <input id="giftCode" size="22" placeholder="禮包碼（英數 4-32 字）">
@@ -325,6 +327,14 @@ async function tradesLoad(){ // v3520 trade ledger
     :'<small>目前沒有交易紀錄。</small>';
 }
 $('btnTrades').onclick=()=>tradesLoad().catch(e=>msg(e.message,true));
+async function anomaliesLoad(){ // v3523 anomaly alerts
+  const d=await api('/api/admin/anomalies');
+  $('anomalies').innerHTML='<small>已掃描 '+d.scannedAccounts+' 個帳號，警示 '+d.totalAlerts+' 筆。</small>'+
+    (d.anomalies.length?'<table><tr><th>帳號</th><th>角色</th><th>類型</th><th>詳情</th></tr>'+
+    d.anomalies.map(a=>'<tr><td>'+esc(a.username)+'</td><td>'+esc(a.name)+'</td><td>'+esc(a.type)+'</td><td>'+esc(a.detail)+'</td></tr>').join('')+'</table>'
+    :'<div>✅ 未發現異常存檔。</div>');
+}
+$('btnAnomalies').onclick=()=>anomaliesLoad().catch(e=>msg(e.message,true));
 async function reportsLoad(){
   const d=await api('/api/admin/reports?status='+$('reportStatus').value);
   const cat={cheat:'外掛作弊',harass:'騷擾辱罵',scam:'詐騙',bug:'BUG回報',other:'其他'};
