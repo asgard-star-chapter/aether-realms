@@ -562,6 +562,11 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
         bannedIps: [], minClientVersion: 0 } });
     assert.equal(unbanOps.data.ops.minClientVersion, 0);
     assert.equal((await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789' } })).status, 200);
+    // v3522 anomaly scan: support read ok, no key 403, shape sane
+    const anom = await request('/api/admin/anomalies', { adminKey: 'integration-support-key' });
+    assert.equal(anom.status, 200); assert.ok(Array.isArray(anom.data.anomalies));
+    assert.ok(anom.data.scannedAccounts >= 1); assert.equal(typeof anom.data.totalAlerts, 'number');
+    assert.equal((await request('/api/admin/anomalies')).status, 403);
     const restored = await request('/api/character', { token });
     assert.equal(restored.data.character.characters[0].gold, goldBefore + 100 + 500); // +500 GM adjust v3487
     assert.ok(restored.data.updatedAt > after.data.updatedAt);
