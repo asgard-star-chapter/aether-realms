@@ -27,17 +27,18 @@ async function start(dir, dbUrl) {
   const child = spawn(process.execPath, ['server.js'], {
     cwd: root,
     env: { ...process.env, PORT: String(p), DATA_DIR: dir, DATABASE_URL: dbUrl,
-      PG_SSL: 'false', AUTH_SECRET: 'integration-test-only-not-for-production', ALLOWED_ORIGINS: 'https://allowed.example' },
+      PG_SSL: 'false', AUTH_SECRET: 'integration-test-only-not-for-production', ALLOWED_ORIGINS: 'https://allowed.example', ADMIN_KEY: 'integration-admin-key' },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   let logs = '';
   child.stdout.on('data', d => { logs += d; });
   child.stderr.on('data', d => { logs += d; });
   const base = 'http://127.0.0.1:' + p;
-  async function request(route, { token, body } = {}) {
+  async function request(route, { token, body, adminKey } = {}) {
     const response = await fetch(base + route, {
       method: body === undefined ? 'GET' : 'POST',
       headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(adminKey ? { 'X-Admin-Key': adminKey } : {}),
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(5000)
@@ -340,16 +341,41 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     socket2.ws.close();
     const closed = once(socket.ws, 'close'); socket.ws.close(); await closed; socket = null;
     await server.stop(); server = await start(dir, postgres);
+    // v3487 GM backend: no key / wrong key rejected, right key works, ban blocks login, adjust + audit.
+    assert.equal((await request('/api/admin/overview')).status, 403);
+    assert.equal((await request('/api/admin/overview', { adminKey: 'wrong' })).status, 403);
+    const ov = await request('/api/admin/overview', { adminKey: 'integration-admin-key' });
+    assert.equal(ov.status, 200); assert.ok(ov.data.stats.accounts >= 2);
+    const found = await request('/api/admin/users?q=' + encodeURIComponent(user), { adminKey: 'integration-admin-key' });
+    assert.equal(found.data.users.length, 1);
+    assert.equal(found.data.users[0].characters[0].name, '銀月奧丁');
+    assert.ok(!JSON.stringify(found.data).includes('salt'));
+    const targetId = found.data.users[0].id;
+    const goldNow = found.data.users[0].characters[0].gold;
+    const adj = await request('/api/admin/adjust', { adminKey: 'integration-admin-key',
+      body: { userId: targetId, charName: '銀月奧丁', patch: { goldDelta: 500, diamonds: 30 } } });
+    assert.equal(adj.status, 200); assert.equal(adj.data.character.gold, goldNow + 500);
+    assert.equal(adj.data.character.diamonds, 30);
+    assert.equal((await request('/api/admin/ban', { adminKey: 'integration-admin-key',
+      body: { userId: targetId, days: 1, reason: '整合測試' } })).status, 200);
+    const bannedLogin = await request('/api/auth/login', { body: { username: user, password: 'new-pass-456' } });
+    assert.equal(bannedLogin.status, 403); assert.match(bannedLogin.data.error, /封禁/);
+    assert.equal((await request('/api/admin/ban', { adminKey: 'integration-admin-key',
+      body: { userId: targetId, days: 0, reason: '' } })).status, 200);
+    assert.equal((await request('/api/auth/login', { body: { username: user, password: 'new-pass-456' } })).status, 200);
+    const audit = await request('/api/admin/audit', { adminKey: 'integration-admin-key' });
+    assert.ok(audit.data.entries.some(e => e.action === 'adjust'));
+    assert.ok(audit.data.entries.some(e => e.action === 'ban'));
     const restored = await request('/api/character', { token });
-    assert.equal(restored.data.character.characters[0].gold, goldBefore + 100);
+    assert.equal(restored.data.character.characters[0].gold, goldBefore + 100 + 500); // +500 GM adjust v3487
     assert.ok(restored.data.updatedAt > after.data.updatedAt);
     if (postgres) {
       pool = new Pool({ connectionString: postgres, ssl: false });
       const history = await pool.query('SELECT h.data FROM character_save_history h JOIN users u ON u.id=h.user_id WHERE u.username=$1 ORDER BY h.id', [user]);
-      assert.deepEqual(history.rows.map(x => x.data.characters[0].gold), [120,612]);
+      assert.deepEqual(history.rows.map(x => x.data.characters[0].gold), [120,612,goldBefore + 100]);
     } else {
       const data = JSON.parse(fs.readFileSync(path.join(dir,'character_save_history.json'),'utf8'));
-      assert.deepEqual(Object.values(data)[0].map(x => x.data.characters[0].gold), [120,612]);
+      assert.deepEqual(Object.values(data)[0].map(x => x.data.characters[0].gold), [120,612,goldBefore + 100]);
     }
   } finally {
     if (socket) socket.ws.terminate();
