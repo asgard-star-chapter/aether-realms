@@ -329,9 +329,18 @@ async function saveCharSafe(userId, data, expectedUpdatedAt) {
     // a client roster save must not forge/extend them. Preserve cloud values per character.
     const prevByName = new Map();
     for (const c of rosterOf(prev && prev.data)) { const k = nameKey(c && c.name); if (k && !prevByName.has(k)) prevByName.set(k, c); }
+    // v3621 immutable characterId: server-owned identity per character.
+    // Assigned once (migration for legacy saves), preserved across saves;
+    // a client-forged/changed/duplicated id is reverted or re-issued, so
+    // session ownership keys on accountId+characterId, not just the name.
+    const usedCharIds = new Set();
     for (const c of rosterOf(data)) {
       if (!c || typeof c !== 'object') continue;
       const pc = prevByName.get(nameKey(c.name));
+      const _prevId = pc && /^char_[0-9a-f]{16,}$/.test(String(pc.characterId || '')) ? pc.characterId : '';
+      if (_prevId && !usedCharIds.has(_prevId)) c.characterId = _prevId;
+      else { let _nid; do { _nid = 'char_' + crypto.randomBytes(12).toString('hex'); } while (usedCharIds.has(_nid)); c.characterId = _nid; }
+      usedCharIds.add(c.characterId);
       const prevUntil = pc && pc.monthlyCard ? Math.max(0, Number(pc.monthlyCard.until) || 0) : 0;
       if (c.monthlyCard && typeof c.monthlyCard === 'object') c.monthlyCard = { until: prevUntil, lastClaim: typeof c.monthlyCard.lastClaim === 'string' ? c.monthlyCard.lastClaim.slice(0, 16) : '' };
       else if (prevUntil) c.monthlyCard = { until: prevUntil, lastClaim: (pc.monthlyCard && pc.monthlyCard.lastClaim) || '' };
@@ -358,6 +367,10 @@ async function saveCharSafe(userId, data, expectedUpdatedAt) {
         else if (pc && AURA_BY_ID[pc.auraId] && auraAllowed(AURA_BY_ID[pc.auraId], c.diamondSpentTotal, AURA_BY_ID[_gfId] || '')) { c.auraId = pc.auraId; c.auraColor = AURA_BY_ID[pc.auraId]; }
         else { c.auraId = 'none'; c.auraColor = ''; }
       }
+    }
+    if (data.save && typeof data.save === 'object') { // v3621 keep active-char copy in sync
+      const _sc = rosterOf(data).find(c => c && nameKey(c.name) === nameKey(data.save.name));
+      if (_sc) data.save.characterId = _sc.characterId;
     }
   }
   return db.saveCharacter(userId, data, expectedUpdatedAt);
@@ -400,6 +413,7 @@ async function refreshVerifiedLv(p) {
     const _mine = rosterCharsOf(rec && rec.data).find(c => String(c && c.name || '').trim().toLowerCase() === String(p.name || '').trim().toLowerCase());
     p.monthlyUntil = _mine && _mine.monthlyCard ? Math.max(0, Number(_mine.monthlyCard.until) || 0) : 0; // v3564 verified monthly expiry
     p.diamondSpentTotal = _mine ? Math.max(0, Math.floor(Number(_mine.diamondSpentTotal) || 0)) : 0; // v3589 verified cumulative spend
+    p.characterId = _mine && /^char_[0-9a-f]{16,}$/.test(String(_mine.characterId || '')) ? _mine.characterId : (p.characterId || null); // v3621 immutable identity from cloud save
     p.grandfatherAura = _mine ? (AURA_BY_ID[_mine.auraGrandfatherId] || (AURA_TIERS[String(_mine.auraColor || '').toLowerCase()] ? String(_mine.auraColor).toLowerCase() : '')) : ''; // v3603 retained pre-gate aura
   } catch { /* keep previous verifiedLv; cap falls back to Lv.1 */ }
 }
@@ -482,15 +496,16 @@ const stalls = new Map(); // accountId -> {stallName, sellerName} online player 
 // the current sessionId while a session is active for that character.
 const activeCharSessions = new Map();
 function charSessionKey(accountId, name) { return String(accountId) + '|' + String(name || '').trim().toLowerCase(); }
+function charSessionKeyById(accountId, characterId) { return String(accountId) + '|id:' + String(characterId || ''); } // v3621
 function removePlayer(p, reason) {
   if (!p || players.get(p.id) !== p) return;
   const tid = playerTrade.get(p.id);
   if (tid) closeTrade(tid, reason || `${p.name} 已離線，交易自動取消`);
   leaveParty(p);
   players.delete(p.id);
-  if (p.sessionKey) {
-    const cur = activeCharSessions.get(p.sessionKey);
-    if (cur && cur.playerId === p.id) activeCharSessions.delete(p.sessionKey);
+  for (const _k of (p.sessionKeys || (p.sessionKey ? [p.sessionKey] : []))) { // v3621 name+id keys
+    const cur = activeCharSessions.get(_k);
+    if (cur && cur.playerId === p.id) activeCharSessions.delete(_k);
   }
   if (p.accountId && stalls.has(p.accountId) && ![...players.values()].some(q => q.accountId === p.accountId)) stalls.delete(p.accountId);
   broadcastRoom(p.roomKey, { type: 'playerLeave', id: p.id });
@@ -499,13 +514,18 @@ function removePlayer(p, reason) {
 }
 function claimCharSession(p) {
   if (!p || !p.accountId) return null;
-  const key = charSessionKey(p.accountId, p.name);
-  const prev = activeCharSessions.get(key);
-  p.sessionKey = key;
+  // v3621 register BOTH the name key and (when known) the immutable
+  // characterId key, so a rename/forged-name payload cannot split identity.
+  const keys = [charSessionKey(p.accountId, p.name)];
+  if (p.characterId) keys.push(charSessionKeyById(p.accountId, p.characterId));
+  const prevIds = new Set();
+  for (const k of keys) { const prev = activeCharSessions.get(k); if (prev && prev.playerId !== p.id) prevIds.add(prev.playerId); }
+  p.sessionKeys = keys;
+  p.sessionKey = keys[keys.length - 1];
   p.sessionId = crypto.randomBytes(16).toString('hex');
-  activeCharSessions.set(key, { playerId: p.id, sessionId: p.sessionId });
-  if (prev && prev.playerId !== p.id) {
-    const old = players.get(prev.playerId);
+  for (const k of keys) activeCharSessions.set(k, { playerId: p.id, sessionId: p.sessionId });
+  for (const prevId of prevIds) {
+    const old = players.get(prevId);
     if (old && old.accountId === p.accountId) {
       old.replaced = true;
       send(old.ws, { type: 'sessionReplaced', code: 'SESSION_REPLACED', message: '此角色已在其他裝置或分頁登入，本連線已結束。同一角色同時只能由一個連線遊玩。' });
@@ -515,11 +535,29 @@ function claimCharSession(p) {
   }
   return p.sessionId;
 }
+function registerCharIdKey(p) { // v3621 after first save assigns an id mid-session
+  if (!p || !p.accountId || !p.characterId || !p.sessionId) return;
+  const k = charSessionKeyById(p.accountId, p.characterId);
+  const cur = activeCharSessions.get(k);
+  if (!cur || cur.playerId === p.id) { activeCharSessions.set(k, { playerId: p.id, sessionId: p.sessionId }); if (!p.sessionKeys) p.sessionKeys = []; if (!p.sessionKeys.includes(k)) p.sessionKeys.push(k); }
+}
 function isCurrentCharSession(p) {
   if (!p || p.replaced) return false;
   if (!p.accountId) return true;
-  const cur = activeCharSessions.get(p.sessionKey || charSessionKey(p.accountId, p.name));
-  return !!cur && cur.playerId === p.id && cur.sessionId === p.sessionId;
+  const keys = p.sessionKeys && p.sessionKeys.length ? p.sessionKeys : [charSessionKey(p.accountId, p.name)];
+  return keys.some(k => { const cur = activeCharSessions.get(k); return !!cur && cur.playerId === p.id && cur.sessionId === p.sessionId; });
+}
+// v3624 roster-save gate shared by HTTP + WS: every character carried by the
+// payload (by name AND characterId) must belong to the saving session.
+function rosterSaveBlockedByOtherSession(accountId, data, ownPlayerId, sessionId) {
+  const names = new Set(), ids = new Set();
+  const addName = n => { const t = String(n || '').trim(); if (t) names.add(t); };
+  const addId = i => { const t = String(i || '').trim(); if (/^char_[0-9a-f]{16,}$/.test(t)) ids.add(t); };
+  addName(data?.save?.name); addName(data?.name); addId(data?.save?.characterId); addId(data?.characterId);
+  if (Array.isArray(data?.characters)) for (const c of data.characters) { addName(c?.name); addId(c?.characterId); }
+  for (const n of names) { const s = activeCharSessions.get(charSessionKey(accountId, n)); if (s && s.playerId !== ownPlayerId && String(sessionId || '') !== s.sessionId) return true; }
+  for (const i of ids) { const s = activeCharSessions.get(charSessionKeyById(accountId, i)); if (s && s.playerId !== ownPlayerId && String(sessionId || '') !== s.sessionId) return true; }
+  return false;
 }
 const partyRecruits = new Map(); // partyId -> {partyId, leaderId, leaderName, title, minLv, mapId, channel, expiresAt} (v3076)
 function enrichListings(listings) {
@@ -1618,20 +1656,18 @@ const server = http.createServer(async (req, res) => {
       // the client-declared active name. Omitting/renaming activeCharName
       // (or pointing data.save at an alt) must not bypass the session gate,
       // because a roster save overwrites every character it carries.
-      const _names = new Set();
-      const _addName = n => { const t = String(n || '').trim(); if (t) _names.add(t); };
-      _addName(body.activeCharName); _addName(body.data?.save?.name); _addName(body.data?.name);
-      if (Array.isArray(body.data?.characters)) for (const c of body.data.characters) _addName(c?.name);
-      for (const _n of _names) {
-        const _sess = activeCharSessions.get(charSessionKey(auth.uid, _n));
-        if (_sess && String(body.sessionId || '') !== _sess.sessionId) {
-          sendJson(res, 409, { ok: false, code: 'SESSION_REPLACED', error: '此角色已在其他裝置或分頁遊玩，本連線的存檔已被拒絕，以免覆蓋目前進度。' });
-          return;
-        }
+      const _probe = JSON.parse(JSON.stringify(body.data || {}));
+      if (body.activeCharName) { _probe.save = _probe.save || {}; _probe.save.name = _probe.save.name || body.activeCharName; }
+      if (body.activeCharId) { _probe.save = _probe.save || {}; _probe.save.characterId = _probe.save.characterId || body.activeCharId; }
+      if (rosterSaveBlockedByOtherSession(auth.uid, _probe, null, body.sessionId)) { // v3621/v3624 name+id gate
+        sendJson(res, 409, { ok: false, code: 'SESSION_REPLACED', error: '此角色已在其他裝置或分頁遊玩，本連線的存檔已被拒絕，以免覆蓋目前進度。' });
+        return;
       }
       const updatedAt = await saveCharSafe(auth.uid, body.data, body.expectedUpdatedAt);
       if (!updatedAt) { sendJson(res, 400, { ok: false, error: '存檔資料無效或超過大小上限' }); return; }
-      sendJson(res, 200, { ok: true, updatedAt });
+      const characterIds = (Array.isArray(body.data?.characters) ? body.data.characters : [])
+        .filter(c => c && c.name && c.characterId).map(c => ({ name: c.name, characterId: c.characterId })); // v3621
+      sendJson(res, 200, { ok: true, updatedAt, characterIds });
     } catch (e) {
       if (e.code === 'NAME_TAKEN') sendJson(res, 409, { ok: false, code: e.code, error: `角色名稱「${e.charName || ''}」已被使用，請換一個名字再建立` });
       else if (e.code === 'SAVE_CONFLICT') sendJson(res, 409, { ok: false, code: e.code, reason: e.message, error: '雲端存檔衝突（' + e.message + '），原有資料未被覆蓋' }); // v3424 reason detail
@@ -1685,11 +1721,12 @@ wss.on('connection', (ws) => {
       const _sameWs = players.get(id);
       if (_sameWs) removePlayer(_sameWs); // v3597 re-join on one socket (channel/character switch) leaves no ghost
       players.set(id, p);
-      if (auth) claimCharSession(p); // v3597 newest login of this character replaces any older connection
-      if (auth) { await refreshVerifiedLv(p); // v3293
+      if (auth) { await refreshVerifiedLv(p); // v3293 + v3621 characterId before claiming session
         try { const u = await db.findUserByUsername(auth.un); p.mutedUntil = u ? (u.mutedUntil || 0) : 0; } catch { p.mutedUntil = 0; } } // v3490
+      if (players.get(id) !== p) return; // replaced while verifying identity
+      if (auth) claimCharSession(p); // v3597 newest login of this character replaces any older connection
       sendRoomSnapshot(p, true);
-      if (auth) send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un }, sessionId: p.sessionId || null });
+      if (auth) send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un }, sessionId: p.sessionId || null, characterId: p.characterId || null });
       broadcastRoom(roomKey, { type: 'playerJoin', player: publicState(p) }, id);
       broadcastChannels();
       return;
@@ -1707,17 +1744,26 @@ wss.on('connection', (ws) => {
       const auth = verifyToken(msg.token);
       if (!auth) { send(ws, { type: 'error', message: '登入狀態已失效，請重新登入' }); return; }
       p.accountId = auth.uid; p.username = auth.un;
+      await refreshVerifiedLv(p); // v3293 + v3621 identity first
       claimCharSession(p); // v3597
-      await refreshVerifiedLv(p); // v3293
       try { const u = await db.findUserByUsername(auth.un); p.mutedUntil = u ? (u.mutedUntil || 0) : 0; } catch {} // v3490
-      send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un }, sessionId: p.sessionId || null });
+      send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un }, sessionId: p.sessionId || null, characterId: p.characterId || null });
       return;
     }
     if (msg.type === 'save_char') {
       if (!p.accountId) { send(ws, { type: 'error', message: '請先登入帳號再進行雲端存檔' }); return; }
+      // v3624 a roster save from this character must not overwrite an alt
+      // that is actively played by another connection of the same account.
+      if (rosterSaveBlockedByOtherSession(p.accountId, msg.data, p.id, p.sessionId)) {
+        send(ws, { type: 'error', code: 'SESSION_REPLACED', message: '名單中有角色正在其他連線遊玩，本次存檔已被拒絕，以免覆蓋其進度。' });
+        return;
+      }
       try {
         const updatedAt = await saveCharSafe(p.accountId, msg.data, msg.expectedUpdatedAt);
-        if (updatedAt) { p.verifiedLv = Math.max(p.verifiedLv || 1, verifiedLvFromData(msg.data, p.name)); send(ws, { type: 'charSaved', updatedAt }); } // v3293 level-ups raise cap after save
+        if (updatedAt) { p.verifiedLv = Math.max(p.verifiedLv || 1, verifiedLvFromData(msg.data, p.name));
+          const _mine2 = rosterCharsOf(msg.data).find(c => c && String(c.name || '').trim().toLowerCase() === String(p.name || '').trim().toLowerCase());
+          if (_mine2 && _mine2.characterId) { p.characterId = _mine2.characterId; registerCharIdKey(p); } // v3621
+          send(ws, { type: 'charSaved', updatedAt, characterId: p.characterId || null }); } // v3293 level-ups raise cap after save
         else send(ws, { type: 'error', message: '雲端存檔失敗（資料格式無效）' });
       } catch (e) { send(ws, { type: 'error', code: (e.code === 'SAVE_CONFLICT' || e.code === 'NAME_TAKEN') ? e.code : undefined, message: e.code === 'NAME_TAKEN' ? `角色名稱「${e.charName || ''}」已被使用，請換一個名字再建立` : e.code === 'SAVE_CONFLICT' ? '雲端存檔衝突，請重新登入，原有資料未被覆蓋' : '資料庫寫入失敗，請稍後再試' }); }
       return;
