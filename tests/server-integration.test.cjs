@@ -27,7 +27,7 @@ async function start(dir, dbUrl) {
   const child = spawn(process.execPath, ['server.js'], {
     cwd: root,
     env: { ...process.env, PORT: String(p), DATA_DIR: dir, DATABASE_URL: dbUrl,
-      PG_SSL: 'false', AUTH_SECRET: 'integration-test-only-not-for-production', ALLOWED_ORIGINS: 'https://allowed.example', ADMIN_KEY: 'integration-admin-key' },
+      PG_SSL: 'false', AUTH_SECRET: 'integration-test-only-not-for-production', ALLOWED_ORIGINS: 'https://allowed.example', ADMIN_KEY: 'integration-admin-key', GM_KEY: 'integration-gm-key', SUPPORT_KEY: 'integration-support-key' },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   let logs = '';
@@ -401,6 +401,18 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     assert.equal((await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789' } })).status, 200);
     const audit2 = await request('/api/admin/audit', { adminKey: 'integration-admin-key' });
     assert.ok(!JSON.stringify(audit2.data).includes('gm-reset-789'));
+    // v3493-v3495 roles + analytics (delete-character tested on throwaway account below)
+    const supOv = await request('/api/admin/overview', { adminKey: 'integration-support-key' });
+    assert.equal(supOv.status, 200); assert.equal(supOv.data.role, 'support');
+    assert.equal((await request('/api/admin/announce', { adminKey: 'integration-support-key', body: { text: 'x' } })).status, 403);
+    const gmOv = await request('/api/admin/overview', { adminKey: 'integration-gm-key' });
+    assert.equal(gmOv.data.role, 'gm');
+    assert.equal((await request('/api/admin/ban', { adminKey: 'integration-gm-key', body: { userId: targetId, days: 1 } })).status, 403);
+    assert.equal((await request('/api/admin/mute', { adminKey: 'integration-gm-key', body: { userId: targetId, hours: 0 } })).status, 200);
+    const analytics = await request('/api/admin/analytics', { adminKey: 'integration-support-key' });
+    assert.equal(analytics.status, 200);
+    assert.ok(analytics.data.analytics.lvBuckets);
+    assert.ok(Array.isArray(analytics.data.analytics.topGold));
     const restored = await request('/api/character', { token });
     assert.equal(restored.data.character.characters[0].gold, goldBefore + 100 + 500); // +500 GM adjust v3487
     assert.ok(restored.data.updatedAt > after.data.updatedAt);
