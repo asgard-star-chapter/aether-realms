@@ -119,6 +119,18 @@ function buildGmMail(input) { // v3489 GM grant: whitelist + clamp everything, n
   if (!mail.gold && !mail.diamonds && !mail.faith && !mail.potHp && !mail.potMp && !mail.item) throw new Error('發放內容不可全為空');
   return mail;
 }
+
+function normalizeGiftCode(code) { // v3497 gift codes
+  const c = String(code || '').trim().toUpperCase();
+  if (!/^[A-Z0-9][A-Z0-9_-]{3,31}$/.test(c)) throw new Error('禮包碼需為 4-32 字英數/底線/連字號');
+  return c;
+}
+function buildGiftReward(input) { // v3497 validate via buildGmMail whitelist/clamp, store plain reward
+  const mail = buildGmMail({ ...(input || {}), title: (input && input.title) || '禮包碼獎勵' });
+  return { title: mail.title, body: mail.body, gold: mail.gold, diamonds: mail.diamonds,
+    faith: mail.faith, potHp: mail.potHp, potMp: mail.potMp,
+    item: (input && input.item) ? input.item : null };
+}
 function createStore(dataDir) {
   const databaseUrl = String(process.env.DATABASE_URL || '').trim();
   const usePg = databaseUrl.length > 0;
@@ -192,6 +204,8 @@ function createStore(dataDir) {
           ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_reason TEXT NOT NULL DEFAULT ''; -- v3486 GM ban
           ALTER TABLE users ADD COLUMN IF NOT EXISTS muted_until BIGINT NOT NULL DEFAULT 0; -- v3490 GM mute
           CREATE TABLE IF NOT EXISTS admin_audit (id BIGSERIAL PRIMARY KEY, action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', detail JSONB NOT NULL DEFAULT '{}', created_at BIGINT NOT NULL); -- v3486 GM audit
+          CREATE TABLE IF NOT EXISTS gift_codes (code TEXT PRIMARY KEY, reward JSONB NOT NULL, max_uses INT NOT NULL DEFAULT 0, used_count INT NOT NULL DEFAULT 0, expires_at BIGINT NOT NULL DEFAULT 0, disabled BOOLEAN NOT NULL DEFAULT FALSE, created_at BIGINT NOT NULL); -- v3497 gift codes
+          CREATE TABLE IF NOT EXISTS gift_code_redemptions (code TEXT NOT NULL, user_id TEXT NOT NULL, char_name TEXT NOT NULL DEFAULT '', at BIGINT NOT NULL, PRIMARY KEY (code, user_id)); -- v3497
           CREATE TABLE IF NOT EXISTS seller_payouts (
             seller_id TEXT PRIMARY KEY,
             gold BIGINT NOT NULL DEFAULT 0,
@@ -561,6 +575,57 @@ function createStore(dataDir) {
           return { before, after: { lv: char.lv, exp: char.exp, gold: char.gold, diamonds: char.diamonds, faith: char.faith }, updatedAt };
         });
       },
+      async adminCreateGiftCode(input) { // v3497 gift codes (super only at route)
+        const code = normalizeGiftCode(input && input.code);
+        const reward = buildGiftReward(input && input.reward);
+        const maxUses = Math.min(100000, Math.max(0, Math.floor(Number(input && input.maxUses) || 0)));
+        const expiresAt = Math.max(0, Math.floor(Number(input && input.expiresAt) || 0));
+        try {
+          await pool.query('INSERT INTO gift_codes (code, reward, max_uses, used_count, expires_at, disabled, created_at) VALUES ($1,$2::jsonb,$3,0,$4,FALSE,$5)',
+            [code, JSON.stringify(reward), maxUses, expiresAt, Date.now()]);
+        } catch (e) { if (e && e.code === '23505') throw new Error('禮包碼已存在'); throw e; }
+        return { code, reward, maxUses, usedCount: 0, expiresAt, disabled: false };
+      },
+      async adminListGiftCodes() { // v3497
+        const { rows } = await pool.query('SELECT code, reward, max_uses, used_count, expires_at, disabled, created_at FROM gift_codes ORDER BY created_at DESC LIMIT 200');
+        return rows.map(r => ({ code: r.code, reward: r.reward, maxUses: r.max_uses, usedCount: r.used_count,
+          expiresAt: Number(r.expires_at) || 0, disabled: !!r.disabled, createdAt: Number(r.created_at) }));
+      },
+      async adminDisableGiftCode(codeInput) { // v3497
+        const code = normalizeGiftCode(codeInput);
+        const r = await pool.query('UPDATE gift_codes SET disabled = TRUE WHERE code = $1', [code]);
+        if (!r.rowCount) throw new Error('禮包碼不存在');
+        return { code, disabled: true };
+      },
+      async redeemGiftCode(userId, charName, codeInput) { // v3497 atomic: one per account, mail reward
+        const code = normalizeGiftCode(codeInput);
+        return this.runInTransaction(async (client) => {
+          const { rows } = await client.query('SELECT code, reward, max_uses, used_count, expires_at, disabled FROM gift_codes WHERE code = $1 FOR UPDATE', [code]);
+          if (!rows.length) throw new Error('禮包碼不存在');
+          const g = rows[0];
+          if (g.disabled) throw new Error('此禮包碼已停用');
+          if (Number(g.expires_at) > 0 && Number(g.expires_at) < Date.now()) throw new Error('此禮包碼已過期');
+          if (g.max_uses > 0 && g.used_count >= g.max_uses) throw new Error('此禮包碼已兌換完畢');
+          const dup = await client.query('SELECT code FROM gift_code_redemptions WHERE code = $1 AND user_id = $2', [code, userId]);
+          if (dup.rows.length) throw new Error('此帳號已兌換過此禮包碼');
+          const mail = buildGmMail({ ...(g.reward || {}), title: (g.reward && g.reward.title) || '禮包碼獎勵' });
+          const { rows: crows } = await client.query('SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [userId]);
+          if (!crows.length) throw new Error('此帳號尚無雲端存檔');
+          const data = crows[0].data; const prevAt = Number(crows[0].updated_at);
+          const char = pickChar(data, charName);
+          if (!char || (charName && char.name !== charName)) throw new Error('找不到角色：' + charName);
+          if (!Array.isArray(char.gmMail)) char.gmMail = [];
+          char.gmMail = [...char.gmMail.slice(-49), mail]; syncMirror(data, char);
+          const updatedAt = Math.max(Date.now(), prevAt + 1);
+          await client.query('INSERT INTO character_save_history (user_id, data, updated_at, archived_at) VALUES ($1,$2::jsonb,$3,$4)',
+            [userId, JSON.stringify(crows[0].data), prevAt, updatedAt]);
+          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1',
+            [userId, JSON.stringify(data), updatedAt]);
+          await client.query('INSERT INTO gift_code_redemptions (code, user_id, char_name, at) VALUES ($1,$2,$3,$4)', [code, userId, char.name, Date.now()]);
+          await client.query('UPDATE gift_codes SET used_count = used_count + 1 WHERE code = $1', [code]);
+          return { code, mail, updatedAt };
+        });
+      },
       async getCounts() {
         const [uRes, cRes, tRes] = await Promise.all([
           pool.query('SELECT COUNT(*)::int AS cnt FROM users'),
@@ -588,6 +653,7 @@ function createStore(dataDir) {
   const PAYOUTS_FILE = path.join(dataDir, 'payouts.json');
   const GUILDS_FILE = path.join(dataDir, 'guilds.json');
   const AUDIT_FILE = path.join(dataDir, 'admin_audit.json'); // v3486 GM
+  const GIFT_FILE = path.join(dataDir, 'gift_codes.json'); // v3497 gift codes
 
   function ensureDir() {
     if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
@@ -614,6 +680,8 @@ function createStore(dataDir) {
   const auctions = readJson(AUCTIONS_FILE, []);
   const payouts = readJson(PAYOUTS_FILE, {});
   const auditLog = readJson(AUDIT_FILE, []); // v3486 GM
+  const giftStore = readJson(GIFT_FILE, { codes: {}, redemptions: [] }); // v3497
+  if (!giftStore.codes) giftStore.codes = {}; if (!Array.isArray(giftStore.redemptions)) giftStore.redemptions = [];
 
   return {
     mode: 'json',
@@ -881,6 +949,50 @@ function createStore(dataDir) {
       const next = { ...characters, [userId]: { data, updatedAt } };
       writeJsonAtomic(CHARS_FILE, next); characters[userId] = next[userId];
       return { before, after: { lv: char.lv, exp: char.exp, gold: char.gold, diamonds: char.diamonds, faith: char.faith }, updatedAt };
+    },
+    async adminCreateGiftCode(input) { // v3497 gift codes
+      const code = normalizeGiftCode(input && input.code);
+      if (giftStore.codes[code]) throw new Error('禮包碼已存在');
+      const entry = { code, reward: buildGiftReward(input && input.reward),
+        maxUses: Math.min(100000, Math.max(0, Math.floor(Number(input && input.maxUses) || 0))),
+        usedCount: 0, expiresAt: Math.max(0, Math.floor(Number(input && input.expiresAt) || 0)),
+        disabled: false, createdAt: Date.now() };
+      giftStore.codes[code] = entry; writeJsonAtomic(GIFT_FILE, giftStore);
+      return entry;
+    },
+    async adminListGiftCodes() { // v3497
+      return Object.values(giftStore.codes).sort((a, b) => b.createdAt - a.createdAt).slice(0, 200);
+    },
+    async adminDisableGiftCode(codeInput) { // v3497
+      const code = normalizeGiftCode(codeInput);
+      if (!giftStore.codes[code]) throw new Error('禮包碼不存在');
+      giftStore.codes[code].disabled = true; writeJsonAtomic(GIFT_FILE, giftStore);
+      return { code, disabled: true };
+    },
+    async redeemGiftCode(userId, charName, codeInput) { // v3497 one per account, mail reward
+      const code = normalizeGiftCode(codeInput);
+      const g = giftStore.codes[code];
+      if (!g) throw new Error('禮包碼不存在');
+      if (g.disabled) throw new Error('此禮包碼已停用');
+      if (g.expiresAt > 0 && g.expiresAt < Date.now()) throw new Error('此禮包碼已過期');
+      if (g.maxUses > 0 && g.usedCount >= g.maxUses) throw new Error('此禮包碼已兌換完畢');
+      if (giftStore.redemptions.some(r => r.code === code && r.userId === userId)) throw new Error('此帳號已兌換過此禮包碼');
+      const mail = buildGmMail({ ...(g.reward || {}), title: (g.reward && g.reward.title) || '禮包碼獎勵' });
+      const prev = characters[userId];
+      if (!prev) throw new Error('此帳號尚無雲端存檔');
+      const data = JSON.parse(JSON.stringify(prev.data));
+      const char = pickChar(data, charName);
+      if (!char || (charName && char.name !== charName)) throw new Error('找不到角色：' + charName);
+      if (!Array.isArray(char.gmMail)) char.gmMail = [];
+      char.gmMail = [...char.gmMail.slice(-49), mail]; syncMirror(data, char);
+      const updatedAt = Math.max(Date.now(), (prev.updatedAt || 0) + 1);
+      const records = [...(history[userId] || []), { ...prev, archivedAt: updatedAt }].slice(-100);
+      writeJsonAtomic(HISTORY_FILE, { ...history, [userId]: records }); history[userId] = records;
+      const next = { ...characters, [userId]: { data, updatedAt } };
+      writeJsonAtomic(CHARS_FILE, next); characters[userId] = next[userId];
+      g.usedCount++; giftStore.redemptions.push({ code, userId, charName: char.name, at: Date.now() });
+      writeJsonAtomic(GIFT_FILE, giftStore);
+      return { code, mail, updatedAt };
     },
     async getCounts() {
       return {

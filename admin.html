@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1p
 #msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
 small{color:#c9b98a}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3495 · 測試站 m1-test</small></h1> <span id="role"></span>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3499 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -36,8 +36,17 @@ small{color:#c9b98a}
 <div class="card"><h2>📈 數據分析</h2><button id="btnAnalytics">載入分析</button><div id="analytics"></div>
 <small>等級分布／職業分布／近 7 天新帳號／金幣前十（取樣最近 1000 帳號）。權限分級：ADMIN_KEY=超管（全部）、GM_KEY=GM（發放/禁言/踢人/公告）、SUPPORT_KEY=客服唯讀；未設定對應環境變數即停用該級。</small></div>
 <div class="card"><h2>🏪 交易所監控（上架中）</h2><button id="btnAuc">載入上架商品</button><div id="auctions"></div></div>
+<div class="card"><h2>🎁 禮包碼（超管建立，玩家信箱兌換，每帳號限一次）</h2>
+<input id="giftCode" size="22" placeholder="禮包碼（英數 4-32 字）">
+<input id="giftGold" type="number" min="0" placeholder="金幣" style="width:90px">
+<input id="giftDia" type="number" min="0" placeholder="鑽石" style="width:80px">
+<input id="giftFaith" type="number" min="0" placeholder="信仰" style="width:80px">
+<input id="giftMax" type="number" min="0" placeholder="上限次數(0=不限)" style="width:130px">
+<input id="giftDays" type="number" min="0" placeholder="有效天數(0=不限)" style="width:130px">
+<button id="btnGiftCreate">建立禮包碼</button><button id="btnGiftList">載入清單</button>
+<div id="giftCodes"></div></div>
 <div class="card"><h2>🧾 審計日誌（最近 100 筆）</h2>
-<select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>auction_delist</option><option>worldboss_spawn</option></select>
+<select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>auction_delist</option><option>worldboss_spawn</option><option>gift_create</option><option>gift_disable</option><option>gift_redeem</option><option>delete_character</option></select>
 <button id="btnAudit">載入</button><div id="audit"></div></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -170,4 +179,24 @@ $('users').onclick=async ev=>{
   }catch(e){msg(e.message,true);}
 };
 if(sessionStorage.getItem('ar_admin_key')){overview().then(search).catch(()=>{});}
+
+async function giftList(){
+  const d=await api('/api/admin/gift-codes');
+  $('giftCodes').innerHTML='<table><tr><th>禮包碼</th><th>獎勵</th><th>已兌換/上限</th><th>到期</th><th>狀態</th><th></th></tr>'+
+    d.codes.map(c=>'<tr><td>'+esc(c.code)+'</td><td>'+esc(JSON.stringify(c.reward))+'</td><td>'+c.usedCount+' / '+(c.maxUses||'不限')+'</td><td>'+(c.expiresAt?new Date(c.expiresAt).toLocaleString():'不限')+'</td><td>'+(c.disabled?'已停用':'啟用中')+'</td><td>'+(c.disabled?'':'<button data-giftdisable="'+esc(c.code)+'">停用</button>')+'</td></tr>').join('')+'</table>';
+  document.querySelectorAll('[data-giftdisable]').forEach(b=>b.onclick=async()=>{
+    if(!confirm('確定停用禮包碼 '+b.dataset.giftdisable+'？（留審計）'))return;
+    try{ await api('/api/admin/gift-codes/disable',{code:b.dataset.giftdisable}); msg('已停用 '+b.dataset.giftdisable); giftList(); }
+    catch(e){ msg(e.message,true); }
+  });
+}
+$('btnGiftList').onclick=()=>giftList().catch(e=>msg(e.message,true));
+$('btnGiftCreate').onclick=async()=>{
+  const code=$('giftCode').value.trim().toUpperCase();
+  const reward={title:'禮包碼獎勵',gold:+$('giftGold').value||0,diamonds:+$('giftDia').value||0,faith:+$('giftFaith').value||0};
+  const maxUses=+$('giftMax').value||0; const days=+$('giftDays').value||0;
+  if(!confirm('確定建立禮包碼 '+code+'？金幣 '+reward.gold+'、鑽石 '+reward.diamonds+'、信仰 '+reward.faith+'、上限 '+(maxUses||'不限')+'、有效 '+(days?days+' 天':'不限')+'（留審計）'))return;
+  try{ const d=await api('/api/admin/gift-codes/create',{code,reward,maxUses,expiresAt:days?Date.now()+days*86400000:0});
+    msg('已建立禮包碼 '+d.code.code); giftList(); }catch(e){ msg(e.message,true); }
+};
 </script></body></html>

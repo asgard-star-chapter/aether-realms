@@ -970,6 +970,10 @@ const server = http.createServer(async (req, res) => {
           sampledAccounts: all.length } });
         return;
       }
+      if (reqUrl === '/api/admin/gift-codes' && req.method === 'GET') { // v3497 gift code list
+        sendJson(res, 200, { ok: true, codes: await db.adminListGiftCodes() });
+        return;
+      }
       if (reqUrl === '/api/admin/auctions' && req.method === 'GET') { // v3491 auction monitor
         const list = await db.listAuctions(100);
         sendJson(res, 200, { ok: true, auctions: list.map(a => ({ id: a.id, sellerName: a.sellerName,
@@ -1057,6 +1061,18 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 200, { ok: true, removed: r.removed, remaining: r.remaining, kicked });
           return;
         }
+        if (reqUrl === '/api/admin/gift-codes/create') { // v3497 super only (not in GM_ALLOWED)
+          const entry = await db.adminCreateGiftCode(body || {});
+          await db.adminAudit('gift_create', entry.code, { maxUses: entry.maxUses, expiresAt: entry.expiresAt, reward: entry.reward, role: adminRole });
+          sendJson(res, 200, { ok: true, code: entry });
+          return;
+        }
+        if (reqUrl === '/api/admin/gift-codes/disable') { // v3497 super only
+          const r = await db.adminDisableGiftCode(body && body.code);
+          await db.adminAudit('gift_disable', r.code, { role: adminRole });
+          sendJson(res, 200, { ok: true, code: r });
+          return;
+        }
         if (reqUrl === '/api/admin/worldboss/spawn' || reqUrl === '/api/worldboss/spawn') {
           if (!worldBoss) spawnWorldBoss();
           await db.adminAudit('worldboss_spawn', '', {});
@@ -1071,6 +1087,20 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (reqUrl === '/api/gift/redeem' && req.method === 'POST') { // v3497 player gift code redeem -> GM mail
+    const auth = verifyToken(getBearerToken(req));
+    if (!auth) { sendJson(res, 401, { ok: false, error: '請先登入雲端帳號' }); return; }
+    try {
+      const body = await readJsonBody(req);
+      const charName = cleanText(body.charName || '', 24);
+      const r = await db.redeemGiftCode(auth.uid, charName, body.code);
+      let pushed = 0;
+      for (const p of players.values()) if (p.accountId === auth.uid && p.name === charName) { send(p.ws, { type: 'gmMail', mail: r.mail }); pushed++; }
+      await db.adminAudit('gift_redeem', r.code, { userId: auth.uid, charName, pushed });
+      sendJson(res, 200, { ok: true, code: r.code, mail: r.mail, updatedAt: r.updatedAt });
+    } catch (e) { sendJson(res, 400, { ok: false, error: String(e && e.message || '兌換失敗').slice(0, 200) }); }
+    return;
+  }
   if (reqUrl === '/api/auth/register' && req.method === 'POST') {
     try {
       const body = await readJsonBody(req);
