@@ -76,7 +76,7 @@ function socketClient(base) {
   return { ws, take, send: message => ws.send(JSON.stringify(message)) };
 }
 function roster(lv, gold) {
-  const characters = [{ name: '銀月奧丁', classId: 'vanguard', lv, gold, inventory: [] },
+  const characters = [{ name: '銀月奧丁', classId: 'vanguard', lv, gold, diamonds: 1000, worldHorns: 5, inventory: [] }, // v3546 economy fixture
     { name: '星界旅人', classId: 'vanguard', lv: 1, gold: 120, inventory: [] }];
   return { __isRoster: true, characters, activeCharSlot: 0, save: characters[0] };
 }
@@ -313,13 +313,36 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     await guest.take('partyState', m => m.partyId === null);
     // Chat channels: world + party (both in RECRUIT1) + guild (create/apply/approve).
     await delay(700);
-    socket.send({ type: 'chat', scope: 'world', text: '世界頻道測試' });
+    socket.send({ type: 'chat', scope: 'world', text: '世界頻道測試' }); // v3546 consumes 1 horn
     assert.equal((await socket2.take('chat', m => m.scope === 'world')).text, '世界頻道測試');
+    const hornSpent = await socket.take('economyResult', m => m.action === 'world_chat');
+    assert.equal(hornSpent.worldHorns, 4); assert.equal(hornSpent.diamonds, 1000);
+    await delay(700);
+    socket2.send({ type: 'chat', scope: 'world', text: '沒喇叭不該發出' }); // v3546 no horn -> rejected
+    await socket2.take('error', e => e.code === 'NEED_HORN');
     await delay(700);
     socket.send({ type: 'chat', scope: 'party', text: '隊伍頻道測試' });
     assert.equal((await socket2.take('chat', m => m.scope === 'party')).text, '隊伍頻道測試');
-    socket.send({ type: 'guild_create', name: '測試公會' });
+    socket.send({ type: 'guild_create', name: '測試公會' }); // v3546 costs 300 diamonds
+    const guildSpent = await socket.take('economyResult', m => m.action === 'guild_create');
+    assert.equal(guildSpent.cost, 300); assert.equal(guildSpent.diamonds, 700);
     await socket.take('guildState', m => m.guild && m.guild.name === '測試公會');
+    // v3546 economy: bag expand 50 / monthly 300 / horn buy 12, then insufficient balance
+    socket.send({ type: 'economy_spend', action: 'bag_expand' });
+    const bagSpent = await socket.take('economyResult', m => m.action === 'bag_expand');
+    assert.equal(bagSpent.diamonds, 650); assert.equal(bagSpent.bagExtraSlots, 6);
+    socket.send({ type: 'economy_spend', action: 'monthly_card' });
+    const mcSpent = await socket.take('economyResult', m => m.action === 'monthly_card');
+    assert.equal(mcSpent.diamonds, 350); assert.ok(mcSpent.monthlyCard.until > Date.now() + 29 * 86400000);
+    socket.send({ type: 'economy_spend', action: 'horn_buy' });
+    const hornBought = await socket.take('economyResult', m => m.action === 'horn_buy');
+    assert.equal(hornBought.diamonds, 338); assert.equal(hornBought.worldHorns, 7);
+    socket.send({ type: 'economy_spend', action: 'monthly_card' });
+    assert.equal((await socket.take('economyResult', m => m.action === 'monthly_card')).diamonds, 38);
+    socket.send({ type: 'economy_spend', action: 'monthly_card' });
+    await socket.take('error', e => /鑽石不足/.test(e.message));
+    const econChar = (await request('/api/character', { token })).data.character.characters[0];
+    assert.equal(econChar.diamonds, 38); assert.equal(econChar.worldHorns, 7); assert.equal(econChar.bagExtraSlots, 6);
     socket2.send({ type: 'guild_join', name: '測試公會' });
     await delay(300);
     socket.send({ type: 'guild_apply_review', targetName: '拍賣旅人', approve: true });
