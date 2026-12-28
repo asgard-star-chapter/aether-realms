@@ -83,10 +83,31 @@ function addGold(data, name, delta) {
 
 // v3546 economy rules: server-authoritative diamond/horn spending on the saved roster.
 const ECONOMY_ACTIONS = { guild_create: 300, bag_expand: 50, monthly_card: 300, horn_buy: 12, world_chat: 0, guardian_unlock: 0, zodiac_pass: 0 }; // v3554/v3555 dynamic-cost actions
-function applyEconomySpend(data, name, action, opsInput) { // v3554 ops = GM guardian/zodiac config
+function applyEconomySpend(data, name, action, opsInput, requestId) { // v3554 ops; v3615 idempotent requestId
+  const reqId = (typeof requestId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(requestId)) ? requestId : '';
   if (!(action in ECONOMY_ACTIONS)) throw new Error('未知的經濟操作');
   const ops = normalizeServerOps(opsInput || {});
   const c = econChar(data, name);
+  // v3615 idempotency: a retried/duplicated spend request returns its stored
+  // receipt without charging again (double-click, WS retry, reconnect resend).
+  if (reqId) {
+    const receipts = Array.isArray(c.economyReceipts) ? c.economyReceipts : [];
+    const dup = receipts.find(r => r && r.id === reqId);
+    if (dup) {
+      if (dup.action !== action) throw new Error('請求編號已用於其他操作，請重新操作');
+      // v3615 refresh balances from current save: a stale receipt must never
+      // roll the client back to old diamond/horn counts.
+      return { ...dup.result, duplicate: true,
+        diamonds: Math.max(0, Math.floor(Number(c.diamonds) || 0)),
+        worldHorns: Math.max(0, Math.floor(Number(c.worldHorns) || 0)),
+        bagExtraSlots: Math.floor(Number(c.bagExtraSlots) || 0),
+        guardianDiamondUnlocked: Math.max(0, Math.floor(Number(c.guardianDiamondUnlocked) || 0)),
+        zodiacPassUntil: Math.max(0, Math.floor(Number(c.zodiacPassUntil) || 0)),
+        diamondSpentTotal: Math.max(0, Math.floor(Number(c.diamondSpentTotal) || 0)),
+        monthlyCard: (c.monthlyCard && typeof c.monthlyCard === 'object') ? { until: Number(c.monthlyCard.until) || 0, lastClaim: c.monthlyCard.lastClaim || '' } : dup.result.monthlyCard };
+    }
+  }
+
   c.diamonds = Math.max(0, Math.floor(Number(c.diamonds) || 0));
   c.worldHorns = Math.max(0, Math.floor(Number(c.worldHorns) || 0));
   c.guardianDiamondUnlocked = Math.max(0, Math.floor(Number(c.guardianDiamondUnlocked) || 0)); // v3554
@@ -117,10 +138,15 @@ function applyEconomySpend(data, name, action, opsInput) { // v3554 ops = GM gua
     c.monthlyCard = mc;
   }
   syncMirror(data, c);
-  return { action, cost, diamonds: c.diamonds, worldHorns: c.worldHorns,
+  const _result = { action, cost, diamonds: c.diamonds, worldHorns: c.worldHorns,
     bagExtraSlots: Math.floor(Number(c.bagExtraSlots) || 0),
     monthlyCard: (c.monthlyCard && typeof c.monthlyCard === 'object') ? { until: Number(c.monthlyCard.until) || 0, lastClaim: c.monthlyCard.lastClaim || '' } : null,
     guardianDiamondUnlocked: c.guardianDiamondUnlocked, zodiacPassUntil: c.zodiacPassUntil, diamondSpentTotal: c.diamondSpentTotal }; // v3554/v3555/v3589
+  if (reqId) { // v3615 keep last 20 receipts, server-owned (save guard preserves)
+    c.economyReceipts = [...(Array.isArray(c.economyReceipts) ? c.economyReceipts : []), { id: reqId, action, result: _result, at: Date.now() }].slice(-20);
+    syncMirror(data, c);
+  }
+  return _result;
 }
 
 function applyAdminPatch(char, patch) { // v3486 GM: only whitelisted numeric fields, always clamped finite
@@ -550,12 +576,12 @@ function createStore(dataDir) {
           return { gold: amt, revision };
         });
       },
-      async economySpendAtomic({ userId, name, action, ops }) { // v3546 v3554
+      async economySpendAtomic({ userId, name, action, ops, requestId }) { // v3546 v3554
         return this.runInTransaction(async (client) => {
           const { rows } = await client.query('SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [userId]);
           if (!rows.length) throw new Error('請先執行一次雲端存檔再進行此操作');
           const data = rows[0].data;
-          const result = applyEconomySpend(data, name, action, ops); // v3554
+          const result = applyEconomySpend(data, name, action, ops, requestId); // v3554
           const revision = Math.max(Date.now(), Number(rows[0].updated_at) + 1);
           await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1', [userId, JSON.stringify(data), revision]);
           return { ...result, revision };
@@ -1053,11 +1079,11 @@ function createStore(dataDir) {
       writeJsonAtomic(CHARS_FILE, characters); writeJsonAtomic(PAYOUTS_FILE, payouts);
       return { gold: amt, revision: rec.updatedAt };
     },
-    async economySpendAtomic({ userId, name, action, ops }) { // v3546 v3554
+    async economySpendAtomic({ userId, name, action, ops, requestId }) { // v3546 v3554
       const rec = characters[userId];
       if (!rec) throw new Error('請先執行一次雲端存檔再進行此操作');
       const data = JSON.parse(JSON.stringify(rec.data));
-      const result = applyEconomySpend(data, name, action, ops); // v3554
+      const result = applyEconomySpend(data, name, action, ops, requestId); // v3554
       rec.data = data; rec.updatedAt = Math.max(Date.now(), (rec.updatedAt || 0) + 1);
       writeJsonAtomic(CHARS_FILE, characters);
       return { ...result, revision: rec.updatedAt };

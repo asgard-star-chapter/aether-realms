@@ -340,6 +340,9 @@ async function saveCharSafe(userId, data, expectedUpdatedAt) {
       // v3589 cumulative diamond spend is server-owned: client cannot forge it;
       // a persisted diamond balance drop vs cloud counts as spend (shop/AI/etc.),
       // economySpendAtomic already counted its own cost so no double count there.
+      // v3615 economy receipts are server-owned: a client save must not erase
+      // them to replay an old spend requestId and get charged/granted twice.
+      if ('economyReceipts' in c || (pc && pc.economyReceipts)) c.economyReceipts = (pc && Array.isArray(pc.economyReceipts)) ? pc.economyReceipts.slice(-20) : [];
       const _prevSpent = pc ? Math.max(0, Math.floor(Number(pc.diamondSpentTotal) || 0)) : 0;
       const _prevDia = pc ? Math.max(0, Math.floor(Number(pc.diamonds) || 0)) : null;
       const _nowDia = Math.max(0, Math.floor(Number(c.diamonds) || 0));
@@ -2156,7 +2159,7 @@ wss.on('connection', (ws) => {
       const action = ['bag_expand', 'monthly_card', 'horn_buy', 'guardian_unlock', 'zodiac_pass'].includes(msg.action) ? msg.action : null; // v3554/v3555
       if (!action) { send(ws, { type: 'error', message: '未知的經濟操作' }); return; }
       try {
-        const spent = await db.economySpendAtomic({ userId: p.accountId, name: p.name, action, ops: effectiveOpsFor(p.username) }); // v3554 GM price/limit
+        const spent = await db.economySpendAtomic({ userId: p.accountId, name: p.name, action, ops: effectiveOpsFor(p.username), requestId: msg.requestId }); // v3554 GM price/limit; v3615 idempotent
         if (spent && spent.monthlyCard) p.monthlyUntil = Math.max(0, Number(spent.monthlyCard.until) || 0); // v3564
         if (spent && Number.isFinite(Number(spent.diamondSpentTotal))) p.diamondSpentTotal = Math.max(0, Math.floor(Number(spent.diamondSpentTotal))); // v3589
         send(ws, { type: 'economyResult', ...spent });
