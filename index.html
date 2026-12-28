@@ -8778,7 +8778,7 @@
   // Style approved by user 2026-12-28; expanding class by class.
   const CLASS_ATLAS = {
     vanguard: { src: 'vanguard-atlas.webp?v=3529', hair: ['#f472b6','#f9a8d4','#ec4899'] },
-    mage: { src: 'mage-atlas.webp?v=3476', hair: ['#f472b6','#7c3aed','#6d28d9','#4c1d95','#3b336b'] }, // v3476 mage atlas; default pink counts as unset
+    mage: { src: 'mage-atlas.webp?v=3532', hair: ['#f472b6','#7c3aed','#6d28d9','#4c1d95','#3b336b'] }, // v3476 mage atlas; default pink counts as unset
     ranger: { src: 'ranger-atlas.webp?v=3479', hair: ['#f472b6','#d98a3f','#b45309','#92400e','#f59e0b'] }, // v3479 ranger atlas
     cleric: { src: 'cleric-atlas.webp?v=3482', hair: ['#f472b6','#f7d87c','#fde68a','#f59e0b','#fef3c7'] }, // v3482 cleric atlas
     assassin: { src: 'assassin-atlas.webp?v=3485', hair: ['#f472b6','#e2e8f0','#f8fafc','#cbd5e1','#a5b4fc'] }, // v3485 assassin atlas
@@ -21643,6 +21643,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3531–v3533（2026-12-28）', '・<b>星辰法師施法專用幀</b>：手繪圖集補齊八方向×施法 3 幀（蓄力／舉杖聚光／釋放星光），法師達 168 幀規格（已完成聖盾、法師 2/9 職業，其餘依序補齊）。') +
         card('📰 v3528–v3530（2026-12-28）', '・<b>聖盾戰士施法專用幀</b>：手繪圖集補齊八方向×施法 3 幀（蓄力／舉劍聚光／釋放），聖盾達 168 幀規格；其餘八職業施法幀依序補齊中。') +
         card('📰 v3525–v3527（2026-12-28）', '・<b>營運安全強化</b>：GM 後台新增登入紀錄，記錄登入成功／失敗／封禁攔截與來源 IP，供盜帳號與撞庫排查（僅管理員可見）。') +
         card('📰 v3522–v3524（2026-12-28）', '・<b>營運安全強化</b>：GM 後台新增異常偵測警示，唯讀掃描金幣／鑽石／等級等數值異常、背包過量與裝備編號重複，僅警示不自動處置玩家存檔。') +
@@ -22232,7 +22233,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3530; // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3533; // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
