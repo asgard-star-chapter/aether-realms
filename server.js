@@ -298,6 +298,20 @@ async function saveCharSafe(userId, data, expectedUpdatedAt) {
         || await db.isCharacterNameTaken(nameKey(n), userId);
       if (taken) { const e = new Error('NAME_TAKEN'); e.code = 'NAME_TAKEN'; e.charName = n; throw e; }
     }
+    // v3564 server-owned economy fields: monthly-card expiry (💎星界貴族 title),
+    // diamond guardian slots and zodiac pass are only granted by economySpendAtomic;
+    // a client roster save must not forge/extend them. Preserve cloud values per character.
+    const prevByName = new Map();
+    for (const c of rosterOf(prev && prev.data)) { const k = nameKey(c && c.name); if (k && !prevByName.has(k)) prevByName.set(k, c); }
+    for (const c of rosterOf(data)) {
+      if (!c || typeof c !== 'object') continue;
+      const pc = prevByName.get(nameKey(c.name));
+      const prevUntil = pc && pc.monthlyCard ? Math.max(0, Number(pc.monthlyCard.until) || 0) : 0;
+      if (c.monthlyCard && typeof c.monthlyCard === 'object') c.monthlyCard = { until: prevUntil, lastClaim: typeof c.monthlyCard.lastClaim === 'string' ? c.monthlyCard.lastClaim.slice(0, 16) : '' };
+      else if (prevUntil) c.monthlyCard = { until: prevUntil, lastClaim: (pc.monthlyCard && pc.monthlyCard.lastClaim) || '' };
+      if ('guardianDiamondUnlocked' in c || (pc && pc.guardianDiamondUnlocked)) c.guardianDiamondUnlocked = pc ? Math.max(0, Math.floor(Number(pc.guardianDiamondUnlocked) || 0)) : 0;
+      if ('zodiacPassUntil' in c || (pc && pc.zodiacPassUntil)) c.zodiacPassUntil = pc ? Math.max(0, Number(pc.zodiacPassUntil) || 0) : 0;
+    }
   }
   return db.saveCharacter(userId, data, expectedUpdatedAt);
 }
@@ -324,6 +338,8 @@ async function refreshVerifiedLv(p) {
     const rec = await db.getCharacter(p.accountId);
     p.verifiedLv = verifiedLvFromData(rec && rec.data, p.name);
     if (p.lv > p.verifiedLv) p.lv = p.verifiedLv;
+    const _mine = rosterCharsOf(rec && rec.data).find(c => String(c && c.name || '').trim().toLowerCase() === String(p.name || '').trim().toLowerCase());
+    p.monthlyUntil = _mine && _mine.monthlyCard ? Math.max(0, Number(_mine.monthlyCard.until) || 0) : 0; // v3564 verified monthly expiry
   } catch { /* keep previous verifiedLv; cap falls back to Lv.1 */ }
 }
 function damageCapOf(p) {
@@ -1833,7 +1849,7 @@ wss.on('connection', (ws) => {
       if (msg.name) p.name = cleanText(msg.name, 18) || p.name;
       p.riding = !!msg.riding; // v3381 remote mount/title sync (whitelisted)
       if (['white_horse','frost_wolf','chocobo','gold_tiger','jade_deer','thunder_griffin','sky_dragon','shadow_dragon','nine_fox','unicorn','magic_carpet','cloud_whale'].includes(msg.mountId)) p.mountId = msg.mountId; else if (msg.mountId === '') p.mountId = '';
-      if (typeof msg.festTitle === 'string') p.festTitle = cleanText(msg.festTitle, 24);
+      if (typeof msg.festTitle === 'string') { const _ft = cleanText(msg.festTitle, 24); p.festTitle = (_ft === '星界貴族' && !(Number(p.monthlyUntil) > Date.now())) ? '' : _ft; } // v3564 monthly title only broadcast while server-verified card active
       if (['lumi','fox','penguin','star_fairy','forest_sprite','thunder_fox','shadow_fox','aurora_penguin','royal_penguin','tiger'].includes(msg.petId)) p.petId = msg.petId; else if (msg.petId === '') p.petId = ''; // v3384
       if (typeof msg.petName === 'string') p.petName = cleanText(msg.petName, 12);
       if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.wingRarity)) p.wingRarity = msg.wingRarity; else if (msg.wingRarity === '') p.wingRarity = ''; // v3387
@@ -2003,6 +2019,7 @@ wss.on('connection', (ws) => {
       if (!action) { send(ws, { type: 'error', message: '未知的經濟操作' }); return; }
       try {
         const spent = await db.economySpendAtomic({ userId: p.accountId, name: p.name, action, ops: effectiveOpsFor(p.username) }); // v3554 GM price/limit
+        if (spent && spent.monthlyCard) p.monthlyUntil = Math.max(0, Number(spent.monthlyCard.until) || 0); // v3564
         send(ws, { type: 'economyResult', ...spent });
       } catch (e) { send(ws, { type: 'error', message: e.message || '操作失敗' }); }
       return;
