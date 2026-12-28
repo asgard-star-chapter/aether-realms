@@ -89,6 +89,36 @@ function applyAdminPatch(char, patch) { // v3486 GM: only whitelisted numeric fi
   }
   return char;
 }
+const GM_SLOTS = { weapon:'⚔️', helmet:'🪖', armor:'🥋', undershirt:'👕', cloak:'🧥', belt:'🎗️', pants:'👖', greaves:'🦵', boots:'🥾', necklace:'📿', earring:'💎', ring:'💍', medal:'🎖️', wing:'🪽' }; // v3489 GM grant
+const GM_RARITIES = { common:['普通',1], fine:['精良',1.35], rare:['稀有',1.75], legend:['傳說',2.6] };
+function buildGmMail(input) { // v3489 GM grant: whitelist + clamp everything, never trust raw item JSON
+  const src = (input && typeof input === 'object') ? input : {};
+  const clamp = (v, hi) => Math.min(hi, Math.max(0, Math.floor(Number(v) || 0)));
+  const mail = { id: 'gm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+    title: String(src.title || 'GM 發放').replace(/[<>"\r\n]/g, '').slice(0, 40) || 'GM 發放',
+    body: String(src.body || '').replace(/[<>"\r\n]/g, '').slice(0, 200),
+    gold: clamp(src.gold, 1e9), diamonds: clamp(src.diamonds, 1e6), faith: clamp(src.faith, 1e6),
+    potHp: clamp(src.potHp, 999), potMp: clamp(src.potMp, 999), item: null, claimed: false, at: Date.now() };
+  const it = (src.item && typeof src.item === 'object') ? src.item : null;
+  if (it && GM_SLOTS[it.slot]) {
+    const lv = Math.min(250, Math.max(1, Math.floor(Number(it.lv) || 1)));
+    const rarKey = GM_RARITIES[it.rarity] ? it.rarity : 'rare';
+    const [rarName, mult] = GM_RARITIES[rarKey];
+    const base = String(it.name || '星界裝備').replace(/[<>"\r\n]/g, '').slice(0, 24) || '星界裝備';
+    const item = { uid: 'gm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), slot: it.slot,
+      rarity: rarKey, lv, name: rarName + '・' + base, baseName: base, icon: GM_SLOTS[it.slot],
+      classId: typeof it.classId === 'string' ? it.classId.slice(0, 20) : null,
+      weaponType: null, weaponTypeName: null, risk: null, plus: 0,
+      price: Math.round((28 + lv * 16) * mult), atk: 0, def: 0, hp: 0, mp: 0, gmGrant: true };
+    if (it.slot === 'weapon') item.atk = Math.round((6 + lv * 4) * mult);
+    else if (['armor','helmet','cloak','pants','greaves'].includes(it.slot)) { item.def = Math.round((3 + lv * 2) * mult); item.hp = Math.round((14 + lv * 8) * mult); }
+    else if (['necklace','earring','ring','medal','wing'].includes(it.slot)) { item.atk = Math.round((2 + lv * 1.5) * mult); item.hp = Math.round((10 + lv * 6) * mult); item.mp = Math.round((10 + lv * 5) * mult); }
+    else { item.hp = Math.round((15 + lv * 8) * mult); item.mp = Math.round((8 + lv * 5) * mult); }
+    mail.item = item;
+  }
+  if (!mail.gold && !mail.diamonds && !mail.faith && !mail.potHp && !mail.potMp && !mail.item) throw new Error('發放內容不可全為空');
+  return mail;
+}
 function createStore(dataDir) {
   const databaseUrl = String(process.env.DATABASE_URL || '').trim();
   const usePg = databaseUrl.length > 0;
@@ -160,6 +190,7 @@ function createStore(dataDir) {
           ALTER TABLE guilds ADD COLUMN IF NOT EXISTS extra JSONB NOT NULL DEFAULT '{}'; -- v3199 guild roles/contrib/warehouse/applications
           ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_until BIGINT NOT NULL DEFAULT 0; -- v3486 GM ban
           ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_reason TEXT NOT NULL DEFAULT ''; -- v3486 GM ban
+          ALTER TABLE users ADD COLUMN IF NOT EXISTS muted_until BIGINT NOT NULL DEFAULT 0; -- v3490 GM mute
           CREATE TABLE IF NOT EXISTS admin_audit (id BIGSERIAL PRIMARY KEY, action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', detail JSONB NOT NULL DEFAULT '{}', created_at BIGINT NOT NULL); -- v3486 GM audit
           CREATE TABLE IF NOT EXISTS seller_payouts (
             seller_id TEXT PRIMARY KEY,
@@ -171,12 +202,12 @@ function createStore(dataDir) {
       async findUserByUsername(username) {
         const key = String(username || '').toLowerCase();
         const { rows } = await pool.query(
-          'SELECT id, username, salt, hash, created_at, banned_until, ban_reason FROM users WHERE username_lower = $1 LIMIT 1',
+          'SELECT id, username, salt, hash, created_at, banned_until, ban_reason, muted_until FROM users WHERE username_lower = $1 LIMIT 1',
           [key]
         );
         if (!rows.length) return null;
         const r = rows[0];
-        return { id: r.id, username: r.username, salt: r.salt, hash: r.hash, createdAt: Number(r.created_at), bannedUntil: Number(r.banned_until) || 0, banReason: r.ban_reason || '' }; // v3486
+        return { id: r.id, username: r.username, salt: r.salt, hash: r.hash, createdAt: Number(r.created_at), bannedUntil: Number(r.banned_until) || 0, banReason: r.ban_reason || '', mutedUntil: Number(r.muted_until) || 0 }; // v3486+v3490
       },
       async updateUserPassword(userId, salt, hash) { // v3207 cloud change-password
         const r = await pool.query('UPDATE users SET salt = $2, hash = $3 WHERE id = $1', [userId, salt, hash]);
@@ -427,24 +458,69 @@ function createStore(dataDir) {
       async adminSearchUsers(q, limit = 30) { // v3486 GM
         const like = '%' + String(q || '').toLowerCase() + '%';
         const { rows } = await pool.query(
-          `SELECT u.id, u.username, u.created_at, u.banned_until, u.ban_reason, c.data, c.updated_at
+          `SELECT u.id, u.username, u.created_at, u.banned_until, u.ban_reason, u.muted_until, c.data, c.updated_at
              FROM users u LEFT JOIN characters c ON c.user_id = u.id
             WHERE $1 = '%%' OR lower(u.username) LIKE $1 OR lower(COALESCE(c.data::text,'')) LIKE $1
             ORDER BY u.created_at DESC LIMIT $2`, [like, limit]);
         return rows.map(r => ({ id: r.id, username: r.username, createdAt: Number(r.created_at),
-          bannedUntil: Number(r.banned_until) || 0, banReason: r.ban_reason || '',
+          bannedUntil: Number(r.banned_until) || 0, banReason: r.ban_reason || '', mutedUntil: Number(r.muted_until) || 0,
           data: r.data || null, updatedAt: r.updated_at ? Number(r.updated_at) : null }));
       },
       async adminSetBan(userId, until, reason) { // v3486 GM
         const r = await pool.query('UPDATE users SET banned_until = $2, ban_reason = $3 WHERE id = $1', [userId, until, reason || '']);
         return r.rowCount > 0;
       },
+      async adminSetMute(userId, until) { // v3490 GM mute
+        const r = await pool.query('UPDATE users SET muted_until = $2 WHERE id = $1', [userId, until]);
+        return r.rowCount > 0;
+      },
+      async adminGrantMail(userId, charName, mailInput) { // v3489 GM grant mail (snapshot + revision bump)
+        const mail = buildGmMail(mailInput);
+        return this.runInTransaction(async (client) => {
+          await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+          const { rows } = await client.query('SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [userId]);
+          if (!rows.length) throw new Error('此帳號尚無雲端存檔');
+          const data = rows[0].data; const prevAt = Number(rows[0].updated_at);
+          const char = pickChar(data, charName);
+          if (!char || (charName && char.name !== charName)) throw new Error('找不到角色：' + charName);
+          if (!Array.isArray(char.gmMail)) char.gmMail = [];
+          char.gmMail = [...char.gmMail.slice(-49), mail]; syncMirror(data, char);
+          const updatedAt = Math.max(Date.now(), prevAt + 1);
+          await client.query('INSERT INTO character_save_history (user_id, data, updated_at, archived_at) VALUES ($1,$2::jsonb,$3,$4)',
+            [userId, JSON.stringify(rows[0].data), prevAt, updatedAt]);
+          await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1',
+            [userId, JSON.stringify(data), updatedAt]);
+          return { mail, updatedAt };
+        });
+      },
+      async adminDelistAuction(id) { // v3491 GM delist: cancel + return item to seller bag
+        return this.runInTransaction(async (client) => {
+          const { rows } = await client.query('SELECT id, seller_id, seller_name, item, price, status FROM auction_listings WHERE id = $1 FOR UPDATE', [id]);
+          if (!rows.length) throw new Error('商品不存在');
+          const row = rows[0];
+          if (row.status !== 'active') throw new Error('商品已不在上架中');
+          await client.query("UPDATE auction_listings SET status = 'cancelled' WHERE id = $1", [id]);
+          let returned = false;
+          const { rows: crows } = await client.query('SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [row.seller_id]);
+          if (crows.length) {
+            const data = crows[0].data; const char = pickChar(data, row.seller_name);
+            if (char) { if (!Array.isArray(char.inventory)) char.inventory = [];
+              char.inventory.push(row.item); syncMirror(data, char); returned = true;
+              const updatedAt = Math.max(Date.now(), Number(crows[0].updated_at) + 1);
+              await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1',
+                [row.seller_id, JSON.stringify(data), updatedAt]); }
+          }
+          return { id: row.id, sellerId: row.seller_id, sellerName: row.seller_name, item: row.item, price: Number(row.price), returned };
+        });
+      },
       async adminAudit(action, target, detail) { // v3486 GM
         await pool.query('INSERT INTO admin_audit (action, target, detail, created_at) VALUES ($1,$2,$3::jsonb,$4)',
           [action, String(target || ''), JSON.stringify(detail || {}), Date.now()]);
       },
-      async adminListAudit(limit = 50) { // v3486 GM
-        const { rows } = await pool.query('SELECT action, target, detail, created_at FROM admin_audit ORDER BY id DESC LIMIT $1', [limit]);
+      async adminListAudit(limit = 50, action = '') { // v3486 GM, v3492 action filter
+        const { rows } = action
+          ? await pool.query('SELECT action, target, detail, created_at FROM admin_audit WHERE action = $2 ORDER BY id DESC LIMIT $1', [limit, action])
+          : await pool.query('SELECT action, target, detail, created_at FROM admin_audit ORDER BY id DESC LIMIT $1', [limit]);
         return rows.map(r => ({ action: r.action, target: r.target, detail: r.detail, createdAt: Number(r.created_at) }));
       },
       async adminAdjustCharacter(userId, charName, patch) { // v3486 GM: snapshot + clamped patch + mirror sync
@@ -696,7 +772,7 @@ function createStore(dataDir) {
           || JSON.stringify(characters[u.id]?.data || '').toLowerCase().includes(needle)))
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, limit)
         .map(u => ({ id: u.id, username: u.username, createdAt: u.createdAt || 0,
-          bannedUntil: Number(u.bannedUntil) || 0, banReason: u.banReason || '',
+          bannedUntil: Number(u.bannedUntil) || 0, banReason: u.banReason || '', mutedUntil: Number(u.mutedUntil) || 0,
           data: characters[u.id]?.data || null, updatedAt: characters[u.id]?.updatedAt || null }));
     },
     async adminSetBan(userId, until, reason) { // v3486 GM
@@ -706,13 +782,53 @@ function createStore(dataDir) {
       writeJsonAtomic(USERS_FILE, users);
       return true;
     },
+    async adminSetMute(userId, until) { // v3490 GM mute
+      const u = Object.values(users).find(x => x && x.id === userId);
+      if (!u) return false;
+      u.mutedUntil = until; writeJsonAtomic(USERS_FILE, users);
+      return true;
+    },
+    async adminGrantMail(userId, charName, mailInput) { // v3489 GM grant mail
+      const mail = buildGmMail(mailInput);
+      const prev = characters[userId];
+      if (!prev) throw new Error('此帳號尚無雲端存檔');
+      const data = JSON.parse(JSON.stringify(prev.data));
+      const char = pickChar(data, charName);
+      if (!char || (charName && char.name !== charName)) throw new Error('找不到角色：' + charName);
+      if (!Array.isArray(char.gmMail)) char.gmMail = [];
+      char.gmMail = [...char.gmMail.slice(-49), mail]; syncMirror(data, char);
+      const updatedAt = Math.max(Date.now(), (prev.updatedAt || 0) + 1);
+      const records = [...(history[userId] || []), { ...prev, archivedAt: updatedAt }].slice(-100);
+      writeJsonAtomic(HISTORY_FILE, { ...history, [userId]: records }); history[userId] = records;
+      const next = { ...characters, [userId]: { data, updatedAt } };
+      writeJsonAtomic(CHARS_FILE, next); characters[userId] = next[userId];
+      return { mail, updatedAt };
+    },
+    async adminDelistAuction(id) { // v3491 GM delist
+      const a = auctions.find(x => x.id === id);
+      if (!a) throw new Error('商品不存在');
+      if (a.status !== 'active') throw new Error('商品已不在上架中');
+      a.status = 'cancelled'; writeJsonAtomic(AUCTIONS_FILE, auctions);
+      let returned = false;
+      const prev = characters[a.sellerId];
+      if (prev) {
+        const data = JSON.parse(JSON.stringify(prev.data));
+        const char = pickChar(data, a.sellerName);
+        if (char) { if (!Array.isArray(char.inventory)) char.inventory = [];
+          char.inventory.push(a.item); syncMirror(data, char); returned = true;
+          const updatedAt = Math.max(Date.now(), (prev.updatedAt || 0) + 1);
+          const next = { ...characters, [a.sellerId]: { data, updatedAt } };
+          writeJsonAtomic(CHARS_FILE, next); characters[a.sellerId] = next[a.sellerId]; }
+      }
+      return { id: a.id, sellerId: a.sellerId, sellerName: a.sellerName, item: a.item, price: a.price, returned };
+    },
     async adminAudit(action, target, detail) { // v3486 GM
       auditLog.push({ action, target: String(target || ''), detail: detail || {}, createdAt: Date.now() });
       if (auditLog.length > 5000) auditLog.splice(0, auditLog.length - 5000);
       writeJsonAtomic(AUDIT_FILE, auditLog);
     },
-    async adminListAudit(limit = 50) { // v3486 GM
-      return auditLog.slice(-limit).reverse();
+    async adminListAudit(limit = 50, action = '') { // v3486 GM, v3492 filter
+      return auditLog.filter(e => !action || e.action === action).slice(-limit).reverse();
     },
     async adminAdjustCharacter(userId, charName, patch) { // v3486 GM
       const prev = characters[userId];

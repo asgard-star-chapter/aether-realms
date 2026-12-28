@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1p
 #msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
 small{color:#c9b98a}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3487 · 測試站 m1-test</small></h1>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3492 · 測試站 m1-test</small></h1>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -33,7 +33,10 @@ small{color:#c9b98a}
 <input id="q" size="30" placeholder="搜尋帳號或角色名（空白=最近帳號）">
 <button id="btnSearch">查詢</button>
 <div id="users"></div></div>
-<div class="card"><h2>🧾 審計日誌（最近 50 筆）</h2><button id="btnAudit">載入</button><div id="audit"></div></div>
+<div class="card"><h2>🏪 交易所監控（上架中）</h2><button id="btnAuc">載入上架商品</button><div id="auctions"></div></div>
+<div class="card"><h2>🧾 審計日誌（最近 100 筆）</h2>
+<select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>auction_delist</option><option>worldboss_spawn</option></select>
+<button id="btnAudit">載入</button><div id="audit"></div></div>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -52,7 +55,10 @@ async function overview(){
   const s=d.stats;
   $('stats').innerHTML=[['在線玩家',s.online],['帳號總數',s.accounts],['有存檔帳號',s.savedCharacters],
     ['角色總數',s.characters],['金幣總量',s.totalGold.toLocaleString()],['鑽石總量',s.totalDiamonds.toLocaleString()],
-    ['封禁中',s.banned],['儲存模式',s.storage],['運行時間(分)',Math.floor(s.uptimeSec/60)]]
+    ['封禁中',s.banned],['禁言中',s.muted||0],['交易紀錄',s.trades||0],['活躍房間',s.activeRooms||0],
+    ['頻道人數',JSON.stringify(s.channels||{})],['記憶體 MB',s.memoryMB||'-'],['Node',s.nodeVersion||'-'],
+    ['世界王',s.worldBoss&&s.worldBoss.active?'進行中':'未進行'],
+    ['儲存模式',s.storage],['運行時間(分)',Math.floor(s.uptimeSec/60)]]
     .map(x=>'<div class="stat"><b>'+esc(x[1])+'</b>'+esc(x[0])+'</div>').join('')
     +'<div class="stat"><b>'+esc(s.onlineList.length)+'</b>線上名單：'+esc(s.onlineList.map(p=>p.name+' Lv.'+p.lv+' ('+p.mapId+')').join('、')||'無')+'</div>';
 }
@@ -60,18 +66,30 @@ async function search(){
   const d=await api('/api/admin/users?q='+encodeURIComponent($('q').value.trim()));
   if(!d.users.length){$('users').innerHTML='<p>查無玩家</p>';return;}
   $('users').innerHTML='<table><tr><th>帳號</th><th>角色</th><th>狀態</th><th>操作</th></tr>'+d.users.map(u=>{
-    const chars=u.characters.map(c=>esc(c.name)+'（'+esc(c.classId)+' Lv.'+c.lv+'，金幣 '+c.gold.toLocaleString()+'，鑽石 '+c.diamonds+'，信仰 '+c.faith+'，背包 '+c.inventory+'）').join('<br>')||'無角色';
-    const banned=u.bannedUntil>Date.now();
+    const chars=u.characters.map(c=>esc(c.name)+'（'+esc(c.classId)+' Lv.'+c.lv+'，金幣 '+c.gold.toLocaleString()+'，鑽石 '+c.diamonds+'，信仰 '+c.faith+'，背包 '+c.inventory+(c.gmMailUnclaimed?'，🎁未領GM信 '+c.gmMailUnclaimed:'')+'）').join('<br>')||'無角色';
+    const banned=u.bannedUntil>Date.now(); const muted=u.mutedUntil>Date.now();
     return '<tr><td>'+esc(u.username)+'<br><small>'+esc(u.id)+'<br>建立 '+new Date(u.createdAt).toLocaleString()+'</small></td>'
-      +'<td>'+chars+'</td><td>'+(u.online?'🟢 在線':'⚪ 離線')+(banned?'<br>🚫 封禁至 '+new Date(u.bannedUntil).toLocaleString()+'<br>'+esc(u.banReason):'')+'</td>'
+      +'<td>'+chars+'</td><td>'+(u.online?'🟢 在線':'⚪ 離線')+(banned?'<br>🚫 封禁至 '+new Date(u.bannedUntil).toLocaleString()+'<br>'+esc(u.banReason):'')+(muted?'<br>🔇 禁言至 '+new Date(u.mutedUntil).toLocaleString():'')+'</td>'
       +'<td><button data-act="kick" data-id="'+esc(u.id)+'">踢下線</button>'
       +(banned?'<button data-act="unban" data-id="'+esc(u.id)+'">解封</button>'
         :'<button class="danger" data-act="ban" data-id="'+esc(u.id)+'">封禁</button>')
       +'<button data-act="adjust" data-id="'+esc(u.id)+'" data-chars="'+esc(JSON.stringify(u.characters.map(c=>c.name)))+'">調整角色</button>'
+      +'<button data-act="grant" data-id="'+esc(u.id)+'" data-chars="'+esc(JSON.stringify(u.characters.map(c=>c.name)))+'">🎁 發放</button>'
+      +(muted?'<button data-act="unmute" data-id="'+esc(u.id)+'">解除禁言</button>'
+        :'<button data-act="mute" data-id="'+esc(u.id)+'">禁言</button>')
+      +'<button data-act="resetpw" data-id="'+esc(u.id)+'">重置密碼</button>'
       +'</td></tr>';}).join('')+'</table>';
 }
+async function auctions(){
+  const d=await api('/api/admin/auctions');
+  if(!d.auctions.length){$('auctions').innerHTML='<p>目前無上架商品</p>';return;}
+  $('auctions').innerHTML='<table><tr><th>商品</th><th>賣家</th><th>價格</th><th>上架時間</th><th>操作</th></tr>'
+    +d.auctions.map(a=>'<tr><td>'+esc(a.itemName)+'（'+esc(a.rarity)+'）</td><td>'+esc(a.sellerName)+'</td><td>'+Number(a.price).toLocaleString()+'G</td><td>'+new Date(a.createdAt).toLocaleString()+'</td>'
+      +'<td><button class="danger" data-delist="'+esc(a.id)+'">強制下架（退回賣家）</button></td></tr>').join('')+'</table>';
+}
 async function audit(){
-  const d=await api('/api/admin/audit');
+  const act=$('auditAction').value;
+  const d=await api('/api/admin/audit'+(act?'?action='+encodeURIComponent(act):''));
   $('audit').innerHTML='<table><tr><th>時間</th><th>操作</th><th>對象</th><th>詳情</th></tr>'
     +d.entries.map(e=>'<tr><td>'+new Date(e.createdAt).toLocaleString()+'</td><td>'+esc(e.action)+'</td><td>'+esc(e.target)+'</td><td>'+esc(JSON.stringify(e.detail))+'</td></tr>').join('')+'</table>';
 }
@@ -81,6 +99,12 @@ $('btnLogout').onclick=()=>{sessionStorage.removeItem('ar_admin_key');msg('已�
 $('btnRefresh').onclick=()=>overview().then(()=>msg('已更新')).catch(e=>msg(e.message,true));
 $('btnSearch').onclick=()=>search().catch(e=>msg(e.message,true));
 $('btnAudit').onclick=()=>audit().catch(e=>msg(e.message,true));
+$('btnAuc').onclick=()=>auctions().catch(e=>msg(e.message,true));
+$('auctions').onclick=async ev=>{const b=ev.target.closest('button[data-delist]');if(!b)return;
+  if(!confirm('確定強制下架並退回賣家背包？'))return;
+  try{const d=await api('/api/admin/auction/delist',{id:b.dataset.delist});
+    msg('✅ 已下架，賣家 '+d.delisted.sellerName+(d.delisted.returned?'，裝備已退回背包':'，賣家無存檔未退回'));await auctions();}
+  catch(e){msg(e.message,true);}};
 $('btnBoss').onclick=async()=>{if(!confirm('確定召喚世界王？'))return;
   try{await api('/api/admin/worldboss/spawn',{});msg('✅ 世界王已召喚');}catch(e){msg(e.message,true);}};
 $('btnAnn').onclick=async()=>{const text=$('annText').value.trim();if(!text)return;
@@ -104,6 +128,30 @@ $('users').onclick=async ev=>{
       if(!confirm('確定調整 '+name+' 的 '+field+'：'+delta+'？（操作會留審計、調整前存檔會進歷史快照）'))return;
       const d=await api('/api/admin/adjust',{userId:id,charName:name,patch});
       msg('✅ 調整完成：'+JSON.stringify(d.character));}
+    if(b.dataset.act==='grant'){
+      const names=JSON.parse(b.dataset.chars||'[]');if(!names.length){msg('此帳號無角色',true);return;}
+      const name=names.length===1?names[0]:prompt('角色名（'+names.join('、')+'）：',names[0]);if(!name)return;
+      const title=prompt('信件標題：','GM 補償發放');if(title===null)return;
+      const gold=Number(prompt('金幣（0=不發）：','0')||0);
+      const diamonds=Number(prompt('鑽石（0=不發）：','0')||0);
+      const faith=Number(prompt('信仰（0=不發）：','0')||0);
+      const slot=prompt('裝備部位（留空=不發裝備）：weapon/helmet/armor/undershirt/cloak/belt/pants/greaves/boots/necklace/earring/ring/medal/wing','');
+      let item=null;
+      if(slot){const rarity=prompt('稀有度 common/fine/rare/legend：','rare')||'rare';
+        const lv=Number(prompt('裝備等級：','10')||10);
+        const iname=prompt('裝備名稱：','星界贈禮')||'星界贈禮';
+        item={slot:slot.trim(),rarity,lv,name:iname};}
+      if(!confirm('確定發放到 '+name+' 的信箱？金幣 '+gold+'、鑽石 '+diamonds+'、信仰 '+faith+(item?'、裝備 '+item.name+'（'+item.slot+'/'+item.rarity+'/Lv.'+item.lv+'）':'')+'（留審計）'))return;
+      const d=await api('/api/admin/grant',{userId:id,charName:name,mail:{title,gold,diamonds,faith,item}});
+      msg('✅ 已發放信件'+(d.pushed?'，玩家在線已即時通知':'，玩家下次登入於信箱領取'));}
+    if(b.dataset.act==='mute'){const hours=prompt('禁言小時（1-8760）：','24');if(hours===null)return;
+      if(!confirm('確定禁言 '+hours+' 小時？（聊天/密語/公會聊天皆擋）'))return;
+      await api('/api/admin/mute',{userId:id,hours:Number(hours)});msg('✅ 已禁言');}
+    if(b.dataset.act==='unmute'){if(!confirm('確定解除禁言？'))return;
+      await api('/api/admin/mute',{userId:id,hours:0});msg('✅ 已解除禁言');}
+    if(b.dataset.act==='resetpw'){const pw=prompt('設定新密碼（4-64字，請透過安全管道告知玩家，勿在聊天傳送）：');if(!pw)return;
+      if(!confirm('確定重置此帳號密碼？舊密碼立即失效。'))return;
+      await api('/api/admin/reset-password',{userId:id,password:pw});msg('✅ 密碼已重置');}
     await search();await overview();
   }catch(e){msg(e.message,true);}
 };

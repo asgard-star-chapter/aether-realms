@@ -909,23 +909,28 @@ const server = http.createServer(async (req, res) => {
         const chars = row.data && Array.isArray(row.data.characters) ? row.data.characters
           : (row.data && row.data.name ? [row.data] : []);
         return { id: row.id, username: row.username, createdAt: row.createdAt,
-          bannedUntil: row.bannedUntil || 0, banReason: row.banReason || '',
+          bannedUntil: row.bannedUntil || 0, banReason: row.banReason || '', mutedUntil: row.mutedUntil || 0, // v3490
           online: [...players.values()].some(p => p.accountId === row.id),
           characters: chars.filter(Boolean).map(c => ({ name: c.name, classId: c.classId || c.clsId || '',
             lv: Math.max(1, Number(c.lv) || 1), gold: Math.max(0, Math.floor(Number(c.gold) || 0)),
             diamonds: Math.max(0, Math.floor(Number(c.diamonds) || 0)),
             faith: Math.max(0, Math.floor(Number(c.faith) || 0)),
-            inventory: Array.isArray(c.inventory) ? c.inventory.length : 0 })) };
+            inventory: Array.isArray(c.inventory) ? c.inventory.length : 0,
+            gmMailUnclaimed: Array.isArray(c.gmMail) ? c.gmMail.filter(m => m && !m.claimed).length : 0 })) }; // v3489
       };
       if (reqUrl === '/api/admin/overview' && req.method === 'GET') {
         const counts = await db.getCounts();
         const all = await db.adminSearchUsers('', 1000);
-        let characters = 0, totalGold = 0, totalDiamonds = 0, banned = 0;
+        let characters = 0, totalGold = 0, totalDiamonds = 0, banned = 0, muted = 0; // v3492 status detail
         for (const row of all) { const s = summarize(row); characters += s.characters.length;
           if (s.bannedUntil > Date.now()) banned++;
+          if (s.mutedUntil > Date.now()) muted++;
           for (const c of s.characters) { totalGold += c.gold; totalDiamonds += c.diamonds; } }
         sendJson(res, 200, { ok: true, stats: { online: players.size, accounts: counts.accounts,
-          savedCharacters: counts.savedCharacters, characters, totalGold, totalDiamonds, banned,
+          savedCharacters: counts.savedCharacters, characters, totalGold, totalDiamonds, banned, muted,
+          trades: counts.trades, channels: channelCounts(), activeRooms: roomMobs.size,
+          memoryMB: Math.round(process.memoryUsage().rss / 1048576), nodeVersion: process.version,
+          worldBoss: publicWorldBossState(),
           storage: db.mode, uptimeSec: Math.round(process.uptime()),
           onlineList: [...players.values()].map(p => ({ name: p.name, lv: p.lv, mapId: p.mapId, username: p.username || '' })) } });
         return;
@@ -937,7 +942,14 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       if (reqUrl === '/api/admin/audit' && req.method === 'GET') {
-        sendJson(res, 200, { ok: true, entries: await db.adminListAudit(50) });
+        const action = cleanText(new URL(req.url, 'http://x').searchParams.get('action') || '', 32);
+        sendJson(res, 200, { ok: true, entries: await db.adminListAudit(100, action) }); // v3492 filter
+        return;
+      }
+      if (reqUrl === '/api/admin/auctions' && req.method === 'GET') { // v3491 auction monitor
+        const list = await db.listAuctions(100);
+        sendJson(res, 200, { ok: true, auctions: list.map(a => ({ id: a.id, sellerName: a.sellerName,
+          itemName: a.item && a.item.name || '', rarity: a.item && a.item.rarity || '', price: a.price, createdAt: a.createdAt })) });
         return;
       }
       if (req.method === 'POST') {
@@ -971,9 +983,44 @@ const server = http.createServer(async (req, res) => {
         if (reqUrl === '/api/admin/announce') {
           const text = cleanText(body.text || '', 200);
           if (!text) { sendJson(res, 400, { ok: false, error: '公告內容不可空白' }); return; }
-          broadcastAll({ type: 'chat', scope: 'system', from: '📢 系統公告', text, at: Date.now() });
+          broadcastAll({ type: 'chat', scope: 'system', name: '📢 系統公告', from: '📢 系統公告', text, at: Date.now() }); // v3492 client reads msg.name
           await db.adminAudit('announce', '', { text, sent: players.size });
           sendJson(res, 200, { ok: true, sent: players.size });
+          return;
+        }
+        if (reqUrl === '/api/admin/grant') { // v3489 GM item/currency grant via mail
+          const charName = cleanText(body.charName || '', 24);
+          const result = await db.adminGrantMail(String(body.userId || ''), charName, body.mail || {});
+          let pushed = 0;
+          for (const p of players.values()) if (p.accountId === body.userId && p.name === charName) { send(p.ws, { type: 'gmMail', mail: result.mail }); pushed++; }
+          await db.adminAudit('grant', body.userId, { charName, mail: result.mail, pushed });
+          sendJson(res, 200, { ok: true, mail: result.mail, pushed, updatedAt: result.updatedAt });
+          return;
+        }
+        if (reqUrl === '/api/admin/mute') { // v3490 GM chat mute
+          const hours = Math.min(24 * 365, Math.max(0, Number(body.hours) || 0));
+          const until = hours > 0 ? Date.now() + hours * 3600000 : 0;
+          const ok = await db.adminSetMute(String(body.userId || ''), until);
+          if (!ok) { sendJson(res, 404, { ok: false, error: '找不到帳號' }); return; }
+          for (const p of players.values()) if (p.accountId === body.userId) p.mutedUntil = until;
+          await db.adminAudit(hours > 0 ? 'mute' : 'unmute', body.userId, { hours, until });
+          sendJson(res, 200, { ok: true, mutedUntil: until });
+          return;
+        }
+        if (reqUrl === '/api/admin/reset-password') { // v3491 GM reset (password never audited)
+          const password = String(body.password || '');
+          if (password.length < 4 || password.length > 64) { sendJson(res, 400, { ok: false, error: '新密碼長度需為 4～64 字' }); return; }
+          const salt = crypto.randomBytes(16).toString('hex');
+          const ok = await db.updateUserPassword(String(body.userId || ''), salt, hashPassword(password, salt));
+          if (!ok) { sendJson(res, 404, { ok: false, error: '找不到帳號' }); return; }
+          await db.adminAudit('reset_password', body.userId, {});
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+        if (reqUrl === '/api/admin/auction/delist') { // v3491 GM delist returns item to seller
+          const r = await db.adminDelistAuction(String(body.id || ''));
+          await db.adminAudit('auction_delist', r.sellerId, { id: r.id, sellerName: r.sellerName, itemName: r.item && r.item.name, price: r.price, returned: r.returned });
+          sendJson(res, 200, { ok: true, delisted: { id: r.id, sellerName: r.sellerName, returned: r.returned } });
           return;
         }
         if (reqUrl === '/api/admin/worldboss/spawn' || reqUrl === '/api/worldboss/spawn') {
@@ -1128,7 +1175,8 @@ wss.on('connection', (ws) => {
         partyId: null, lastChatAt: 0,
       };
       players.set(id, p);
-      if (auth) await refreshVerifiedLv(p); // v3293
+      if (auth) { await refreshVerifiedLv(p); // v3293
+        try { const u = await db.findUserByUsername(auth.un); p.mutedUntil = u ? (u.mutedUntil || 0) : 0; } catch { p.mutedUntil = 0; } } // v3490
       sendRoomSnapshot(p, true);
       if (auth) send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un } });
       broadcastRoom(roomKey, { type: 'playerJoin', player: publicState(p) }, id);
@@ -1145,6 +1193,7 @@ wss.on('connection', (ws) => {
       if (!auth) { send(ws, { type: 'error', message: '登入狀態已失效，請重新登入' }); return; }
       p.accountId = auth.uid; p.username = auth.un;
       await refreshVerifiedLv(p); // v3293
+      try { const u = await db.findUserByUsername(auth.un); p.mutedUntil = u ? (u.mutedUntil || 0) : 0; } catch {} // v3490
       send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un } });
       return;
     }
@@ -1636,6 +1685,7 @@ wss.on('connection', (ws) => {
         if (myGuild) { p.guildName = myGuild.name; send(ws, guildStateMsg(myGuild, p)); } return;
       }
       if (msg.type === 'guild_chat') {
+        if ((p.mutedUntil || 0) > Date.now()) { send(ws, { type: 'error', message: '你已被禁言，無法使用公會聊天' }); return; } // v3490
         if (!myGuild) { send(ws, { type: 'error', message: '尚未加入公會，輸入 /guild create 名稱 建立' }); return; }
         const text = cleanText(msg.text || '', 100); if (!text) return;
         for (const q of players.values()) if (q.accountId && myGuild.members.has(q.accountId)) send(q.ws, { type: 'chat', scope: 'guild', id: p.id, name: p.name, text });
@@ -1833,6 +1883,7 @@ wss.on('connection', (ws) => {
       return;
     }
     if (msg.type === 'chat') {
+      if ((p.mutedUntil || 0) > Date.now()) { send(ws, { type: 'error', message: '你已被禁言至 ' + new Date(p.mutedUntil).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) }); return; } // v3490
       const now = Date.now();
       if (now - p.lastChatAt < CHAT_COOLDOWN_MS) return;
       const text = cleanText(msg.text, 100);

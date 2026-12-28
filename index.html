@@ -13277,8 +13277,19 @@
   ];
   function openMailModal() {
     if (!Array.isArray(player.mailClaimed)) player.mailClaimed = [];
-    const unread = SYSTEM_MAILS.filter(m => !player.mailClaimed.includes(m.id)).length;
-    const rows = SYSTEM_MAILS.map(m => {
+    if (!Array.isArray(player.gmMail)) player.gmMail = []; // v3489 GM grant mail
+    const gmUnread = player.gmMail.filter(m => !m.claimed).length;
+    const unread = SYSTEM_MAILS.filter(m => !player.mailClaimed.includes(m.id)).length + gmUnread;
+    const gmRows = player.gmMail.slice().reverse().map(m => { // v3489
+      const attach = [m.gold ? `${Number(m.gold).toLocaleString()}G` : '', m.diamonds ? `💎${m.diamonds}` : '', m.faith ? `${m.faith} 信仰` : '', m.potHp ? `生命藥水 ×${m.potHp}` : '', m.potMp ? `魔力藥水 ×${m.potMp}` : '', m.item ? `${m.item.icon || '🎁'} ${escapeMmoHtml(m.item.name || '裝備')}` : ''].filter(Boolean).join(' / ');
+      return `<div class="list-row" style="${m.claimed ? 'opacity:0.7;' : 'border-color:#b45309;'}"><div>
+        <div style="font-weight:800;color:#92400e;font-size:12px;">🎁 ${escapeMmoHtml(m.title || 'GM 發放')}${m.claimed ? '' : ' <span style="color:#b91c1c;font-size:10px;">● 未領</span>'}</div>
+        <div style="font-size:10.5px;color:#5c4228;">${escapeMmoHtml(m.body || '')}</div>
+        <div style="font-size:10px;color:#7c5e3f;">附件：${attach || '無'}</div></div>
+        ${m.claimed ? '<span style="font-size:10.5px;color:#15803d;font-weight:800;">已領</span>' : `<button data-gmmail="${escapeMmoHtml(m.id)}" class="metal-btn" style="padding:6px 12px;font-size:11px;">領取</button>`}
+      </div>`;
+    }).join('');
+    const rows = gmRows + SYSTEM_MAILS.map(m => {
       const claimed = player.mailClaimed.includes(m.id);
       const attach = [m.gold ? `${m.gold.toLocaleString()}G` : '', m.faith ? `${m.faith} 信仰` : '', m.potHp ? `生命藥水 ×${m.potHp}` : ''].filter(Boolean).join(' / ');
       return `<div class="list-row" style="${claimed ? 'opacity:0.7;' : 'border-color:#15803d;'}"><div>
@@ -13289,6 +13300,22 @@
       </div>`;
     }).join('');
     openModal(`📬 信箱${unread ? `（${unread} 封未領）` : ''}`, rows, (body) => {
+      body.querySelectorAll('[data-gmmail]').forEach(btn => btn.addEventListener('click', () => { // v3489 claim GM mail once
+        const m = player.gmMail.find(x => x.id === btn.dataset.gmmail);
+        if (!m || m.claimed) return;
+        if (m.item && player.inventory.length >= getBagMax()) { toast('背包已滿！請先清理背包再領取裝備附件', '#fca5a5'); return; }
+        m.claimed = true;
+        if (m.gold) player.gold += Math.max(0, Math.floor(Number(m.gold) || 0));
+        if (m.diamonds) player.diamonds = (Number(player.diamonds) || 0) + Math.max(0, Math.floor(Number(m.diamonds) || 0));
+        if (m.faith) player.faithPts += Math.max(0, Math.floor(Number(m.faith) || 0));
+        if (m.potHp) player.potHp = (Number(player.potHp) || 0) + m.potHp;
+        if (m.potMp) player.potMp = (Number(player.potMp) || 0) + m.potMp;
+        if (m.item) { const it = Object.assign({}, m.item); ensureUniqueItemUid(it); player.inventory.push(it); }
+        try { AudioFX.coin(); } catch (e) {}
+        toast(`🎁 已領取【${m.title || 'GM 發放'}】附件`, '#fde047');
+        if (currentAccount) saveCurrentAccount(true);
+        updateHud(); openMailModal();
+      }));
       body.querySelectorAll('[data-mail]').forEach(btn => btn.addEventListener('click', () => {
         const m = SYSTEM_MAILS.find(x => x.id === btn.dataset.mail);
         if (!m || player.mailClaimed.includes(m.id)) return;
@@ -15675,6 +15702,7 @@
       achClaimed: Array.isArray(player.achClaimed) ? player.achClaimed.slice() : [], // v3097
       lifeSkills: player.lifeSkills && typeof player.lifeSkills === 'object' ? JSON.parse(JSON.stringify(player.lifeSkills)) : null, // v3100
       mailClaimed: Array.isArray(player.mailClaimed) ? player.mailClaimed.slice() : [], // v3101
+      gmMail: Array.isArray(player.gmMail) ? JSON.parse(JSON.stringify(player.gmMail.slice(-50))) : [], // v3489 GM grant mail
       arena: player.arena && typeof player.arena === 'object' ? JSON.parse(JSON.stringify(player.arena)) : null, // v3102
       bounty: player.bounty && typeof player.bounty === 'object' ? JSON.parse(JSON.stringify(player.bounty)) : null, // v3103
       tower: player.tower && typeof player.tower === 'object' ? JSON.parse(JSON.stringify(player.tower)) : null, // v3104
@@ -15825,6 +15853,7 @@
     player.achClaimed = Array.isArray(data.achClaimed) ? data.achClaimed.slice() : []; // v3097
     player.lifeSkills = data.lifeSkills && typeof data.lifeSkills === 'object' ? data.lifeSkills : null; // v3100
     player.mailClaimed = Array.isArray(data.mailClaimed) ? data.mailClaimed.slice() : []; // v3101
+    player.gmMail = Array.isArray(data.gmMail) ? data.gmMail.filter(m => m && typeof m === 'object' && m.id).slice(-50) : []; // v3489
     player.arena = data.arena && typeof data.arena === 'object' ? data.arena : null; // v3102
     player.bounty = data.bounty && typeof data.bounty === 'object' ? data.bounty : null; // v3103
     player.tower = data.tower && typeof data.tower === 'object' ? data.tower : null; // v3104
@@ -19800,6 +19829,11 @@
             else if (msg.kind === 'emote') { rp.emote = msg.emote || '😄'; rp.emoteTimer = 3.2; rp.castAnim = 0.32; } // v3376
             else { rp.swingAnim = 0.24; }
           }
+        } else if (msg.type === 'gmMail' && msg.mail && msg.mail.id) { // v3489 GM grant pushed live
+          if (!Array.isArray(player.gmMail)) player.gmMail = [];
+          if (!player.gmMail.some(m => m.id === msg.mail.id)) player.gmMail.push(msg.mail);
+          toast('🎁 收到 GM 信件附件，請到「更多 → 信箱」領取', '#fde047');
+          if (currentAccount) saveCurrentAccount(true);
         } else if (msg.type === 'presence') {
           window.__friendOnline = new Set(Array.isArray(msg.online) ? msg.online : []);
           if (document.getElementById('modalTitle')?.textContent.includes('好友') && typeof window.openFriendsModal === 'function') window.openFriendsModal(true);
@@ -21362,6 +21396,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3489–v3492（2026-12-28）', '・<b>GM 信件附件</b>：管理員發放的金幣／鑽石／信仰／藥水／裝備會以信件送達，在「更多 → 信箱」領取（在線即時通知、背包滿時裝備附件會等你清出空間，每封限領一次）。<br/>・GM 後台第二批：物品發放、聊天禁言、重置密碼、交易所監控下架、伺服器狀態明細與審計篩選（管理員專用）。') +
         card('📰 v3485–v3488（2026-12-28）', '・<b>暗影刺客正式手繪圖集</b>：原創 3.5 頭身銀髮刺客（深紫兜帽斗篷、雙匕首握在手），八方向待機／走路／雙匕普攻 6 幀／受傷共 144 幀進遊戲，本地與連線玩家同標準。已完成聖盾／法師／遊俠／牧師／刺客五職業，其餘四職業仍為程式 rig、依序擴充中。<br/>・<b>GM 後台第一版</b>：管理員儀表板、玩家查詢、封禁／解封、踢下線、角色數值調整、全服公告與審計日誌（管理員專用，玩家無入口）。') +
         card('📰 v3482–v3484（2026-12-28）', '・<b>光輝牧師正式手繪圖集</b>：原創 3.5 頭身金髮牧師（白金法袍、頭頂光環、太陽聖槌握在手、祈禱書），八方向待機／走路／聖槌普攻 6 幀／受傷共 144 幀進遊戲，本地與連線玩家同標準。已完成聖盾／法師／遊俠／牧師四職業，其餘五職業仍為程式 rig、依序擴充中。') +
         card('📰 v3479–v3481（2026-12-28）', '・<b>疾風遊俠正式手繪圖集</b>：原創 3.5 頭身栗橙高馬尾遊俠（綠斗篷、皮甲、長弓握在手、背箭袋），八方向待機／走路／射箭普攻 6 幀（抽箭→搭箭→拉弓→滿弓→放箭→收勢）／受傷共 144 幀進遊戲，本地與連線玩家同標準。已完成聖盾／法師／遊俠三職業，其餘六職業仍為程式 rig、依序擴充中。') +
@@ -21935,7 +21970,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3488; // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3492; // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
