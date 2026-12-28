@@ -885,3 +885,53 @@ test('hurt/death/revive action sync with separate throttles (v3638-v3639)', { ti
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('world boss kill settlement: spawn, shield phases, reward (v3653)', { timeout: 90000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aether-wb-'));
+  let server; const socks = [];
+  const suffix = Date.now().toString(36);
+  try {
+    server = await start(dir, postgres);
+    const request = (...args) => server.request(...args);
+    const reg = await request('/api/auth/register', { body: { username: 'wb_' + suffix, password: 'test-password-123' } });
+    assert.equal(reg.status, 201);
+    const saved = await request('/api/character', { token: reg.data.token, body: { data: roster(250, 500), expectedUpdatedAt: null } });
+    assert.equal(saved.status, 200);
+    const c = socketClient(server.base); socks.push(c);
+    await once(c.ws, 'open');
+    c.send({ type: 'join', token: reg.data.token, name: '銀月奧丁', cls: 'vanguard', mapId: 'town', channel: 1 });
+    await c.take('welcome'); await c.take('authOk');
+    const spawn = await request('/api/admin/worldboss/spawn', { adminKey: 'integration-admin-key', body: {} });
+    assert.equal(spawn.status, 200);
+    assert.equal(spawn.data.worldBoss.active, true);
+    const maxHp = spawn.data.worldBoss.maxHp;
+    assert.ok(maxHp >= 400000 && maxHp <= 1000000, 'killable hp pool: ' + maxHp);
+    // Lv.250 damage cap is 500+250^2*20; hit every 130ms (server limit 120ms)
+    // until defeated: hp + two 10% phase shields must all drain, never stick.
+    let lastHp = maxHp, sawShield = false, reward = null;
+    for (let i = 0; i < 220 && !reward; i++) {
+      c.send({ type: 'worldboss_hit', dmg: 100000, isCrit: false });
+      await delay(135);
+      if (c.has('worldBossReward')) reward = await c.take('worldBossReward');
+      if (i % 8 === 7 && !reward) {
+        const h = await request('/health');
+        if (h.data.worldBoss && h.data.worldBoss.active) {
+          if (h.data.worldBoss.shield > 0) sawShield = true;
+          assert.ok(h.data.worldBoss.hp <= lastHp, 'world boss hp never rises');
+          lastHp = h.data.worldBoss.hp;
+        }
+      }
+    }
+    assert.ok(reward, 'world boss defeated and reward settled');
+    assert.equal(reward.rank, 1);
+    assert.ok(reward.exp > 0 && reward.gold > 0 && reward.fragments >= 5);
+    const end = await c.take('worldBossEnd');
+    assert.equal(end.result.defeated, true);
+    const h2 = await request('/health');
+    assert.equal(h2.data.worldBoss.active, false);
+  } finally {
+    for (const c of socks) try { c.ws.terminate(); } catch {}
+    if (server) await server.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
