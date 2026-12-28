@@ -363,7 +363,7 @@ test('GM pet/AI limits, nine-class repeatable AI, restart (v3509-v3511)', () => 
   assert.equal(new Set([...index.matchAll(/id: '(pm_[a-z]+)'/g)].map(m => m[1])).size, 9);
   assert.match(admin, /btnOpsSave/);
   assert.match(admin, /btnRestart/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('GM maintenance mode, chat filter, report tickets (v3512-v3514)', () => {
@@ -389,8 +389,8 @@ test('GM maintenance mode, chat filter, report tickets (v3512-v3514)', () => {
   assert.match(index, /id="repMsg"/); // v3517 inline report feedback
   assert.match(index, /z-index: 100060/); // v3515 toast above modal
   assert.match(index, /wrap\.parentElement !== document\.body/); // v3516 toast escapes stacking context
-  assert.match(admin, /v3605 · 測試站/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(admin, /v3608 · 測試站/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('scheduled daily maintenance notice and countdown (v3086)', () => {
@@ -617,7 +617,7 @@ test('rotating world events (v3114)', () => {
   assert.match(index, /data-mm="wevent"/);
   assert.match(index, /const WORLD_EVENTS = \[/);
   assert.match(index, /worldEventClaimed: player\.worldEventClaimed/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('guild name persisted (v3115)', () => {
@@ -649,7 +649,7 @@ test('escort caravan daily (v3120)', () => {
   assert.match(index, /data-mm="escort"/);
   assert.match(index, /function openEscortModal/);
   assert.match(index, /escort: player\.escort/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('aura transmog drawn and persisted (v3121)', () => {
@@ -682,7 +682,7 @@ test('title collection equip (v3126)', () => {
   assert.match(index, /data-mm="titles"/);
   assert.match(index, /const TITLES = \[/);
   assert.match(index, /player\.festTitle = t\.name/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('weekly guild war (v3127)', () => {
@@ -713,7 +713,7 @@ test('daily lucky wheel (v3132)', () => {
   assert.ok(index.includes("['wheel',"), 'wheel in playground');
   assert.match(index, /function openWheelModal/);
   assert.match(index, /wheel: player\.wheel/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('paper-doll equip layers drawn (v3133)', () => {
@@ -742,7 +742,7 @@ test('equip presets save/load (v3138)', () => {
   assert.ok(index.includes("['preset',"), 'preset in bag gear list');
   assert.match(index, /function openPresetModal/);
   assert.match(index, /equipPresets: Array\.isArray\(player\.equipPresets\)/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('inventory sort (v3139)', () => {
@@ -768,7 +768,7 @@ test('low fps power saver suggestion (v3143)', () => {
 });
 test('guide log sync (v3144)', () => {
   assert.match(index, /v3144（2026-12-27）/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('daily activity chest (v3145)', () => {
@@ -793,7 +793,7 @@ test('preset total gear score (v3149)', () => {
 });
 test('guide log sync (v3150)', () => {
   assert.match(index, /v3150（2026-12-27）/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('weather and day-night overlay (v3151)', () => {
@@ -816,7 +816,7 @@ test('session playtime in battle stats (v3155)', () => {
 });
 test('guide log sync (v3156)', () => {
   assert.match(index, /v3156（2026-12-27）/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('bag gear score diff (v3157)', () => { assert.match(index, /評分\+/); });
@@ -828,7 +828,7 @@ test('chat timestamp (v3159)', () => { assert.match(index, /toLocaleTimeString\(
 test('hotkey help modal (v3160)', () => { assert.ok(index.includes("entry('hotkeys'"), "hotkeys in settings system"); });
 test('guide log sync (v3162)', () => {
   assert.match(index, /v3162（2026-12-27）/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('newbie guide checklist (v3163)', () => { assert.match(index, /data-mm="newbie"/); });
@@ -840,7 +840,7 @@ test('quick return town (v3165)', () => { assert.match(index, /function quickRet
 test('explore milestone rewards (v3166)', () => { assert.match(index, /exploreClaimed/); });
 test('guide log sync (v3168)', () => {
   assert.match(index, /v3168（2026-12-27）/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('daily commission (v3169)', () => { assert.match(index, /data-mm="commission"/); assert.match(index, /qolFlags/); });
@@ -848,21 +848,21 @@ test('astrology (v3170)', () => { assert.ok(index.includes("['astrology',"), 'as
 test('treasure compass (v3171)', () => { assert.ok(index.includes("['compass',"), 'compass in playground'); });
 test('weakness handbook (v3172)', () => { assert.match(index, /data-mm="weakness"/); });
 test('collection display (v3173)', () => { assert.match(index, /data-mm="collection"/); });
-test('friend gift (v3174)', () => { assert.match(index, /data-mm="gift"/); assert.match(index, /APP_RES_VERSION = 3605/); });
+test('friend gift (v3174)', () => { assert.match(index, /data-mm="gift"/); assert.match(index, /APP_RES_VERSION = 3608/); });
 
 test('gear dex (v3175)', () => { assert.ok(index.includes("['geardex',"), 'geardex in bag gear list'); });
 test('enhance pity (v3176)', () => { assert.ok(index.includes("['pity',"), 'pity in bag gear list'); });
 test('skill trial (v3177)', () => { assert.match(index, /data-mm="skilltrial"/); });
 test('gather dex (v3178)', () => { assert.ok(index.includes("['gatherdex',"), "gatherdex in playground life list"); });
 test('daily shop (v3179)', () => { assert.match(index, /data-mm="dailyshop"/); });
-test('lucky number (v3180)', () => { assert.ok(index.includes("['luckynum',"), 'luckynum in playground'); assert.match(index, /APP_RES_VERSION = 3605/); });
+test('lucky number (v3180)', () => { assert.ok(index.includes("['luckynum',"), 'luckynum in playground'); assert.match(index, /APP_RES_VERSION = 3608/); });
 
 test('login streak milestones (v3181)', () => { assert.match(index, /data-mm="streak"/); });
 test('mentor task (v3182)', () => { assert.ok(index.includes("entry('mentortask'"), 'mentortask in settings'); });
 test('mount training (v3183)', () => { assert.match(index, /data-mm="mounttrain"/); });
 test('pet mood (v3184)', () => { assert.ok(index.includes("entry('petmood'"), 'petmood in settings'); });
 test('guild donate (v3185)', () => { assert.ok(index.includes("entry('guilddonate'"), 'guilddonate in settings'); });
-test('guide log sync (v3186)', () => { assert.match(index, /v3186（2026-12-27）/); assert.match(index, /APP_RES_VERSION = 3605/); });
+test('guide log sync (v3186)', () => { assert.match(index, /v3186（2026-12-27）/); assert.match(index, /APP_RES_VERSION = 3608/); });
 
 test('calm character bob, no standing hop (v3187)', () => {
   assert.doesNotMatch(index, /Math\.sin\(walkAnim \* 8\)/);
@@ -883,10 +883,10 @@ test('map seam alignment and road band (v3190)', () => {
   assert.match(index, /NO mirrored copies/); // v3281 // v3194 neighbor splice removed
   assert.match(index, /ground road band/);
   assert.match(index, /v3190（2026-12-27）/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
-test('calm pet + numeric target hp (v3191-v3193)', () => { assert.match(index, /v3191 calm pet/); assert.match(index, /v3192 numeric hp/); assert.match(index, /APP_RES_VERSION = 3605/); });
+test('calm pet + numeric target hp (v3191-v3193)', () => { assert.match(index, /v3191 calm pet/); assert.match(index, /v3192 numeric hp/); assert.match(index, /APP_RES_VERSION = 3608/); });
 
 test('map splice/void fixed, weapon shaft short (v3194)', () => {
   assert.match(index, /NO mirrored copies/); // v3281
@@ -937,7 +937,7 @@ test('world boss minimized capsule (v3203)', () => {
   assert.match(index, /#wbBanner\.minimized \{ width: auto !important/);
   assert.match(index, /v3203 capsule/);
   assert.match(index, /ar_wb_min/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('typing guard + stuck keys cleared (v3204)', () => {
@@ -951,7 +951,7 @@ test('compact region banner + pet label stagger (v3205)', () => {
 });
 test('equip alert above hotbar (v3206)', () => {
   assert.match(index, /above skill\/hotbar row/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('cloud change-password (v3207)', () => {
@@ -962,7 +962,7 @@ test('cloud change-password (v3207)', () => {
 test('hud safe-area + portrait flicker guard (v3208-v3209)', () => {
   assert.match(index, /top: calc\(8px \+ env\(safe-area-inset-top/);
   assert.match(index, /no flicker: only swap when changed/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('save on hide/pagehide + keepalive (v3210)', () => {
@@ -975,7 +975,7 @@ test('quest nav stuck watchdog (v3211)', () => {
 });
 test('save on level up (v3212)', () => {
   assert.match(index, /persist level immediately/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('bag-full keeps better drop (v3213)', () => {
@@ -984,7 +984,7 @@ test('bag-full keeps better drop (v3213)', () => {
 });
 test('ground drop cap (v3214-v3215)', () => {
   assert.match(index, /drops\.length > 140/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('trial tower real floors 1-100 (v3216)', () => {
   assert.match(index, /tower: \{ \/\/ v3216/);
@@ -992,30 +992,30 @@ test('trial tower real floors 1-100 (v3216)', () => {
   assert.match(index, /function onTowerFloorClear\(\)/);
   assert.match(index, /action: 'towerUp'/);
   assert.match(index, /m\._localOnly = true/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('solid prop colliders + tower counter (v3217)', () => {
   assert.match(index, /house_a: 1\.05, house_b: 1\.12/);
   assert.match(index, /本層剩餘魔物/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('tower quest guard + auto climb (v3218-v3220)', () => {
   assert.match(index, /currentMapId === 'tower'\) return null; \/\/ v3218/);
   assert.match(index, /player\.moveTarget = \{ gx: 12, gy: 3\.2 \}/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('medal lifesteal/resist + wing dex (v3221-v3223)', () => {
   assert.match(index, /item\.lifesteal = Math\.round/);
   assert.match(index, /dex \+= eqDex/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('equip primary stats apply (v3224)', () => {
   assert.match(index, /str \+= eqStr; intel \+= eqInt; vit \+= eqVit/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('town tower gate portal (v3225)', () => {
   assert.match(index, /action: 'towerGate'/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('main menu seven entries + exp bless + playground + craft (v3226-v3229)', () => {
   assert.match(index, /⭐ 主選單/);
@@ -1026,7 +1026,7 @@ test('main menu seven entries + exp bless + playground + craft (v3226-v3229)', (
   assert.match(index, /下線不扣時間/);
   assert.match(index, /function openPlaygroundModal/);
   assert.match(index, /function openCraftModal/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('settings + character integrated panels (v3230-v3231)', () => {
   assert.match(index, /function openSettingsModal/);
@@ -1034,7 +1034,7 @@ test('settings + character integrated panels (v3230-v3231)', () => {
   assert.match(index, /teleportList/);
   assert.match(index, /function openCharacterModal/);
   assert.match(index, /仇人/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('bag/magic/shop/exchange/rank/job layouts (v3232-v3237)', () => {
   assert.match(index, /data-bag-tab/);
@@ -1045,27 +1045,27 @@ test('bag/magic/shop/exchange/rank/job layouts (v3232-v3237)', () => {
   assert.match(index, /auc-main-tab/);
   assert.match(index, /榮耀殿堂/);
   assert.match(index, /data-job-step/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('movement authority + save migration + guide (v3238-v3241)', () => {
   assert.match(index, /_clickTravelling/);
   assert.match(index, /saveVersion = Math.max\(Number\(data\.saveVersion\) \|\| 0, 3306\)/);
   assert.match(index, /主選單七入口與整合面板/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('face layer + perf caps + bag tab persistence (v3242-v3244)', () => {
   assert.match(index, /face layer: eyes in eyeColor/);
   assert.match(index, /floatTexts\.length > 60/);
   assert.match(index, /mm-main/);
   assert.match(index, /openInventoryModal\(bagTab\)/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('more menu entries all mapped, no dupes (v3245)', () => {
   const mm = [...index.matchAll(/data-mm="([^"]+)"/g)].map(m => m[1]);
   assert.equal(new Set(mm).size, mm.length, 'duplicate more-menu entries: ' + mm.filter((k, i) => mm.indexOf(k) !== i));
   const bridge = index.slice(index.indexOf('const fnMap'), index.indexOf('if (fnMap[name])'));
   for (const k of mm) if (k !== 'shop') assert.match(bridge, new RegExp('^\\s+' + k + ':', 'm'), 'unmapped menu entry ' + k);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('login remember/autologin/recovery (v3246)', () => {
   assert.match(index, /gateRecoverBox/);
@@ -1075,7 +1075,7 @@ test('login remember/autologin/recovery (v3246)', () => {
   assert.doesNotMatch(index, /aEl\.disabled = true/);
   assert.match(index, /正在自動登入/);
   assert.match(index, /快速帳號（Guest 開頭）預設密碼為 guest_pass/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('remote appearance + modal cloud route (v3247-v3249)', () => {
   assert.match(index, /remote paper-doll/);
@@ -1083,13 +1083,13 @@ test('remote appearance + modal cloud route (v3247-v3249)', () => {
   assert.match(index, /window\.__arGate/);
   const srv = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /appearance sync \(sanitized\)/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('settings persist + pet assist button (v3250)', () => {
   assert.match(index, /autoHuntCfg: JSON\.parse\(JSON\.stringify\(autoHuntCfg\)\)/);
   assert.match(index, /function saveAutoHuntCfg/);
   assert.match(index, /btnTogglePetAssist'\)\?\.addEventListener/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('dead-id fixes + mob position sync (v3251-v3256)', () => {
@@ -1101,14 +1101,14 @@ test('dead-id fixes + mob position sync (v3251-v3256)', () => {
   const srv = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /chased the player far from home/);
   assert.match(srv, /gx: m\.gx, gy: m\.gy/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('festival + partyAiMode persist (v3257-v3258)', () => {
   assert.match(index, /eventData: player\.eventData/);
   assert.match(index, /player\.eventData = data\.eventData/);
   assert.match(index, /partyAiMode: player\.partyAiMode/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('xss escaping (v3259-v3262)', () => {
@@ -1117,29 +1117,29 @@ test('xss escaping (v3259-v3262)', () => {
   assert.match(index, /escapeMmoHtml\(petDisplayName\(id\)\)/);
   const srv = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /strip markup chars/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('equip score + wis/cha (v3263-v3265)', () => {
   assert.match(index, /score counts primary stats/);
   assert.match(index, /wis \+= eqWis; cha \+= eqCha/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('level quest auto-complete (v3266-v3268)', () => {
   assert.match(index, /function checkLevelQuest/);
   assert.match(index, /setTimeout\(checkLevelQuest, 800\)/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('starter weapon atk field (v3269-v3270)', () => {
   assert.doesNotMatch(index, /stats: \{ atk: 5 \}/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('regen applies (v3271-v3272)', () => {
   assert.match(index, /mount regen applies/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('private browsing safe storage + gate rescue (v3273-v3275)', () => {
@@ -1154,7 +1154,7 @@ test('private browsing safe storage + gate rescue (v3273-v3275)', () => {
   assert.equal(bare.length, 0, 'bare localStorage. access remains: ' + bare.length);
   const win = index.match(/window\.localStorage/g) || [];
   assert.equal(win.length, 1, 'window.localStorage only in shim probe');
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('gate rescue never double-binds (v3276)', () => { assert.match(index, /setTimeout\(bindRescue, 10000\)/); assert.match(index, /main binding appeared; never double-fire/); });
@@ -1184,7 +1184,7 @@ test('login rescue v3280', () => {
   assert.match(index, /此帳號已存在，已自動改為登入/);
   assert.match(index, /let gateMode = 'login'/);
   assert.match(index, /已自動帶入快速帳號預設密碼/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('map single-cover no mirror splice + cs logout (v3281-v3282)', () => {
@@ -1193,28 +1193,28 @@ test('map single-cover no mirror splice + cs logout (v3281-v3282)', () => {
   assert.doesNotMatch(index, /for \(let _ty = -1/);
   assert.match(index, /id="csBtnLogout"/);
   assert.ok(index.includes("csBtnLogout')?.addEventListener"));
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('wake retry login/register (v3283-v3284)', () => {
   assert.match(index, /cloudFetchRetryWake/);
   assert.ok(index.includes("cloudFetchRetryWake(getCloudApiBase() + '/api/auth/login'"));
   assert.ok(index.includes("cloudFetchRetryWake(getCloudApiBase() + '/api/auth/register'"));
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('map edge terrain fade (v3285)', () => {
   assert.match(index, /plain image edges fade to terrain tone/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
-test('map sky crop (v3286)', () => { assert.match(index, /void was camera overshoot/); assert.match(index, /APP_RES_VERSION = 3605/); });
+test('map sky crop (v3286)', () => { assert.match(index, /void was camera overshoot/); assert.match(index, /APP_RES_VERSION = 3608/); });
 
-test('generic Script error suppressed (v3287)', () => { assert.match(index, /suppressed generic script error/); assert.match(index, /APP_RES_VERSION = 3605/); });
+test('generic Script error suppressed (v3287)', () => { assert.match(index, /suppressed generic script error/); assert.match(index, /APP_RES_VERSION = 3608/); });
 
-test('portrait camera clamp (v3288)', () => { assert.match(index, /clamp in portrait too/); assert.doesNotMatch(index, /portrait: player-centering wins/); assert.match(index, /APP_RES_VERSION = 3605/); });
+test('portrait camera clamp (v3288)', () => { assert.match(index, /clamp in portrait too/); assert.doesNotMatch(index, /portrait: player-centering wins/); assert.match(index, /APP_RES_VERSION = 3608/); });
 
-test('no camera overshoot (v3289)', () => { assert.match(index, /no overshoot: viewport never leaves bg rect/); assert.match(index, /APP_RES_VERSION = 3605/); });
+test('no camera overshoot (v3289)', () => { assert.match(index, /no overshoot: viewport never leaves bg rect/); assert.match(index, /APP_RES_VERSION = 3608/); });
 
 test('screen underlay no flat void (v3289)', () => { assert.match(index, /screen-space underlay/); });
 
@@ -1225,7 +1225,7 @@ test('boss hp1 / relog mobs / panel back / seam (v3290)', () => {
   assert.match(index, /panel navigation stack/);
   assert.match(index, /browser back gesture = panel back/);
   assert.match(index, /feathered underlay/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
   const server = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(server, /relog guarantee/);
   assert.match(server, /ghost mob/);
@@ -1258,7 +1258,7 @@ test('paper-doll hair all styles + remaining slots (v3293)', () => {
   assert.match(index, /equip\.pants && !equip\.greaves/);
   assert.match(index, /equip\.earring/);
   assert.match(index, /equip\.ring/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('verified-level damage cap + hair sync whitelist (v3293)', () => {
@@ -1271,17 +1271,17 @@ test('verified-level damage cap + hair sync whitelist (v3293)', () => {
 
 test('hair fringe matches hair color (v3294)', () => {
   assert.match(index, /scalloped fringe/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('deep fringe covers sprite bangs (v3295)', () => {
   assert.match(index, /scalloped fringe/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('scalloped fringe + eyes over fringe (v3296)', () => {
   assert.match(index, /eyes over fringe/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('mobile HUD touch targets + quest clamp (v3297)', () => {
@@ -1344,7 +1344,7 @@ test('save cleanup dedupe + petAutoLoot default (v3306)', () => {
 test('modal dvh + close touch target (v3307)', () => {
   assert.match(index, /max-height: 84dvh/);
   assert.match(index, /\.modal-close \{ width: 38px; height: 38px/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('doll preview in stats modal (v3308)', () => {
@@ -1354,7 +1354,7 @@ test('doll preview in stats modal (v3308)', () => {
 
 test('custom hair color hue live (v3309)', () => {
   assert.match(index, /v3309 custom color hue live preview/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('toast spam grouped by template + literal ${} fixed (v3310)', () => {
@@ -1375,7 +1375,7 @@ test('no unverified official LINE account shown (v3312)', () => {
   assert.doesNotMatch(index, /@aetherrealms/);
   assert.match(index, /lineId: '', \/\/ v3312/);
   assert.match(index, /官方 LINE <b>尚未公布<\/b>/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('guide score button template + Chinese slot names (v3313)', () => {
@@ -1388,7 +1388,7 @@ test('guide/support onBind rebind after back (v3314)', () => {
   assert.match(index, /v3314 onBind: back-restore rebinds guide buttons/);
   assert.match(index, /mbody\.querySelector\('#guideOpenGsBtn'\)/);
   assert.match(index, /mbody\.querySelector\('#supCopyTplBtn'\)/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('modal back reopen rebinds post-openModal panels (v3316)', () => {
@@ -1397,7 +1397,7 @@ test('modal back reopen rebinds post-openModal panels (v3316)', () => {
   for (const fn of ['openTradeInviteModal()','openLeaderboardModal()','openAuctionModal()','openMmoModal()','openAppearanceModal(tab, pCls)','openZodiacModal(tab)','openMountModal(tab)','openFestivalModal(activeTab)']) {
     assert.ok(index.includes('null, () => ' + fn), fn);
   }
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('V key single-bound to mount + modal hotkey guard (v3317)', () => {
@@ -1419,7 +1419,7 @@ test('click-move must-pass in open ground (v3320)', () => {
   assert.match(index, /v3320 tapping past map edge walks to the edge/);
   assert.match(index, /v3320 partial-route fallback/);
   assert.match(index, /_clickStuck\.t > 2\.5/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('portrait HUD compact + no duplicated HP/MP (v3321)', () => {
@@ -1438,7 +1438,7 @@ test('quest card collapse toggle remembered (v3322)', () => {
 test('quest-min + bd-bars hide at all widths (v3323)', () => {
   assert.match(index, /v3323 quest collapse \+ no duplicated HP\/MP at any width/);
   assert.match(index, /\.quest-card\.quest-min \.quest-body/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('portrait minimap/skillbar/nameplate residual fixes (v3324)', () => {
@@ -1446,7 +1446,7 @@ test('portrait minimap/skillbar/nameplate residual fixes (v3324)', () => {
   assert.match(index, /\.minimap-shell \{ flex-direction: column !important/);
   assert.match(index, /#hotBar, #btnHotCfg \{ display: none !important; \}/);
   assert.match(index, /v3324 stagger party nameplates/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('more menu restores hidden toolbar entries (v3325)', () => {
   for (const k of ['emote','feint','mountride']) assert.ok(index.includes('data-mm="' + k + '"'), k); for (const k of ['hpbars','skillfx','mobhp','drops','powersaver','bgm']) assert.ok(index.includes("tog('" + k + "'"), k); assert.ok(index.includes("entry('hotbar'"), 'hotbar in settings');
@@ -1457,7 +1457,7 @@ test('more menu restores hidden toolbar entries (v3325)', () => {
 test('emote feedback visible (v3327)', () => {
   assert.match(index, /v3327 emote feedback/);
   assert.match(index, /player\.emoteTimer = 3\.2/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('Tab/R target cycle + N map hotkeys (v3328)', () => {
@@ -1492,7 +1492,7 @@ test('collapsible right icon rail remembered (v3334)', () => {
   assert.match(index, /id="rightRail"/);
   assert.match(index, /ar_rail_min/);
   assert.match(index, /function bindRightRail\(\)/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('map NPC click-to-move + rail bounty + chat wake (v3336-v3338)', () => {
@@ -1500,24 +1500,24 @@ test('map NPC click-to-move + rail bounty + chat wake (v3336-v3338)', () => {
   assert.match(index, /本圖 NPC（點選自動尋路前往）/);
   assert.match(index, /data-rail="bounty"/);
   assert.match(index, /chatBox\.addEventListener\('pointerdown', wakeChatBox\)/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('NPC click-to-move stops beside NPC (v3339)', () => {
   assert.match(index, /v3340 approach from open plaza side/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('NPC approach from plaza side + bigger A* (v3340)', () => {
   assert.match(index, /v3340 approach from open plaza side/);
   assert.match(index, /target\.npcGo \? 2400 : 900/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('staged NPC route via west road + south ring (v3341)', () => {
   assert.match(index, /v3341 staged route/);
   assert.match(index, /target\.next/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('floating joystick analog + touch only (v3342)', () => {
@@ -1529,7 +1529,7 @@ test('floating joystick analog + touch only (v3342)', () => {
 test('minimap click-to-move (v3343)', () => {
   assert.match(index, /v3343 click minimap to auto-move/);
   assert.match(index, /點小地圖自動尋路前往/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('chat /help + unknown command hint (v3345)', () => {
@@ -1539,7 +1539,7 @@ test('chat /help + unknown command hint (v3345)', () => {
 test('chat up/down recall (v3346)', () => {
   assert.match(index, /v3346 recall sent messages/);
   assert.match(index, /__chatHistIdx/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('GPT stage1 emergency fixes (v3348-v3353)', () => {
@@ -1608,7 +1608,7 @@ test('nameplate de-overlap + font/retro + 4-phase attack + cache (v3366-v3370)',
   assert.match(index, /v3368 vanguard 4-phase attack keyframes/);
   assert.match(index, /_phaseLunge/);
   assert.match(index, /v3366–v3370/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
   const server = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(server, /max-age=604800/);
 });
@@ -1822,7 +1822,7 @@ test('sell safety: locked kept, invalid price aborts, no NaN gold (v3426)', () =
   assert.doesNotMatch(index, /player\.gold \+= dr\.item\.price;/);
   const sp = require('fs').readFileSync(require('path').join(__dirname, '..', 'save-protection.js'), 'utf8');
   assert.match(sp, /v3426 NaN serializes to null/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
   assert.match(index, /v3426–v3430/);
 });
 
@@ -1860,7 +1860,7 @@ test('all 9 classes rig + damage attribution (v3431-v3439)', () => {
   assert.match(index, /dmgStats: player\.dmgStats/);
   assert.match(index, /player\.dmgStats = data\.dmgStats/);
   assert.match(index, /data-dmg-reset/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
   assert.match(index, /v3431–v3439/);
 });
 
@@ -1921,13 +1921,13 @@ test('art detail + salvage/bless safety (v3454-v3456)', () => {
   assert.match(index, /v3455 invalid price can never inflate gold/);
   assert.match(index, /v3455 no downgrade/);
   assert.match(index, /v3454–v3456/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 test('enhance/bless/storage/preset safety (v3457-v3459)', () => {
   assert.match(index, /v3457/);
   assert.match(index, /v3458 locked state visible in storage/);
   assert.match(index, /v3457–v3459/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('vanguard hand-painted atlas 144 frames (v3460-v3462)', () => {
@@ -1936,7 +1936,7 @@ test('vanguard hand-painted atlas 144 frames (v3460-v3462)', () => {
   assert.match(index, /vanguard-atlas\.webp\?v=3529/);
   assert.match(index, /v3461 atlas only when it matches appearance/);
   assert.match(index, /v3460–v3463/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
   const srv = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /\/vanguard-atlas\.webp/);
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'vanguard-atlas.webp')));
@@ -1946,26 +1946,26 @@ test('atlas size matched to NPC scale (v3463)', () => { assert.match(index, /v34
 
 test('uid type-safe equip/salvage (v3464)', () => { assert.match(index, /v3464 uid type-safe/); assert.match(index, /v3464 uid type-safe salvage/); assert.doesNotMatch(index, /i\.uid === Number\(btn\.dataset\.eq\)/); });
 test('atlas cast magic circle (v3465)', () => { assert.match(index, /v3465 cast magic circle/); assert.match(index, /v3465 cast rise/); });
-test('guide log sync (v3466)', () => { assert.match(index, /v3464–v3466/); assert.match(index, /APP_RES_VERSION = 3605/); });
+test('guide log sync (v3466)', () => { assert.match(index, /v3464–v3466/); assert.match(index, /APP_RES_VERSION = 3608/); });
 
 test('pet basic attack respects assist toggle (v3467)', () => { assert.match(index, /v3467 pet basic attack respects assist toggle/); });
 test('AI party hold mode (v3468)', () => { assert.match(index, /partyAiHoldBtn/); assert.match(index, /v3468 hold: follow only, never attack/); assert.match(index, /\['follow','hold'\]\.includes\(data\.partyAiMode\)/); });
-test('guide log sync (v3469)', () => { assert.match(index, /v3467–v3469/); assert.match(index, /APP_RES_VERSION = 3605/); });
+test('guide log sync (v3469)', () => { assert.match(index, /v3467–v3469/); assert.match(index, /APP_RES_VERSION = 3608/); });
 
 test('tab lock numeric hp bar (v3470)', () => { assert.match(index, /v3470 uid type-safe target bar/); assert.match(index, /v3470 numeric hp on lock/); });
 test('pet button title sync (v3471)', () => { assert.match(index, /v3471 sync pet button title/); });
-test('hold pauses auto hunt (v3472)', () => { assert.match(index, /v3472 hold pauses auto hunt/); assert.match(index, /v3470–v3472/); assert.match(index, /APP_RES_VERSION = 3605/); });
+test('hold pauses auto hunt (v3472)', () => { assert.match(index, /v3472 hold pauses auto hunt/); assert.match(index, /v3470–v3472/); assert.match(index, /APP_RES_VERSION = 3608/); });
 
 test('lock alone never auto-attacks (v3473)', () => { assert.match(index, /v3473 lock alone never auto-attacks/); assert.match(index, /player\._engageUid = m\.uid; \/\/ v3473/); });
 test('engage cleared on relock/ground (v3474)', () => { assert.match(index, /v3474 new lock is not an attack order/); assert.match(index, /v3474 ground click disengages/); });
-test('guide log sync (v3475)', () => { assert.match(index, /v3473–v3475/); assert.match(index, /APP_RES_VERSION = 3605/); });
+test('guide log sync (v3475)', () => { assert.match(index, /v3473–v3475/); assert.match(index, /APP_RES_VERSION = 3608/); });
 
 test('mage hand-painted atlas + class registry (v3476-v3478)', () => {
   assert.match(index, /v3476 class atlas registry/);
   assert.match(index, /mage-atlas\.webp\?v=3532/);
   assert.match(index, /function drawClassAtlas\(c, clsId, dir8, action, frame\)/);
   assert.match(index, /v3476–v3478/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
   const srv = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /\/mage-atlas\.webp/);
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'mage-atlas.webp')));
@@ -1974,7 +1974,7 @@ test('mage hand-painted atlas + class registry (v3476-v3478)', () => {
 test('ranger hand-painted atlas (v3479-v3481)', () => {
   assert.match(index, /ranger-atlas\.webp\?v=3537/);
   assert.match(index, /v3479–v3481/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
   const srv = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /\/ranger-atlas\.webp/);
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'ranger-atlas.webp')));
@@ -1983,7 +1983,7 @@ test('ranger hand-painted atlas (v3479-v3481)', () => {
 test('cleric hand-painted atlas (v3482-v3484)', () => {
   assert.match(index, /cleric-atlas\.webp\?v=3538/);
   assert.match(index, /v3482–v3484/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
   const srv = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /\/cleric-atlas\.webp/);
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'cleric-atlas.webp')));
@@ -1992,7 +1992,7 @@ test('cleric hand-painted atlas (v3482-v3484)', () => {
 test('assassin hand-painted atlas (v3485)', () => {
   assert.match(index, /assassin-atlas\.webp\?v=3539/);
   assert.match(index, /v3485–v3488/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
   const srv = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /\/assassin-atlas\.webp/);
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'assassin-atlas.webp')));
@@ -2046,7 +2046,7 @@ test('GM roles analytics delete-character (v3493-v3495)', () => {
 test('lancer hand-painted atlas (v3496)', () => {
   assert.match(index, /lancer-atlas\.webp\?v=3540/);
   assert.match(index, /v3496（2026-12-28）/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
   const srv = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /\/lancer-atlas\.webp/);
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'lancer-atlas.webp')));
@@ -2069,7 +2069,7 @@ test('GM gift codes + player redeem (v3497-v3499)', () => {
 test('berserker hand-painted atlas (v3500)', () => {
   assert.match(index, /berserker-atlas\.webp\?v=3541/);
   assert.match(index, /v3500（2026-12-28）/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
   const srv = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /\/berserker-atlas\.webp/);
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'berserker-atlas.webp')));
@@ -2078,7 +2078,7 @@ test('berserker hand-painted atlas (v3500)', () => {
 test('bard hand-painted atlas (v3501)', () => {
   assert.match(index, /bard-atlas\.webp\?v=3541/);
   assert.match(index, /v3501（2026-12-28）/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
   const srv = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /\/bard-atlas\.webp/);
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'bard-atlas.webp')));
@@ -2087,7 +2087,7 @@ test('bard hand-painted atlas (v3501)', () => {
 test('druid hand-painted atlas 9/9 classes (v3502)', () => {
   assert.match(index, /druid-atlas\.webp\?v=3542/);
   assert.match(index, /v3502（2026-12-28）/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
   const srv = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(srv, /\/druid-atlas\.webp/);
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'druid-atlas.webp')));
@@ -2128,7 +2128,7 @@ test('GM global rates schedule/audit/player display (v3506-v3508)', () => {
   assert.match(index, /serverRatesBar/);
   assert.match(index, /effectiveClientRates/);
   assert.match(index, /v3506–v3508/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('world boss continuous attack toggle (v3518)', () => {
@@ -2151,7 +2151,7 @@ test('world boss continuous attack toggle (v3518)', () => {
   assert.match(index, /capsule keeps wbAutoBtn/);
   assert.ok(!/#wbBanner\.minimized #wbAutoBtn/.test(index), 'capsule must not hide wbAutoBtn');
   assert.match(index, /v3518（2026-12-28）/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('GM IP ban, trade ledger, forced update (v3519-v3521)', () => {
@@ -2170,7 +2170,7 @@ test('GM IP ban, trade ledger, forced update (v3519-v3521)', () => {
   assert.match(index, /function checkForcedUpdate/);
   assert.match(index, /forcedUpdateOverlay/);
   assert.match(index, /v3519–v3521/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('GM anomaly scan (v3522-v3524)', () => {
@@ -2180,24 +2180,24 @@ test('GM anomaly scan (v3522-v3524)', () => {
   assert.match(server, /huge_gold/);
   assert.match(server, /dup_uid/);
   assert.match(admin, /btnAnomalies/);
-  assert.match(admin, /v3605/);
+  assert.match(admin, /v3608/);
   assert.match(index, /v3522–v3524/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
-test('GM login logs (v3525-v3527)', () => { const db=fs.readFileSync(path.join(root,'db.js'),'utf8'); const srv=fs.readFileSync(path.join(root,'server.js'),'utf8'); const adm=fs.readFileSync(path.join(root,'admin.html'),'utf8'); assert.match(db,/login_logs/); assert.match(db,/recordLoginLog/); assert.match(db,/adminListLoginLogs/); assert.match(srv,/\/api\/admin\/login-logs/); assert.match(srv,/bad_password/); assert.match(adm,/btnLoginLogs/); assert.match(index,/v3525–v3527/); assert.match(index,/APP_RES_VERSION = 3605/); });
+test('GM login logs (v3525-v3527)', () => { const db=fs.readFileSync(path.join(root,'db.js'),'utf8'); const srv=fs.readFileSync(path.join(root,'server.js'),'utf8'); const adm=fs.readFileSync(path.join(root,'admin.html'),'utf8'); assert.match(db,/login_logs/); assert.match(db,/recordLoginLog/); assert.match(db,/adminListLoginLogs/); assert.match(srv,/\/api\/admin\/login-logs/); assert.match(srv,/bad_password/); assert.match(adm,/btnLoginLogs/); assert.match(index,/v3525–v3527/); assert.match(index,/APP_RES_VERSION = 3608/); });
 
-test('vanguard cast frames 168 (v3528-v3530)', () => { assert.match(index,/vanguard-atlas\.webp\?v=3529/); assert.match(index,/18 \+ Math\.min\(2, frame\)/); assert.match(index,/castAnim > 0\.35 \? 0 : castAnim > 0\.18 \? 1 : 2/); const fs2=require('node:fs'); const buf=fs2.readFileSync(path.join(root,'vanguard-atlas.webp')); assert.ok(buf.length>100000); assert.match(index,/v3528–v3530/); assert.match(index,/APP_RES_VERSION = 3605/); });
+test('vanguard cast frames 168 (v3528-v3530)', () => { assert.match(index,/vanguard-atlas\.webp\?v=3529/); assert.match(index,/18 \+ Math\.min\(2, frame\)/); assert.match(index,/castAnim > 0\.35 \? 0 : castAnim > 0\.18 \? 1 : 2/); const fs2=require('node:fs'); const buf=fs2.readFileSync(path.join(root,'vanguard-atlas.webp')); assert.ok(buf.length>100000); assert.match(index,/v3528–v3530/); assert.match(index,/APP_RES_VERSION = 3608/); });
 
-test('mage cast frames 168 (v3531-v3533)', () => { assert.match(index,/mage-atlas\.webp\?v=3532/); assert.match(index,/v3531–v3533/); assert.match(index,/APP_RES_VERSION = 3605/); });
+test('mage cast frames 168 (v3531-v3533)', () => { assert.match(index,/mage-atlas\.webp\?v=3532/); assert.match(index,/v3531–v3533/); assert.match(index,/APP_RES_VERSION = 3608/); });
 
-test('world boss restart window (v3534-v3536)', () => { const srv=fs.readFileSync(path.join(root,'server.js'),'utf8'); assert.match(srv,/computeInitialWorldBossTime/); assert.match(srv,/fromMs - boundary < WORLD_BOSS_DURATION_MS/); assert.match(index,/v3534–v3536/); assert.match(index,/APP_RES_VERSION = 3605/); });
+test('world boss restart window (v3534-v3536)', () => { const srv=fs.readFileSync(path.join(root,'server.js'),'utf8'); assert.match(srv,/computeInitialWorldBossTime/); assert.match(srv,/fromMs - boundary < WORLD_BOSS_DURATION_MS/); assert.match(index,/v3534–v3536/); assert.match(index,/APP_RES_VERSION = 3608/); });
 
-test('ranger/cleric/assassin cast frames 168 (v3537-v3539)', () => { assert.match(index,/ranger-atlas\.webp\?v=3537/); assert.match(index,/cleric-atlas\.webp\?v=3538/); assert.match(index,/assassin-atlas\.webp\?v=3539/); assert.match(index,/v3537–v3539/); assert.match(index,/APP_RES_VERSION = 3605/); const fs2=require('node:fs'); for (const f of ['ranger-atlas.webp','cleric-atlas.webp','assassin-atlas.webp']) assert.ok(fs2.readFileSync(path.join(root,f)).length>1000000, f); });
+test('ranger/cleric/assassin cast frames 168 (v3537-v3539)', () => { assert.match(index,/ranger-atlas\.webp\?v=3537/); assert.match(index,/cleric-atlas\.webp\?v=3538/); assert.match(index,/assassin-atlas\.webp\?v=3539/); assert.match(index,/v3537–v3539/); assert.match(index,/APP_RES_VERSION = 3608/); const fs2=require('node:fs'); for (const f of ['ranger-atlas.webp','cleric-atlas.webp','assassin-atlas.webp']) assert.ok(fs2.readFileSync(path.join(root,f)).length>1000000, f); });
 
-test('lancer/berserker/bard/druid cast frames 168 9/9 (v3540-v3542)', () => { assert.match(index,/lancer-atlas\.webp\?v=3540/); assert.match(index,/berserker-atlas\.webp\?v=3541/); assert.match(index,/bard-atlas\.webp\?v=3541/); assert.match(index,/druid-atlas\.webp\?v=3542/); assert.match(index,/v3540–v3542/); assert.match(index,/APP_RES_VERSION = 3605/); const fs2=require('node:fs'); for (const f of ['lancer-atlas.webp','berserker-atlas.webp','bard-atlas.webp','druid-atlas.webp']) assert.ok(fs2.readFileSync(path.join(root,f)).length>1000000, f); });
+test('lancer/berserker/bard/druid cast frames 168 9/9 (v3540-v3542)', () => { assert.match(index,/lancer-atlas\.webp\?v=3540/); assert.match(index,/berserker-atlas\.webp\?v=3541/); assert.match(index,/bard-atlas\.webp\?v=3541/); assert.match(index,/druid-atlas\.webp\?v=3542/); assert.match(index,/v3540–v3542/); assert.match(index,/APP_RES_VERSION = 3608/); const fs2=require('node:fs'); for (const f of ['lancer-atlas.webp','berserker-atlas.webp','bard-atlas.webp','druid-atlas.webp']) assert.ok(fs2.readFileSync(path.join(root,f)).length>1000000, f); });
 
-test('novice protection (v3543-v3545)', () => { assert.match(index,/v3543 novice protection/); assert.match(index,/_noviceCalm \? 1\.6 : 4\.2/); assert.match(index,/_panelSafe/); assert.match(index,/v3543–v3545/); assert.match(index,/APP_RES_VERSION = 3605/); });
+test('novice protection (v3543-v3545)', () => { assert.match(index,/v3543 novice protection/); assert.match(index,/_noviceCalm \? 1\.6 : 4\.2/); assert.match(index,/_panelSafe/); assert.match(index,/v3543–v3545/); assert.match(index,/APP_RES_VERSION = 3608/); });
 
 test('economy rules server-verified (v3546-v3548)', () => {
   const db=fs.readFileSync(path.join(root,'db.js'),'utf8'); const srv=fs.readFileSync(path.join(root,'server.js'),'utf8');
@@ -2207,7 +2207,7 @@ test('economy rules server-verified (v3546-v3548)', () => {
   assert.match(index,/建立公會 💎300/); assert.match(index,/擴充\+6格 💎50/); assert.match(index,/購買月卡 30 天.*💎300/);
   assert.doesNotMatch(index,/領取測試/); assert.doesNotMatch(index,/cshopTestDiaBtn/);
   assert.match(index,/worldHorns: Math\.max/); assert.match(index,/economyResult/); assert.match(index,/v3546–v3548/);
-  assert.match(index,/APP_RES_VERSION = 3605/);
+  assert.match(index,/APP_RES_VERSION = 3608/);
 });
 
 test('menu moves pet/gear/system/guild/playground (v3549-v3553)', () => {
@@ -2220,7 +2220,7 @@ test('menu moves pet/gear/system/guild/playground (v3549-v3553)', () => {
   assert.match(index, /data-bag-gear/); assert.match(index, /⚔️ 裝備養成/);
   assert.match(index, /data-pg-game/); assert.match(index, /🎲 小遊戲列表/);
   assert.ok(index.includes("tog('hpbars'")); assert.ok(index.includes("tog('bgm'")); assert.ok(index.includes("entry('support'"));
-  assert.match(index, /v3549–v3553/); assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /v3549–v3553/); assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('guardian tiers + zodiac pass (v3554-v3556)', () => {
@@ -2233,7 +2233,7 @@ test('guardian tiers + zodiac pass (v3554-v3556)', () => {
   assert.match(index,/function getGuardianSlots\(\)/); assert.match(index,/guardianTierMult/);
   assert.match(index,/一般守護神上限/); assert.match(index,/可複選同一位守護神/);
   assert.doesNotMatch(index,/btnGodAll/);
-  assert.match(adm,/opsGuardianNormal/); assert.match(adm,/opsGuardianDiamond/); assert.match(adm,/v3605/);
+  assert.match(adm,/opsGuardianNormal/); assert.match(adm,/opsGuardianDiamond/); assert.match(adm,/v3608/);
   // zodiac: diamond pass 1h unlimited, no double charge, stronger boss+guards+rewards
   assert.match(db,/zodiac_pass/); assert.match(db,/不需重複購買/); assert.match(db,/zodiacPassMinutes: int\(src\.zodiacPassMinutes, 60/);
   assert.match(srv,/'guardian_unlock', 'zodiac_pass'/);
@@ -2242,7 +2242,7 @@ test('guardian tiers + zodiac pass (v3554-v3556)', () => {
   assert.match(index,/星宮通行證有效中/); assert.ok(index.indexOf('z-diff-btn') < index.indexOf('星宮通行證有效中') && index.indexOf('星宮通行證有效中') < index.indexOf('const cards = ZODIAC_DATA'), 'pass bar inside zodiac modal'); assert.match(index,/無限進出/);
   assert.match(index,/mapId\.startsWith\('temple_'\)/);
   assert.match(adm,/opsZodiacPrice/); assert.match(adm,/opsZodiacMinutes/);
-  assert.match(index,/v3554–v3556/); assert.match(index,/APP_RES_VERSION = 3605/);
+  assert.match(index,/v3554–v3556/); assert.match(index,/APP_RES_VERSION = 3608/);
 });
 
 test('menu moves2 + monthly title (v3558-v3566)', () => {
@@ -2257,7 +2257,7 @@ test('menu moves2 + monthly title (v3558-v3566)', () => {
   assert.match(index, /atkspd \+10%/); assert.match(index, /exp \+5%/);
   const srv=fs.readFileSync(path.join(root,'server.js'),'utf8');
   assert.match(srv, /server-owned economy fields/); assert.match(srv, /gated titles only broadcast/);
-  assert.match(index, /v3558–v3566/); assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /v3558–v3566/); assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('GM device ban + login throttle (v3567-v3572)', () => {
@@ -2266,7 +2266,7 @@ test('GM device ban + login throttle (v3567-v3572)', () => {
   assert.match(srv,/DEVICE_BANNED/); assert.match(srv,/LOGIN_THROTTLE/); assert.match(srv,/rec\.count >= 12/);
   assert.match(index,/ar_device_id/); assert.match(index,/deviceId: \(typeof arDeviceId/);
   assert.match(adm,/opsBannedDevices/); assert.match(adm,/bannedDevices:/);
-  assert.match(index,/v3567–v3569/); assert.match(index,/APP_RES_VERSION = 3605/);
+  assert.match(index,/v3567–v3569/); assert.match(index,/APP_RES_VERSION = 3608/);
   // guild/mentor six stay in settings, not More (trigger item guard)
   for (const k of ['guild','gquest','guildwar','guilddonate','mentor','mentorquest']) assert.doesNotMatch(index, new RegExp('data-mm="'+k+'"'), k+' not in More');
   assert.match(index,/公會師徒/);
@@ -2281,7 +2281,7 @@ test('premium rotating aura ring (v3570-v3572)', () => {
   assert.doesNotMatch(index,/ellipse\(0, 6, 26, 9/); // old single ring gone
   for (const c of ['#facc15','#38bdf8','#f472b6','#a78bfa','#34d399']) assert.ok(index.includes(c), c+' five colors kept');
   assert.match(index,/eqSpinSlow 4s linear infinite/); // panel rotating preview
-  assert.match(index,/v3570–v3572/); assert.match(index,/APP_RES_VERSION = 3605/);
+  assert.match(index,/v3570–v3572/); assert.match(index,/APP_RES_VERSION = 3608/);
   // playground mini-game list guard (trigger item): five games in playground, not More
   for (const k of ['wheel','luckynum','astrology','compass','treasure']) assert.doesNotMatch(index,new RegExp('data-mm="'+k+'"'),k+' not in More');
   assert.match(index,/🎲 小遊戲列表/); assert.match(index,/data-pg-game/);
@@ -2291,7 +2291,7 @@ test('art polish monster/loot/npc (v3573-v3575)', () => {
   assert.match(index,/animated target lock ring \+ boss ground rune ring/);
   assert.match(index,/loot contact shadow \+ rarity light beam/);
   assert.match(index,/NPC warm ground ring \+ drifting sparkles/);
-  assert.match(index,/v3573–v3575/); assert.match(index,/APP_RES_VERSION = 3605/);
+  assert.match(index,/v3573–v3575/); assert.match(index,/APP_RES_VERSION = 3608/);
   // guardian tiers guard (trigger item): normal 1 / diamond 8, repeatable picks
   assert.match(index,/guardianNormalLimit/); assert.match(index,/guardianDiamondLimit/);
 });
@@ -2300,7 +2300,7 @@ test('art polish telegraph/projectile/pet (v3576-v3578)', () => {
   assert.match(index,/telegraph rotating dashed warning ring/);
   assert.match(index,/projectile light trail \+ core glow/);
   assert.match(index,/pet rotating dashed evolution ring/);
-  assert.match(index,/v3576–v3578/); assert.match(index,/APP_RES_VERSION = 3605/);
+  assert.match(index,/v3576–v3578/); assert.match(index,/APP_RES_VERSION = 3608/);
 });
 
 test('art polish ambience/rarity/ui/crit (v3579-v3584)', () => {
@@ -2309,14 +2309,14 @@ test('art polish ambience/rarity/ui/crit (v3579-v3584)', () => {
   assert.match(index,/rarity alias guard/); assert.match(index,/epic: \{ name: '史詩'/); assert.match(index,/mythic: \{ name: '神話'/);
   assert.match(index,/UI icon frame polish/); assert.match(index,/focus-visible/);
   assert.match(index,/crit float glow/); assert.match(index,/minimap bronze ring glow/);
-  assert.match(index,/v3579–v3587/); assert.match(index,/APP_RES_VERSION = 3605/);
+  assert.match(index,/v3579–v3587/); assert.match(index,/APP_RES_VERSION = 3608/);
   // zodiac diamond pass guard (trigger item): 60 diamonds / 60 min, no double charge
   assert.match(index,/zodiacPassUntil/);
 });
 
-test('weather overlay above world (v3585)', () => { assert.match(index,/weather overlay above world/); assert.match(index,/APP_RES_VERSION = 3605/); });
+test('weather overlay above world (v3585)', () => { assert.match(index,/weather overlay above world/); assert.match(index,/APP_RES_VERSION = 3608/); });
 
-test('stronger night tint (v3586)', () => { assert.match(index,/stronger night tint \+ vignette/); assert.match(index,/APP_RES_VERSION = 3605/); });
+test('stronger night tint (v3586)', () => { assert.match(index,/stronger night tint \+ vignette/); assert.match(index,/APP_RES_VERSION = 3608/); });
 
 test('big rotating aura + diamond cumulative unlocks + patron title (v3588-v3590)', () => {
   assert.match(index,/BIG \+ THICK, whole formation rotates/);
@@ -2328,7 +2328,7 @@ test('big rotating aura + diamond cumulative unlocks + patron title (v3588-v3590
     assert.match(index,new RegExp("id:'"+id+"'[^}]*need:"+need), id+' need '+need);
   assert.match(index,/function auraUnlocked/); assert.match(index,/累計使用鑽石/);
   assert.match(index,/金主爸爸/); assert.match(index,/isPatronTitleActive\(\) \? 1\.5 : 1/);
-  assert.match(index,/v3588–v3590/); assert.match(index,/APP_RES_VERSION = 3605/);
+  assert.match(index,/v3588–v3590/); assert.match(index,/APP_RES_VERSION = 3608/);
   const db=require('fs').readFileSync('db.js','utf8'), srv=require('fs').readFileSync('server.js','utf8');
   assert.match(db,/c\.diamondSpentTotal \+= cost/);
   assert.match(srv,/c\.diamondSpentTotal = _prevSpent/); // server-owned, forge-proof
@@ -2343,7 +2343,7 @@ test('art polish epic/mythic frames + monster hp bar (v3591-v3596)', () => {
   assert.match(index,/epic\/mythic icon gem colors/);
   assert.match(index,/monster hp bar gradient \+ segment ticks \+ low-hp pulse/);
   assert.match(index,/hp segment ticks/); assert.match(index,/hp gloss line/);
-  assert.match(index,/v3591–v3596/); assert.match(index,/APP_RES_VERSION = 3605/);
+  assert.match(index,/v3591–v3596/); assert.match(index,/APP_RES_VERSION = 3608/);
   // trigger item guard: ten system entries moved from More to settings system list
   for (const k of ['quest','mail','hidehud','screenshot','backup','hotkeys','explore','returntown','account','guide']) {
     assert.doesNotMatch(index,new RegExp('data-mm="'+k+'"'),k+' not in More');
@@ -2360,7 +2360,7 @@ test('unique character session anti double-open (v3597-v3599)', () => {
   assert.match(index, /sessionReplacedOverlay/);
   assert.match(index, /!window\.__sessionReplaced && !window\.__mmoReconnectTimer/);
   assert.match(index, /v3597–v3599/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
 });
 
 test('bard SE cast climax frame + load verified (v3600-v3602)', () => {
@@ -2368,8 +2368,8 @@ test('bard SE cast climax frame + load verified (v3600-v3602)', () => {
   const bard = fs2.statSync(path.join(root, 'bard-atlas.webp'));
   assert.ok(bard.size > 1000000 && bard.size < 1700000, 'bard atlas re-encoded size sane');
   assert.match(index, /v3600–v3602/);
-  assert.match(index, /APP_RES_VERSION = 3605/);
-  assert.match(fs2.readFileSync(path.join(root,'admin.html'),'utf8'), /v3605/);
+  assert.match(index, /APP_RES_VERSION = 3608/);
+  assert.match(fs2.readFileSync(path.join(root,'admin.html'),'utf8'), /v3608/);
   // trigger item guard: monthly title + server-verified expiry (v3564)
   assert.match(index, /isMonthlyTitleActive/);
   assert.match(index, /星界貴族/);
@@ -2388,5 +2388,27 @@ test('aura five-color server gate + grandfather + lite degrade (v3603-v3605)', (
   assert.match(index,/auraGrandfatherId: player\.auraGrandfatherId/);
   assert.match(index,/lite shrinks it \(v3605 power-saver degrade\)/);
   assert.match(index,/outer echo ring \(skipped in power-saver lite\)/);
-  assert.match(index,/v3603–v3605/); assert.match(index,/APP_RES_VERSION = 3605/);
+  assert.match(index,/v3603–v3605/); assert.match(index,/APP_RES_VERSION = 3608/);
+});
+
+test('starter weapon one-time grant, empty hand persists (v3606-v3608)', () => {
+  assert.match(index,/starterWeaponGranted: !!player\.starterWeaponGranted/);
+  assert.match(index,/'weapon' in data\.equip && data\.equip\.weapon === null/);
+  assert.match(index,/if \(!player\.equip\.weapon && !player\.starterWeaponGranted\)/);
+  assert.doesNotMatch(index,/if \(!player\.equip\.weapon\) \{\s*const _fam/); // no unconditional reissue
+  assert.match(index,/NPC floating gold diamond marker/);
+  assert.match(index,/monster hurt impact ring/);
+  assert.match(index,/v3606–v3608/); assert.match(index,/APP_RES_VERSION = 3608/);
+  // ten-relogin simulation of the exact grant predicate
+  const load=(data)=>{ const granted=!!data.starterWeaponGranted||!!(data.equip&&data.equip.weapon)||!!(data.equip&&'weapon'in data.equip&&data.equip.weapon===null);
+    const weapon=(data.equip&&data.equip.weapon)||(!granted?'STARTER':null);
+    return {equip:{weapon},starterWeaponGranted:granted||!!weapon}; };
+  let save={equip:{weapon:{name:'劍'}},starterWeaponGranted:true};
+  save={equip:{weapon:null},starterWeaponGranted:true}; // unequipped + sold
+  for(let i=0;i<10;i++){ save=load(save); assert.equal(save.equip.weapon,null,'relogin '+(i+1)+' stays empty-handed'); }
+  let legacy={equip:{weapon:null}}; // pre-flag explicit null migration
+  for(let i=0;i<10;i++){ legacy=load(legacy); assert.equal(legacy.equip.weapon,null); }
+  let fresh=load({}); assert.equal(fresh.equip.weapon,'STARTER'); // brand-new granted once
+  fresh={equip:{weapon:null},starterWeaponGranted:fresh.starterWeaponGranted};
+  for(let i=0;i<10;i++){ fresh=load(fresh); assert.equal(fresh.equip.weapon,null); }
 });
