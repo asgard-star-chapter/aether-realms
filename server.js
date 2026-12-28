@@ -657,6 +657,7 @@ function publicState(p) {
     wingRarity: p.wingRarity || '', cloakRarity: p.cloakRarity || '', auraColor: p.auraColor || '', // v3387
     armorRarity: p.armorRarity || '', eyeColor: p.eyeColor || '', // v3390
     gender: p.gender === 'f' ? 'f' : 'm', heightScale: p.heightScale || 1, widthScale: p.widthScale || 1, weaponType: p.weaponType || '', // v3630 appearance sync
+    dead: !!(p.deadUntil && p.deadUntil > Date.now()), // v3645 late joiners see the tombstone too
   };
 }
 function publicMob(m) {
@@ -2106,6 +2107,7 @@ wss.on('connection', (ws) => {
         const _hp = Math.max(0, Math.min(100, Math.round(Number(msg.hpPct))));
         const _changed = Math.abs(_hp - (p.hpPct ?? 100)) >= 2;
         p.hpPct = _hp;
+        if (_hp > 0 && p.deadUntil) p.deadUntil = 0; // v3645 alive hp clears dead flag
         if (_changed && p.partyId && _now - (p.lastPartyHpAt || 0) >= 1000) { p.lastPartyHpAt = _now; sendPartyState(p.partyId); }
       }
 
@@ -2517,6 +2519,8 @@ wss.on('connection', (ws) => {
       const EMOTES = ['😄', '❤️', '💢', '💧', '✨', '😴', '👋', '🎉'];
       const emote = kind === 'emote' && EMOTES.includes(msg.emote) ? msg.emote : '';
       const color = /^#[0-9a-f]{6}$/i.test(msg.color || '') ? msg.color : '#f5d68a';
+      if (kind === 'death') { p.deadUntil = Date.now() + 3000; p.hpPct = 0; } // v3645 server remembers death for snapshots
+      if (kind === 'revive') { p.deadUntil = 0; if (!(p.hpPct > 0)) p.hpPct = 60; } // v3645
       broadcastRoom(p.roomKey, { type: 'playerAction', id, kind, color, emote }, id);
       return;
     }
