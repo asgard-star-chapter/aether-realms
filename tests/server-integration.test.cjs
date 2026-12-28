@@ -356,6 +356,16 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     const econChar = (await request('/api/character', { token })).data.character.characters[0];
     assert.equal(econChar.diamonds, 198); assert.equal(econChar.worldHorns, 7); assert.equal(econChar.bagExtraSlots, 6);
     assert.equal(econChar.guardianDiamondUnlocked, 2); assert.ok(econChar.zodiacPassUntil > Date.now());
+    // v3564 forged server-owned fields in a client save are reverted to cloud values
+    const econFull = await request('/api/character', { token });
+    const forged = JSON.parse(JSON.stringify(econFull.data.character));
+    forged.characters[0].monthlyCard = { until: Date.now() + 3650 * 86400000, lastClaim: '' };
+    forged.characters[0].guardianDiamondUnlocked = 99; forged.characters[0].zodiacPassUntil = Date.now() + 3650 * 86400000;
+    const forgeSave = await request('/api/character', { token, body: { data: forged, expectedUpdatedAt: econFull.data.updatedAt } });
+    assert.equal(forgeSave.status, 200);
+    const afterForge = (await request('/api/character', { token })).data.character.characters[0];
+    assert.equal(afterForge.monthlyCard.until, econChar.monthlyCard.until);
+    assert.equal(afterForge.guardianDiamondUnlocked, 2); assert.equal(afterForge.zodiacPassUntil, econChar.zodiacPassUntil);
     socket2.send({ type: 'guild_join', name: '測試公會' });
     await delay(300);
     socket.send({ type: 'guild_apply_review', targetName: '拍賣旅人', approve: true });
@@ -617,10 +627,10 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     if (postgres) {
       pool = new Pool({ connectionString: postgres, ssl: false });
       const history = await pool.query('SELECT h.data FROM character_save_history h JOIN users u ON u.id=h.user_id WHERE u.username=$1 ORDER BY h.id', [user]);
-      assert.deepEqual(history.rows.map(x => x.data.characters[0].gold), [120,612,goldBefore + 100,goldBefore + 600]); // last = snapshot before v3489 grant;
+      assert.deepEqual(history.rows.map(x => x.data.characters[0].gold), [120,612,goldBefore + 100,goldBefore + 100,goldBefore + 600]); // last = snapshot before v3489 grant;
     } else {
       const data = JSON.parse(fs.readFileSync(path.join(dir,'character_save_history.json'),'utf8'));
-      assert.deepEqual(Object.values(data)[0].map(x => x.data.characters[0].gold), [120,612,goldBefore + 100,goldBefore + 600]); // last = snapshot before v3489 grant;
+      assert.deepEqual(Object.values(data)[0].map(x => x.data.characters[0].gold), [120,612,goldBefore + 100,goldBefore + 100,goldBefore + 600]); // last = snapshot before v3489 grant;
     }
   } finally {
     if (socket) socket.ws.terminate();
