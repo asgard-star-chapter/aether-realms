@@ -128,6 +128,14 @@ let serverOpsConfig = { petLimit: 4, aiNormalLimit: 4, aiDiamondLimit: 10, diamo
   diamondPriceStep: 20, diamondPower: 1.5, dailyRestartEnabled: false, restartHour: 4, restartMinute: 0,
   overrides: {}, maintenanceEnabled: false, maintenanceMessage: '伺服器維護中，請稍後再登入。',
   maintenanceWhitelist: [], chatFilterWords: [], updatedAt: 0 }; // v3512 v3513
+function clientIp(req) { // v3519 behind Render proxy: first x-forwarded-for hop
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return (fwd || String(req.socket?.remoteAddress || '')).replace(/^::ffff:/, '').toLowerCase().slice(0, 45);
+}
+function ipBanned(req) { // v3519 GM IP ban blocks register/login
+  const list = serverOpsConfig.bannedIps || [];
+  return list.length > 0 && list.includes(clientIp(req));
+}
 function maintenanceBlock(username) { // v3512 GM maintenance mode (whitelist may still log in)
   const c = serverOpsConfig;
   if (!c.maintenanceEnabled) return null;
@@ -149,7 +157,8 @@ function effectiveOpsFor(username) {
     aiDiamondLimit: o.aiDiamondLimit ?? c.aiDiamondLimit, diamondPrice: c.diamondPrice,
     diamondPriceStep: c.diamondPriceStep, diamondPower: c.diamondPower,
     dailyRestartEnabled: c.dailyRestartEnabled, restartHour: c.restartHour, restartMinute: c.restartMinute,
-    maintenanceEnabled: !!c.maintenanceEnabled, maintenanceMessage: c.maintenanceMessage || '', // v3512 (whitelist/filter list stay admin-only)
+    maintenanceEnabled: !!c.maintenanceEnabled, maintenanceMessage: c.maintenanceMessage || '', // v3512 (whitelist/filter/ban lists stay admin-only)
+    minClientVersion: c.minClientVersion || 0, // v3521 forced-update floor
     override: Object.keys(o).length > 0, updatedAt: c.updatedAt };
 }
 function broadcastOps(announce) {
@@ -1127,6 +1136,11 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { ok: true, reports: await db.adminListReports(['open','resolved','dismissed'].includes(status) ? status : '') });
         return;
       }
+      if (reqUrl === '/api/admin/trades' && req.method === 'GET') { // v3520 trade ledger (all roles read)
+        const q = new URL(req.url, 'http://x').searchParams;
+        sendJson(res, 200, { ok: true, trades: await db.adminListTradeLogs(q.get('limit') || 100) });
+        return;
+      }
       if (reqUrl === '/api/admin/auctions' && req.method === 'GET') { // v3491 auction monitor
         const list = await db.listAuctions(100);
         sendJson(res, 200, { ok: true, auctions: list.map(a => ({ id: a.id, sellerName: a.sellerName,
@@ -1327,6 +1341,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (reqUrl === '/api/auth/register' && req.method === 'POST') {
+    if (ipBanned(req)) { sendJson(res, 403, { ok: false, code: 'IP_BANNED', error: '此網路位址已被封禁，無法註冊或登入。如有疑問請聯絡客服。' }); return; } // v3519
     try {
       const body = await readJsonBody(req);
       const username = normalizeUsername(body.username);
@@ -1348,6 +1363,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (reqUrl === '/api/auth/login' && req.method === 'POST') {
+    if (ipBanned(req)) { sendJson(res, 403, { ok: false, code: 'IP_BANNED', error: '此網路位址已被封禁，無法註冊或登入。如有疑問請聯絡客服。' }); return; } // v3519
     try {
       const body = await readJsonBody(req);
       const user = await db.findUserByUsername(normalizeUsername(body.username));

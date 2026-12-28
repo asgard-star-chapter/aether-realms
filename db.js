@@ -174,6 +174,8 @@ function normalizeServerOps(input) { // v3509 GM ops: pet/AI limits, diamond AI 
     maintenanceMessage: String(src.maintenanceMessage || '伺服器維護中，請稍後再登入。').replace(/[<>\"\r\n]/g, '').trim().slice(0, 200) || '伺服器維護中，請稍後再登入。',
     maintenanceWhitelist: cleanList(src.maintenanceWhitelist, 50, 40).map(x => x.toLowerCase()),
     chatFilterWords: cleanList(src.chatFilterWords, 100, 20), // v3513 GM chat keyword filter
+    bannedIps: cleanList(src.bannedIps, 200, 45).map(x => x.toLowerCase()), // v3519 GM IP ban (admin-only, never sent to players)
+    minClientVersion: int(src.minClientVersion, 0, 0, 999999), // v3521 GM forced update floor (0 = off)
     updatedAt: Math.max(0, Math.floor(Number(src.updatedAt) || 0)),
   };
 }
@@ -717,6 +719,15 @@ function createStore(dataDir) {
           targetName: r.target_name, category: r.category, detail: r.detail, status: r.status, gmNote: r.gm_note,
           createdAt: Number(r.created_at), resolvedAt: Number(r.resolved_at || 0) }));
       },
+      async adminListTradeLogs(limit = 100) { // v3520 GM trade ledger (read-only)
+        const n = Math.min(200, Math.max(1, Math.floor(Number(limit) || 100)));
+        const { rows } = await pool.query(`SELECT t.id, t.from_user_id, t.to_user_id, t.payload, t.created_at,
+          fu.username AS from_name, tu.username AS to_name FROM trade_logs t
+          LEFT JOIN users fu ON fu.id = t.from_user_id LEFT JOIN users tu ON tu.id = t.to_user_id
+          ORDER BY t.id DESC LIMIT $1`, [n]);
+        return rows.map(r => ({ id: String(r.id), fromUserId: r.from_user_id, toUserId: r.to_user_id,
+          fromName: r.from_name || '', toName: r.to_name || '', payload: r.payload || {}, createdAt: Number(r.created_at) }));
+      },
       async adminResolveReport(id, status, note) { // v3514
         const { rows } = await pool.query('UPDATE player_reports SET status = $1, gm_note = $2, resolved_at = $3 WHERE id = $4 RETURNING id, status',
           [status, note, status === 'open' ? 0 : Date.now(), Number(id) || 0]);
@@ -1151,6 +1162,12 @@ function createStore(dataDir) {
     },
     async adminListReports(status = '') { // v3514
       return reportStore.filter(r => !status || r.status === status).slice(-100).reverse();
+    },
+    async adminListTradeLogs(limit = 100) { // v3520 GM trade ledger (read-only)
+      const n = Math.min(200, Math.max(1, Math.floor(Number(limit) || 100)));
+      const nameOf = (id) => { const u = Object.values(users).find(x => x && x.id === id); return u ? u.username : ''; };
+      return tradeLogs.slice(-n).reverse().map(r => ({ id: String(r.id), fromUserId: r.fromUserId, toUserId: r.toUserId,
+        fromName: nameOf(r.fromUserId), toName: nameOf(r.toUserId), payload: r.payload || {}, createdAt: r.createdAt }));
     },
     async adminResolveReport(id, status, note) { // v3514
       const rec = reportStore.find(r => String(r.id) === String(id));

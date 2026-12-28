@@ -58,6 +58,9 @@ small{color:#c9b98a}
 <label>維護白名單帳號（每行一個帳號）<br><textarea id="opsMaintWhitelist" rows="2" cols="60" placeholder="例：guesty123"></textarea></label><br>
 <label>聊天關鍵字過濾（每行一個詞，命中顯示 ***；世界／地圖／隊伍／公會／密語皆套用，最多 100 詞）<br>
 <textarea id="opsChatFilter" rows="3" cols="60" placeholder="例：加賴送鑽"></textarea></label><br>
+<label>IP 封禁名單（每行一個 IP，命中無法註冊／登入；名單不外洩玩家端）<br>
+<textarea id="opsBannedIps" rows="2" cols="60" placeholder="例：203.0.113.7"></textarea></label><br>
+<label>強制更新最低版本（0=關閉；低於此版的玩家會看到更新提示並須重新載入） <input id="opsMinVer" type="number" min="0" style="width:90px"></label><br>
 <button id="btnOpsLoad">載入目前設定</button>
 <button id="btnOpsSave">儲存並即時生效</button>
 <hr>
@@ -78,6 +81,7 @@ small{color:#c9b98a}
 <select id="reportStatus"><option value="open">待處理</option><option value="">全部</option><option value="resolved">已處理</option><option value="dismissed">已駁回</option></select>
 <button id="btnReports">載入檢舉</button><div id="reports"></div>
 <small>玩家於遊戲內「客服」面板送出；GM／超管可處理或駁回（客服唯讀），操作留審計 report_resolve。</small></div>
+<div class="card"><h2>🧾 交易流水（玩家交易／交易所成交紀錄，唯讀）</h2><button id="btnTrades">載入最近 100 筆</button><div id="trades"></div></div>
 <div class="card"><h2>🏪 交易所監控（上架中）</h2><button id="btnAuc">載入上架商品</button><div id="auctions"></div></div>
 <div class="card"><h2>🎁 禮包碼（超管建立，玩家信箱兌換，每帳號限一次）</h2>
 <input id="giftCode" size="22" placeholder="禮包碼（英數 4-32 字）">
@@ -267,12 +271,14 @@ async function opsLoad(){
   $('opsMaintOn').checked=!!c.maintenanceEnabled; $('opsMaintMsg').value=c.maintenanceMessage||'';
   $('opsMaintWhitelist').value=(c.maintenanceWhitelist||[]).join('\n');
   $('opsChatFilter').value=(c.chatFilterWords||[]).join('\n');
+  $('opsBannedIps').value=(c.bannedIps||[]).join('\n'); $('opsMinVer').value=c.minClientVersion||0;
   $('opsStatus').innerHTML='目前：出戰寵物 '+c.petLimit+' 隻、一般 AI '+c.aiNormalLimit+' 名、鑽石 AI 最多再 '+c.aiDiamondLimit
     +' 名（💎'+c.diamondPrice+' 起、每格 +'+c.diamondPriceStep+'、能力 ×'+c.diamondPower+'）'
     +'<br>每日重啟：'+(m.autoRestart?'開啟':'關閉')+'（'+esc(m.tz)+'，下次 '+new Date(m.nextAt).toLocaleString()+'）'
     +(m.pendingRestartAt?'<br>⏰ 已排程立即重啟：'+new Date(m.pendingRestartAt).toLocaleString():'')
     +'<br>維護模式：'+(c.maintenanceEnabled?'🛠️ 開啟中（白名單 '+(c.maintenanceWhitelist||[]).length+' 個帳號）':'關閉')
-    +'；聊天過濾詞 '+(c.chatFilterWords||[]).length+' 個'
+    +'；聊天過濾詞 '+(c.chatFilterWords||[]).length+' 個；IP 封禁 '+(c.bannedIps||[]).length+' 個'
+    +'；強制更新最低版本 '+(c.minClientVersion?('v'+c.minClientVersion):'關閉')
     +(c.updatedAt?'<br><small>上次調整：'+new Date(c.updatedAt).toLocaleString()+'</small>':'');
 }
 $('btnOpsLoad').onclick=()=>opsLoad().catch(e=>msg(e.message,true));
@@ -287,11 +293,14 @@ $('btnOpsSave').onclick=async()=>{
     dailyRestartEnabled:$('opsDailyOn').checked,restartHour:hh||0,restartMinute:mm||0,overrides,
     maintenanceEnabled:$('opsMaintOn').checked,maintenanceMessage:$('opsMaintMsg').value.trim(),
     maintenanceWhitelist:$('opsMaintWhitelist').value.split('\n').map(x=>x.trim()).filter(Boolean),
-    chatFilterWords:$('opsChatFilter').value.split('\n').map(x=>x.trim()).filter(Boolean)};
+    chatFilterWords:$('opsChatFilter').value.split('\n').map(x=>x.trim()).filter(Boolean),
+    bannedIps:$('opsBannedIps').value.split('\n').map(x=>x.trim()).filter(Boolean),
+    minClientVersion:+$('opsMinVer').value||0};
   if(!confirm('確定調整寵物／AI 上限與重啟設定並即時廣播全服？\n寵物 '+payload.petLimit+'、一般 AI '+payload.aiNormalLimit
     +'、鑽石 AI '+payload.aiDiamondLimit+'（💎'+payload.diamondPrice+' 起、能力 ×'+payload.diamondPower+'）'
     +'\n每日重啟 '+(payload.dailyRestartEnabled?'開啟':'關閉')+' '+$('opsRestartTime').value
-    +'\n維護模式 '+(payload.maintenanceEnabled?'🛠️ 開啟（一般玩家無法登入）':'關閉')+'；聊天過濾詞 '+payload.chatFilterWords.length+' 個（超管、留審計）'))return;
+    +'\n維護模式 '+(payload.maintenanceEnabled?'🛠️ 開啟（一般玩家無法登入）':'關閉')+'；聊天過濾詞 '+payload.chatFilterWords.length+' 個'
+    +'；IP 封禁 '+payload.bannedIps.length+' 個；強制更新最低版本 '+(payload.minClientVersion?('v'+payload.minClientVersion):'關閉')+'（超管、留審計）'))return;
   try{ await api('/api/admin/ops',payload); msg('✅ 上限／重啟設定已更新並即時廣播（留審計 ops_update）'); await opsLoad(); }
   catch(e){ msg(e.message,true); }
 };
@@ -308,6 +317,14 @@ $('btnRestartCancel').onclick=async()=>{
   try{ const d=await api('/api/admin/restart/cancel',{}); msg(d.cancelled?'✅ 已取消重啟並公告全服':'目前沒有待重啟排程'); await opsLoad(); }
   catch(e){ msg(e.message,true); }
 };
+async function tradesLoad(){ // v3520 trade ledger
+  const d=await api('/api/admin/trades?limit=100');
+  $('trades').innerHTML=d.trades.length?'<table><tr><th>時間</th><th>賣方／來源</th><th>買方／對象</th><th>內容</th></tr>'+
+    d.trades.map(t=>'<tr><td>'+new Date(t.createdAt).toLocaleString()+'</td><td>'+esc(t.fromName||t.fromUserId||'-')+'</td><td>'+esc(t.toName||t.toUserId||'-')+
+    '</td><td><small>'+esc(JSON.stringify(t.payload).slice(0,220))+'</small></td></tr>').join('')+'</table>'
+    :'<small>目前沒有交易紀錄。</small>';
+}
+$('btnTrades').onclick=()=>tradesLoad().catch(e=>msg(e.message,true));
 async function reportsLoad(){
   const d=await api('/api/admin/reports?status='+$('reportStatus').value);
   const cat={cheat:'外掛作弊',harass:'騷擾辱罵',scam:'詐騙',bug:'BUG回報',other:'其他'};

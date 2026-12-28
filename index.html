@@ -5708,11 +5708,29 @@
     if (typeof getAiPartySlots === 'function' && Array.isArray(player.party) && player.party.length > getAiPartySlots()) {
       player.party = player.party.slice(0, getAiPartySlots()); partyStates = {};
     }
+    checkForcedUpdate(serverOps.minClientVersion); // v3521 GM forced-update floor
     if (announce && JSON.stringify(serverOps) !== prev) {
       toast(`⚙️ 上限已更新：出戰寵物 ${getPetLimit()} 隻、一般 AI ${serverOps.aiNormalLimit} 名、鑽石 AI 最多再 ${serverOps.aiDiamondLimit} 名`, '#fde047');
     }
   }
   try { fetch('/api/server-ops').then(r => r.json()).then(d => { if (d && d.ops) applyServerOps(d.ops, false); }).catch(() => {}); } catch (e) {}
+  function checkForcedUpdate(minVer) { // v3521: old clients must reload to the new build
+    const min = Math.floor(Number(minVer) || 0);
+    let cur = 0; try { cur = APP_RES_VERSION; } catch (e) { return; }
+    if (!min || !cur || cur >= min || document.getElementById('forcedUpdateOverlay')) return;
+    const ov = document.createElement('div'); ov.id = 'forcedUpdateOverlay';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(10,6,20,.92);display:flex;align-items:center;justify-content:center;padding:20px';
+    ov.innerHTML = '<div style="max-width:360px;text-align:center;color:#f3ead2;background:#221a33;border:1px solid #c9a227;border-radius:14px;padding:22px">'
+      + '<div style="font-size:20px;color:#f5c85b;margin-bottom:10px">⬆️ 需要更新版本</div>'
+      + '<p style="line-height:1.7">你的遊戲版本（v' + cur + '）太舊，伺服器要求至少 v' + min + ' 才能繼續遊玩。請點下方按鈕清除快取並重新載入，角色存檔在雲端不會遺失。</p>'
+      + '<button id="forcedUpdateBtn" style="font-size:17px;padding:12px 26px;border-radius:10px;border:1px solid #c9a227;background:#3a2a12;color:#ffe9a8;cursor:pointer">立即更新並重新載入</button></div>';
+    document.body.appendChild(ov);
+    document.getElementById('forcedUpdateBtn').onclick = async () => {
+      try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch (e) {}
+      try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister())); } catch (e) {}
+      location.reload();
+    };
+  }
   function getActivePets() {
     if (!Array.isArray(player.activePets) || !player.activePets.length) {
       player.activePets = [player.activePet || 'lumi'];
@@ -21625,6 +21643,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3519–v3521（2026-12-28）', '・<b>營運安全強化</b>：GM 後台新增 IP 封禁名單（命中無法註冊／登入）、交易流水查詢（玩家交易與交易所成交紀錄）、強制更新最低版本（舊版玩家會看到更新提示並重新載入，雲端存檔不遺失）。預設皆未開啟，由管理員視需要啟用。') +
         card('📰 v3518（2026-12-28）', '・<b>世界王連續攻擊</b>：世界王面板攻擊鈕旁新增「🔁 連續攻擊」開關，開啟後自動連續攻擊世界王（顯示連續攻擊中），再按一次即可停止；死亡、換圖、世界王死亡／結束或連線中斷會自動停止，收合小膠囊也能按停。連線面板的世界王列也有同一開關。') +
         card('📰 v3512–v3517（2026-12-28）', '・<b>檢舉工單</b>：客服面板可直接送出外掛／騷擾／詐騙／BUG 檢舉（每小時最多 5 筆），GM 後台處理並留審計。・GM 後台新增<b>維護模式</b>（開啟時一般玩家無法登入、白名單除外）與<b>聊天關鍵字過濾</b>（命中顯示 ***，全頻道套用）。') +
         card('📰 v3509–v3511（2026-12-28）', '・<b>寵物／AI 隊友上限與重啟設定</b>：GM 後台可調整出戰寵物數量、一般 AI 與鑽石 AI 名額（全服或指定玩家）、鑽石 AI 解鎖價格與能力倍率，調整即時生效；AI 隊友縮編為九職業各一位，可重複招募同職業，第 5 名起（依 GM 一般名額）為💎鑽石 AI。GM 可立即重啟伺服器（全服倒數公告＋自動存檔）並設定每日重啟時間與開關。') +
@@ -22210,7 +22229,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3518; // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3521; // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
