@@ -300,7 +300,7 @@ function getBearerToken(req) {
   return h.toLowerCase().startsWith('bearer ') ? h.slice(7).trim() : '';
 }
 
-async function saveCharSafe(userId, data, expectedUpdatedAt) {
+async function saveCharSafe(userId, data, expectedUpdatedAt, opts = {}) { // v3633 opts: {ownPlayerId, sessionId} for roster merge-protect
   if (!userId || !data || typeof data !== 'object') return null;
   if (JSON.stringify(data).length > MAX_BODY_BYTES - 1024) return null;
   // Character name uniqueness: reject new names already used by another
@@ -366,6 +366,25 @@ async function saveCharSafe(userId, data, expectedUpdatedAt) {
         if (_wantColor && auraAllowed(_wantColor, c.diamondSpentTotal, AURA_BY_ID[_gfId] || '')) c.auraColor = _wantColor;
         else if (pc && AURA_BY_ID[pc.auraId] && auraAllowed(AURA_BY_ID[pc.auraId], c.diamondSpentTotal, AURA_BY_ID[_gfId] || '')) { c.auraId = pc.auraId; c.auraColor = AURA_BY_ID[pc.auraId]; }
         else { c.auraId = 'none'; c.auraColor = ''; }
+      }
+    }
+    // v3633 roster merge-protect: a character actively played by ANOTHER
+    // session of this account is preserved from the cloud copy, so an alt
+    // tab can save its own progress without overwriting (or being wholly
+    // refused because of) the live character. Same-character stale tabs are
+    // still refused by the gate before reaching here.
+    if (Array.isArray(data.characters)) {
+      for (let i = 0; i < data.characters.length; i++) {
+        const c = data.characters[i]; if (!c || !c.name) continue;
+        const pc = prevByName.get(nameKey(c.name)); if (!pc) continue;
+        const sName = activeCharSessions.get(charSessionKey(userId, c.name));
+        const sId = pc.characterId ? activeCharSessions.get(charSessionKeyById(userId, pc.characterId)) : null;
+        const other = [sName, sId].find(s => s && s.playerId !== opts.ownPlayerId && String(opts.sessionId || '') !== s.sessionId);
+        if (other) data.characters[i] = JSON.parse(JSON.stringify(pc));
+      }
+      if (data.save && data.save.name) {
+        const _sv = data.characters.find(c => c && nameKey(c.name) === nameKey(data.save.name));
+        if (_sv) data.save = JSON.parse(JSON.stringify(_sv));
       }
     }
     if (data.save && typeof data.save === 'object') { // v3621 keep active-char copy in sync
@@ -570,17 +589,18 @@ function isCurrentCharSession(p) {
   const keys = p.sessionKeys && p.sessionKeys.length ? p.sessionKeys : [charSessionKey(p.accountId, p.name)];
   return keys.some(k => { const cur = activeCharSessions.get(k); return !!cur && cur.playerId === p.id && cur.sessionId === p.sessionId; });
 }
-// v3624 roster-save gate shared by HTTP + WS: every character carried by the
-// payload (by name AND characterId) must belong to the saving session.
-function rosterSaveBlockedByOtherSession(accountId, data, ownPlayerId, sessionId) {
-  const names = new Set(), ids = new Set();
-  const addName = n => { const t = String(n || '').trim(); if (t) names.add(t); };
-  const addId = i => { const t = String(i || '').trim(); if (/^char_[0-9a-f]{16,}$/.test(t)) ids.add(t); };
-  addName(data?.save?.name); addName(data?.name); addId(data?.save?.characterId); addId(data?.characterId);
-  if (Array.isArray(data?.characters)) for (const c of data.characters) { addName(c?.name); addId(c?.characterId); }
-  for (const n of names) { const s = activeCharSessions.get(charSessionKey(accountId, n)); if (s && s.playerId !== ownPlayerId && String(sessionId || '') !== s.sessionId) return true; }
-  for (const i of ids) { const s = activeCharSessions.get(charSessionKeyById(accountId, i)); if (s && s.playerId !== ownPlayerId && String(sessionId || '') !== s.sessionId) return true; }
-  return false;
+// v3624 roster-save gate shared by HTTP + WS, refined v3633: refuse only
+// when the saver's ACTIVE character (by name AND characterId) is played by
+// another session (stale/replaced tab). Other roster characters played by
+// another session are merge-protected inside saveCharSafe instead of
+// refusing the whole save, so same-account alts can play side by side.
+function rosterSaveBlockedByOtherSession(accountId, data, ownPlayerId, sessionId, activeName, activeId) {
+  const name = String(activeName || data?.save?.name || data?.name || '').trim();
+  const id = String(activeId || data?.save?.characterId || data?.characterId || '').trim();
+  const sessions = [];
+  if (name) sessions.push(activeCharSessions.get(charSessionKey(accountId, name)));
+  if (/^char_[0-9a-f]{16,}$/.test(id)) sessions.push(activeCharSessions.get(charSessionKeyById(accountId, id)));
+  return sessions.some(s => s && s.playerId !== ownPlayerId && String(sessionId || '') !== s.sessionId);
 }
 const partyRecruits = new Map(); // partyId -> {partyId, leaderId, leaderName, title, minLv, mapId, channel, expiresAt} (v3076)
 function enrichListings(listings) {
@@ -1683,11 +1703,11 @@ const server = http.createServer(async (req, res) => {
       const _probe = JSON.parse(JSON.stringify(body.data || {}));
       if (body.activeCharName) { _probe.save = _probe.save || {}; _probe.save.name = _probe.save.name || body.activeCharName; }
       if (body.activeCharId) { _probe.save = _probe.save || {}; _probe.save.characterId = _probe.save.characterId || body.activeCharId; }
-      if (rosterSaveBlockedByOtherSession(auth.uid, _probe, null, body.sessionId)) { // v3621/v3624 name+id gate
+      if (rosterSaveBlockedByOtherSession(auth.uid, _probe, null, body.sessionId, body.activeCharName, body.activeCharId)) { // v3621/v3624 name+id gate, v3633 active-char only
         sendJson(res, 409, { ok: false, code: 'SESSION_REPLACED', error: '此角色已在其他裝置或分頁遊玩，本連線的存檔已被拒絕，以免覆蓋目前進度。' });
         return;
       }
-      const updatedAt = await saveCharSafe(auth.uid, body.data, body.expectedUpdatedAt);
+      const updatedAt = await saveCharSafe(auth.uid, body.data, body.expectedUpdatedAt, { sessionId: body.sessionId }); // v3633 merge-protect live roster chars
       if (!updatedAt) { sendJson(res, 400, { ok: false, error: '存檔資料無效或超過大小上限' }); return; }
       const characterIds = (Array.isArray(body.data?.characters) ? body.data.characters : [])
         .filter(c => c && c.name && c.characterId).map(c => ({ name: c.name, characterId: c.characterId })); // v3621
@@ -1788,12 +1808,12 @@ wss.on('connection', (ws) => {
       if (!p.accountId) { send(ws, { type: 'error', message: '請先登入帳號再進行雲端存檔' }); return; }
       // v3624 a roster save from this character must not overwrite an alt
       // that is actively played by another connection of the same account.
-      if (rosterSaveBlockedByOtherSession(p.accountId, msg.data, p.id, p.sessionId)) {
+      if (rosterSaveBlockedByOtherSession(p.accountId, msg.data, p.id, p.sessionId, p.name, p.characterId)) { // v3633 active-char only
         send(ws, { type: 'error', code: 'SESSION_REPLACED', message: '名單中有角色正在其他連線遊玩，本次存檔已被拒絕，以免覆蓋其進度。' });
         return;
       }
       try {
-        const updatedAt = await saveCharSafe(p.accountId, msg.data, msg.expectedUpdatedAt);
+        const updatedAt = await saveCharSafe(p.accountId, msg.data, msg.expectedUpdatedAt, { ownPlayerId: p.id, sessionId: p.sessionId }); // v3633
         if (updatedAt) { p.verifiedLv = Math.max(p.verifiedLv || 1, verifiedLvFromData(msg.data, p.name));
           const _mine2 = rosterCharsOf(msg.data).find(c => c && String(c.name || '').trim().toLowerCase() === String(p.name || '').trim().toLowerCase());
           if (_mine2 && _mine2.characterId) { p.characterId = _mine2.characterId; registerCharIdKey(p); } // v3621
