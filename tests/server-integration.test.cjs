@@ -700,6 +700,11 @@ test('unique character session: same character double-open is replaced (v3597)',
     assert.equal(staleSave.status, 409); assert.equal(staleSave.data.code, 'SESSION_REPLACED');
     const noIdSave = await request('/api/character', { token, body: { data: roster(2, 9999), expectedUpdatedAt: saved.data.updatedAt } });
     assert.equal(noIdSave.status, 409); assert.equal(noIdSave.data.code, 'SESSION_REPLACED');
+    // v3612 roster bypass: omitting activeCharName and pointing save at an
+    // alt still carries the live character in characters[] -> refused.
+    const bypassData = roster(2, 8888); bypassData.save = bypassData.characters[1];
+    const bypassSave = await request('/api/character', { token, body: { data: bypassData, expectedUpdatedAt: saved.data.updatedAt } });
+    assert.equal(bypassSave.status, 409); assert.equal(bypassSave.data.code, 'SESSION_REPLACED');
     const afterStale = await request('/api/character', { token });
     assert.equal(afterStale.data.character.characters[0].gold, 612, 'replaced save did not land');
     // Live session saves and plays normally.
