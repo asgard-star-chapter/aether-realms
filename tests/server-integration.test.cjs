@@ -73,7 +73,7 @@ function socketClient(base) {
     }
     throw new Error('Missing WebSocket message: ' + type);
   }
-  return { ws, take, send: message => ws.send(JSON.stringify(message)) };
+  return { ws, take, has: type => inbox.some(x => x.type === type), send: message => ws.send(JSON.stringify(message)) }; // v3627
 }
 function roster(lv, gold) {
   const characters = [{ name: '銀月奧丁', classId: 'vanguard', lv, gold, diamonds: 1000, worldHorns: 5, inventory: [], diamondSpentTotal: 0 }, // v3546/v3589 economy fixture
@@ -769,8 +769,12 @@ test('immutable characterId migration/forgery + WS roster gate (v3621-v3626)', {
       const c = socketClient(server.base); socks.push(c);
       await once(c.ws, 'open');
       c.send({ type: 'join', token, name, cls: 'vanguard', mapId: 'town', channel: 1 });
+      c.send({ type: 'chat', scope: 'map', text: '進場立即封包' }); // v3627 regression: packets during identity lookup must not false-kick
+      c.send({ type: 'move', gx: 19, gy: 18, mapId: 'town' });
       await c.take('welcome');
       const ok = await c.take('authOk');
+      await delay(300);
+      assert.equal(c.has('sessionReplaced'), false, 'single-tab entry is never self-kicked (v3627)');
       return { c, sessionId: ok.sessionId, characterId: ok.characterId };
     };
     const main = await join('銀月奧丁');
