@@ -415,6 +415,18 @@ async function refreshVerifiedLv(p) {
     p.diamondSpentTotal = _mine ? Math.max(0, Math.floor(Number(_mine.diamondSpentTotal) || 0)) : 0; // v3589 verified cumulative spend
     p.characterId = _mine && /^char_[0-9a-f]{16,}$/.test(String(_mine.characterId || '')) ? _mine.characterId : (p.characterId || null); // v3621 immutable identity from cloud save
     p.grandfatherAura = _mine ? (AURA_BY_ID[_mine.auraGrandfatherId] || (AURA_TIERS[String(_mine.auraColor || '').toLowerCase()] ? String(_mine.auraColor).toLowerCase() : '')) : ''; // v3603 retained pre-gate aura
+    if (_mine) { // v3630 server-authoritative appearance: cloud save decides class/gender/hair/body, join/move claims cannot impersonate
+      const _cls = String(_mine.classId || _mine.cls || '');
+      if (['vanguard','mage','ranger','cleric','assassin','lancer','berserker','bard','druid'].includes(_cls)) p.cls = _cls;
+      p.gender = _mine.gender === 'f' ? 'f' : 'm';
+      if (['short','bob','long','ponytail','twin','spiky','bow','cat','crown','wing','none'].includes(_mine.hairStyle)) p.hairStyle = _mine.hairStyle;
+      if (/^#[0-9a-f]{6}$/i.test(_mine.hairColor || '')) p.hairColor = _mine.hairColor;
+      if (/^#[0-9a-f]{6}$/i.test(_mine.eyeColor || '')) p.eyeColor = _mine.eyeColor;
+      p.heightScale = Math.min(1.15, Math.max(0.85, Number(_mine.heightScale) || 1));
+      p.widthScale = Math.min(1.2, Math.max(0.85, Number(_mine.widthScale) || 1));
+      const _w = _mine.equip && _mine.equip.weapon;
+      p.weaponType = _w ? cleanText(_w.weaponType || '', 24) : '';
+    }
   } catch { /* keep previous verifiedLv; cap falls back to Lv.1 */ }
 }
 function damageCapOf(p) {
@@ -624,6 +636,7 @@ function publicState(p) {
     petId: p.petId || '', petName: p.petName || '', // v3384
     wingRarity: p.wingRarity || '', cloakRarity: p.cloakRarity || '', auraColor: p.auraColor || '', // v3387
     armorRarity: p.armorRarity || '', eyeColor: p.eyeColor || '', // v3390
+    gender: p.gender === 'f' ? 'f' : 'm', heightScale: p.heightScale || 1, widthScale: p.widthScale || 1, weaponType: p.weaponType || '', // v3630 appearance sync
   };
 }
 function publicMob(m) {
@@ -1727,6 +1740,10 @@ wss.on('connection', (ws) => {
         isMoving: false, isRunning: false,
         hairStyle: cleanText(msg.hairStyle || 'bow', 16),
         hairColor: cleanText(msg.hairColor || '#f472b6', 16),
+        gender: msg.gender === 'f' ? 'f' : 'm', // v3630
+        heightScale: Math.min(1.15, Math.max(0.85, Number(msg.heightScale) || 1)),
+        widthScale: Math.min(1.2, Math.max(0.85, Number(msg.widthScale) || 1)),
+        weaponType: cleanText(msg.weaponType || '', 24),
         partyId: null, lastChatAt: 0,
       };
       const _sameWs = players.get(id);
@@ -2043,13 +2060,17 @@ wss.on('connection', (ws) => {
       if (Number.isFinite(Number(msg.power))) p.power = Math.max(0, Math.round(Number(msg.power)));
       if (Number.isFinite(Number(msg.gold))) p.gold = Math.max(0, Math.round(Number(msg.gold)));
       if (Number.isFinite(Number(msg.kills))) p.kills = Math.max(0, Math.round(Number(msg.kills)));
-      if (msg.cls) p.cls = cleanText(msg.cls, 18) || p.cls;
+      if (msg.cls && !p.accountId) p.cls = cleanText(msg.cls, 18) || p.cls; // v3630 authenticated class is server-decided, move cannot impersonate another class
       // v3247 appearance sync (sanitized)
       if (['short','bob','long','ponytail','twin','spiky','bow','cat','crown','wing','none'].includes(msg.hairStyle)) p.hairStyle = msg.hairStyle; // v3293
       if (/^#[0-9a-f]{6}$/i.test(msg.hairColor || '')) p.hairColor = msg.hairColor;
       if (typeof msg.weaponIcon === 'string') p.weaponIcon = cleanText(msg.weaponIcon, 8);
-      if (['common','fine','rare','legend'].includes(msg.weaponRarity)) p.weaponRarity = msg.weaponRarity; else if (msg.weaponRarity === '') p.weaponRarity = '';
-      if (['common','fine','rare','legend'].includes(msg.helmetRarity)) p.helmetRarity = msg.helmetRarity; else if (msg.helmetRarity === '') p.helmetRarity = '';
+      if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.weaponRarity)) p.weaponRarity = msg.weaponRarity; else if (msg.weaponRarity === '') p.weaponRarity = ''; // v3630 epic/mythic weapon glow sync
+      if (typeof msg.weaponType === 'string') p.weaponType = cleanText(msg.weaponType, 24); // v3630
+      if (msg.gender === 'f' || msg.gender === 'm') p.gender = msg.gender; // v3630
+      if (Number.isFinite(Number(msg.heightScale))) p.heightScale = Math.min(1.15, Math.max(0.85, Number(msg.heightScale)));
+      if (Number.isFinite(Number(msg.widthScale))) p.widthScale = Math.min(1.2, Math.max(0.85, Number(msg.widthScale)));
+      if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.helmetRarity)) p.helmetRarity = msg.helmetRarity; else if (msg.helmetRarity === '') p.helmetRarity = ''; // v3630
       if (msg.name && !p.accountId) p.name = cleanText(msg.name, 18) || p.name; // v3597 authenticated character identity is fixed at join
       p.riding = !!msg.riding; // v3381 remote mount/title sync (whitelisted)
       if (['white_horse','frost_wolf','chocobo','gold_tiger','jade_deer','thunder_griffin','sky_dragon','shadow_dragon','nine_fox','unicorn','magic_carpet','cloud_whale'].includes(msg.mountId)) p.mountId = msg.mountId; else if (msg.mountId === '') p.mountId = '';
