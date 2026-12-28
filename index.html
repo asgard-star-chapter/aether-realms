@@ -1539,7 +1539,7 @@
       top: calc(58px + env(safe-area-inset-top, 0px));
       left: 50%;
       transform: translateX(-50%);
-      width: min(340px, calc(100vw - 24px));
+      width: min(380px, calc(100vw - 24px));
       z-index: 22;
       background: linear-gradient(180deg, rgba(64, 42, 24, 0.95), rgba(38, 24, 14, 0.96));
       border: 2px solid #c9a152;
@@ -1558,7 +1558,8 @@
     #wbBanner.minimized .wb-top { gap: 5px; white-space: nowrap; }
     #wbBanner.minimized #wbName { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #wbBanner.minimized .wb-acts { margin-top: 0; }
-    #wbBanner.minimized #wbPart, #wbBanner.minimized #wbHitBtn, #wbBanner.minimized #wbRankToggle { display: none !important; }
+    #wbBanner.minimized #wbPart, #wbBanner.minimized #wbHitBtn, #wbBanner.minimized #wbRankToggle { display: none !important; } /* v3518 capsule keeps wbAutoBtn so continuous attack can be stopped while minimized */
+    .wb-btn.wb-auto-on { background: #b91c1c; color: #fff7ed; border-color: #fca5a5; box-shadow: 0 0 8px rgba(239,68,68,.75); }
     #wbBanner.show { display: block; }
     #wbBanner.enraged { border-color: #ef4444; box-shadow: 0 0 14px rgba(239, 68, 68, 0.65); }
     .wb-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 800; }
@@ -1566,7 +1567,7 @@
     .wb-bar-hp { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #dc2626, #f59e0b); transition: width 0.25s ease; }
     .wb-bar-sh { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(125, 211, 252, 0.72); transition: width 0.2s ease; }
     .wb-bar-txt { position: relative; z-index: 1; text-align: center; font-size: 9px; line-height: 11px; color: #fff; text-shadow: 0 1px 2px #000; font-weight: 800; }
-    .wb-acts { display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-top: 3px; font-size: 10px; }
+    .wb-acts { display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-top: 3px; font-size: 10px; flex-wrap: wrap; }
     .wb-btn { background: #7c2d12; color: #fef3c7; border: 1px solid #d9a441; border-radius: 5px; padding: 1px 6px; font-size: 10px; font-weight: 800; cursor: pointer; }
     .wb-btn:hover { background: #9a3412; }
     #wbRankPanel { margin-top: 5px; padding-top: 4px; border-top: 1px dashed rgba(217, 164, 65, 0.45); display: none; max-height: 155px; overflow-y: auto; }
@@ -6406,6 +6407,7 @@
     if (!map) return;
     currentMapId = mapId;
     if (typeof cancelPendingNpc === 'function') cancelPendingNpc(); // v3427 map change cancels NPC intent
+    try { if (typeof stopWorldBossAuto === 'function') stopWorldBossAuto('換圖，世界王連續攻擊自動停止'); } catch (e) {} // v3518
     try { if (!Array.isArray(player.visitedMaps)) player.visitedMaps = []; if (mapId !== 'tower' && !player.visitedMaps.includes(mapId)) player.visitedMaps.push(mapId); } catch (e) {} // v3164
     if (mapId !== 'tower') towerRun = null; // v3216 離開塔即結束本輪挑戰
     portalCooldown = 2.0;
@@ -7295,6 +7297,7 @@
       player.hp = 0;
       player.deadTimer = 2.4;
       if (typeof cancelPendingNpc === 'function') cancelPendingNpc(); // v3427 death cancels NPC intent
+      try { if (typeof stopWorldBossAuto === 'function') stopWorldBossAuto('死亡，世界王連續攻擊自動停止'); } catch (e) {} // v3518
       autoHunt = false; updateAutoBtn();
       const _riskW = player.equip && player.equip.weapon;
       if (_riskW && _riskW.risk === 'death-drop') {
@@ -18897,6 +18900,10 @@
   let mmoWorldBoss = { active: false, nextSpawnAt: 0 };
   let wbRankOpen = false;
   let wbHitCd = 0;
+  let wbAutoAttack = false; // v3518 world boss continuous attack toggle
+  let wbAutoTimer = null;
+  let wbAutoMapId = null;
+  let wbAutoBossId = null;
   let activeTrade = null;
   let pendingTradeInvite = null;
 
@@ -18912,7 +18919,8 @@
   function renderWorldBossBanner() {
     const el = document.getElementById('wbBanner');
     if (!el) return;
-    if (mmoStatus !== 'online' || !mmoWorldBoss || !mmoWorldBoss.active) {
+    if (mmoStatus !== 'online' || !mmoWorldBoss || !mmoWorldBoss.active || (Number(mmoWorldBoss.hp) || 0) <= 0) {
+      if (wbAutoAttack) stopWorldBossAuto('世界王已結束，連續攻擊自動停止'); // v3518 boss dead/ended auto-stop
       el.classList.remove('show', 'enraged');
       return;
     }
@@ -18937,7 +18945,8 @@
     if (bh) bh.style.width = `${hpPct.toFixed(1)}%`;
     if (bs) bs.style.width = `${shPct.toFixed(1)}%`;
     if (bt) bt.textContent = `${hp.toLocaleString()} / ${maxHp.toLocaleString()}${sh > 0 ? ` (盾 ${sh.toLocaleString()})` : ''}`;
-    if (pt) pt.textContent = `參與 ${mmoWorldBoss.participants || 0} 人`;
+    if (pt) pt.textContent = `參與 ${mmoWorldBoss.participants || 0} 人${wbAutoAttack ? '・🔁 連續攻擊中' : ''}`; // v3518
+    syncWbAutoBtn();
     if (rk) {
       rk.classList.toggle('open', wbRankOpen);
       const list = Array.isArray(mmoWorldBoss.leaderboard) ? mmoWorldBoss.leaderboard : [];
@@ -18949,6 +18958,7 @@
 
   function attackWorldBossOnce() {
     if (mmoStatus !== 'online' || !mmoWorldBoss || !mmoWorldBoss.active) return;
+    if (!player || (Number(player.hp) || 0) <= 0 || player.deadTimer > 0) return; // v3518 dead players cannot hit the world boss
     const now = performance.now();
     if (now < wbHitCd) return;
     wbHitCd = now + 550;
@@ -18960,6 +18970,48 @@
     try { if (typeof sendPlayerAction === 'function') sendPlayerAction('swing'); } catch (e) {} // v3375
     AudioFX.hit(isCrit);
     spawnFloat(player.gx, player.gy - 0.5, isCrit ? `世界王暴擊 ${raw}!` : `世界王 ${raw}`, isCrit ? '#fde047' : '#fdba74', isCrit ? 15 : 12);
+  }
+
+  function syncWbAutoBtn() { // v3518 keep toggle label/state in sync everywhere it appears
+    const label = wbAutoAttack ? '⏹ 連續攻擊中（點擊停止）' : '🔁 連續攻擊：關';
+    for (const id of ['wbAutoBtn', 'mmoWbAutoBtn']) {
+      const b = document.getElementById(id);
+      if (!b) continue;
+      b.textContent = label;
+      b.classList.toggle('wb-auto-on', wbAutoAttack);
+      b.setAttribute('aria-pressed', wbAutoAttack ? 'true' : 'false');
+    }
+  }
+  function stopWorldBossAuto(reason) { // v3518 manual stop / death / map change / boss end / disconnect
+    if (!wbAutoAttack && !wbAutoTimer) { syncWbAutoBtn(); return; }
+    wbAutoAttack = false;
+    if (wbAutoTimer) { clearInterval(wbAutoTimer); wbAutoTimer = null; }
+    wbAutoMapId = null; wbAutoBossId = null;
+    syncWbAutoBtn();
+    if (reason) toast(`⏹ ${reason}`, '#fde68a');
+    try { renderWorldBossBanner(); } catch (e) {}
+  }
+  function toggleWorldBossAuto() { // v3518
+    if (wbAutoAttack) { stopWorldBossAuto('已停止世界王連續攻擊'); return; }
+    if (mmoStatus !== 'online' || !mmoWorldBoss || !mmoWorldBoss.active || (Number(mmoWorldBoss.hp) || 0) <= 0) { toast('🐉 目前沒有世界王可連續攻擊', '#fca5a5'); return; }
+    if (!player || (Number(player.hp) || 0) <= 0 || player.deadTimer > 0) { toast('🪦 死亡狀態無法連續攻擊世界王', '#fca5a5'); return; }
+    wbAutoAttack = true;
+    wbAutoMapId = currentMapId;
+    wbAutoBossId = mmoWorldBoss.id || null;
+    syncWbAutoBtn();
+    toast('🔁 世界王連續攻擊已開啟（再按一次停止；死亡／換圖／王死自動停）', '#86efac');
+    attackWorldBossOnce();
+    if (wbAutoTimer) clearInterval(wbAutoTimer);
+    wbAutoTimer = setInterval(() => { // 600ms respects the 550ms client cooldown and the server rate limit
+      if (!wbAutoAttack) return;
+      if (mmoStatus !== 'online') { stopWorldBossAuto('連線中斷，世界王連續攻擊自動停止'); return; }
+      if (!mmoWorldBoss || !mmoWorldBoss.active || (Number(mmoWorldBoss.hp) || 0) <= 0) { stopWorldBossAuto('世界王已結束，連續攻擊自動停止'); return; }
+      if (wbAutoBossId && mmoWorldBoss.id && mmoWorldBoss.id !== wbAutoBossId) { stopWorldBossAuto('世界王已更換，連續攻擊自動停止'); return; }
+      if (currentMapId !== wbAutoMapId) { stopWorldBossAuto('換圖，世界王連續攻擊自動停止'); return; }
+      if (!player || (Number(player.hp) || 0) <= 0 || player.deadTimer > 0) { stopWorldBossAuto('死亡，世界王連續攻擊自動停止'); return; }
+      attackWorldBossOnce();
+    }, 600);
+    try { renderWorldBossBanner(); } catch (e) {}
   }
 
   function applyWorldBossReward(msg) {
@@ -19732,6 +19784,7 @@
   window.sendPlayerAction = sendPlayerAction;
 
   function disconnectMmo() {
+    stopWorldBossAuto('連線中斷，世界王連續攻擊自動停止'); // v3518
     if (mmoWs) {
       try { mmoWs.onclose = null; mmoWs.close(); } catch (e) {}
       mmoWs = null;
@@ -19857,6 +19910,7 @@
         } else if (msg.type === 'charLoaded') {
           applyLoadedCloudCharacter(msg.character, msg.updatedAt);
         } else if (msg.type === 'worldBossState' || msg.type === 'worldBossSpawn') {
+          if (wbAutoAttack && msg.boss && wbAutoBossId && msg.boss.id && msg.boss.id !== wbAutoBossId) stopWorldBossAuto('世界王已更換，連續攻擊自動停止'); // v3518
           if (msg.boss) mmoWorldBoss = msg.boss;
           renderWorldBossBanner();
           if (msg.type === 'worldBossSpawn') toast(`🐉 世界王【${msg.boss?.name || ''}】降臨！`, '#fde047');
@@ -19864,6 +19918,7 @@
           toast(`⏳ ${msg.message || '世界王即將降臨！'}`, '#fde68a');
           appendMmoChat('[世界王]', msg.message || '世界王即將降臨！', '#fde68a');
         } else if (msg.type === 'worldBossEnd') {
+          stopWorldBossAuto('世界王已結束，連續攻擊自動停止'); // v3518
           mmoWorldBoss = { active: false, nextSpawnAt: msg.nextSpawnAt || 0, lastResult: msg.result };
           renderWorldBossBanner();
         } else if (msg.type === 'worldBossReward') {
@@ -19993,6 +20048,7 @@
         appendMmoChat('[系統]', '連線失敗，請確認伺服器是否已啟動與網址是否正確', '#fca5a5');
       };
       ws.onclose = () => {
+        stopWorldBossAuto('連線中斷，世界王連續攻擊自動停止'); // v3518
         const wasOnline = mmoStatus === 'online';
         mmoWs = null;
         mmoStatus = 'offline';
@@ -20296,7 +20352,7 @@
         <label style="display:block;font-weight:800;font-size:11.5px;margin:8px 0 2px;">🐉 24 小時定時世界王</label>
         <div style="padding:6px 8px;border-radius:6px;background:#fef2f2;border:1px solid #f87171;font-size:11px;display:flex;justify-content:space-between;align-items:center;">
           <span>${mmoStatus === 'online' && mmoWorldBoss?.active ? `討伐中：<b>${escapeMmoHtml(mmoWorldBoss.name)}</b>` : (mmoStatus === 'online' && mmoWorldBoss?.nextSpawnAt ? `下次降臨：${escapeMmoHtml(formatCountdown(mmoWorldBoss.nextSpawnAt))}` : '連線後即時顯示每 2 小時世界王與排行')}</span>
-          ${mmoStatus === 'online' && mmoWorldBoss?.active ? '<button id="mmoWbHitBtn" type="button" class="mini-btn amber" style="padding:2px 8px;font-size:10px;">⚔️ 攻擊</button>' : ''}
+          ${mmoStatus === 'online' && mmoWorldBoss?.active ? '<span style="display:flex;gap:4px;flex-wrap:wrap;"><button id="mmoWbHitBtn" type="button" class="mini-btn amber" style="padding:2px 8px;font-size:10px;">⚔️ 攻擊</button><button id="mmoWbAutoBtn" type="button" class="mini-btn amber" aria-pressed="false" style="padding:2px 8px;font-size:10px;">🔁 連續攻擊：關</button></span>' : ''}
         </div>
         <div style="display:flex;gap:6px;margin-top:8px;">
           <button id="mmoOpenAucBtn" type="button" class="mini-btn amber" style="flex:1;padding:7px;font-size:11.5px;">🏛️ 打開離線拍賣行${mmoPendingGold > 0 ? `（可領 ${Number(mmoPendingGold).toLocaleString()}G）` : ''}</button>
@@ -20375,6 +20431,8 @@
     document.getElementById('mmoOpenGuideBtn')?.addEventListener('click', () => openGuideModal('start'));
     document.getElementById('mmoCheckUpdBtn')?.addEventListener('click', () => { closeModal(); if (typeof runAutoUpdateCheck === 'function') runAutoUpdateCheck(true); });
     document.getElementById('mmoWbHitBtn')?.addEventListener('click', () => { attackWorldBossOnce(); closeModal(); });
+    document.getElementById('mmoWbAutoBtn')?.addEventListener('click', () => { toggleWorldBossAuto(); closeModal(); }); // v3518
+    syncWbAutoBtn();
     document.querySelectorAll('.mmo-tr-req').forEach(b => {
       b.addEventListener('click', () => {
         const tid = b.getAttribute('data-id');
@@ -20453,6 +20511,8 @@
       }
     });
     document.getElementById('wbHitBtn')?.addEventListener('click', () => attackWorldBossOnce());
+    document.getElementById('wbAutoBtn')?.addEventListener('click', () => toggleWorldBossAuto()); // v3518
+    syncWbAutoBtn();
     document.getElementById('wbRankToggle')?.addEventListener('click', () => { wbRankOpen = !wbRankOpen; renderWorldBossBanner(); });
     document.getElementById('wbMinToggle')?.addEventListener('click', () => {
       const b = document.getElementById('wbBanner');
@@ -21555,7 +21615,7 @@
       body =
         card('🌐 分流頻道與雲端帳號', '・支援 <b>CH1 / CH2 / CH3</b> 三條分流頻道（每線最高 80 人），可隨時切換。<br/>・註冊登入後支援跨裝置同步角色，斷線時會自動重連，存檔保存在雲端。') +
         card('🤝 雙人安全交易（防複製）', '・於「<b>🌐 連線</b>」面板點擊同地圖玩家即可發出交易邀請，交易視窗為<b>可拖曳小浮窗</b>，變更道具或金幣會自動解除雙方鎖定，確保交易安全。') +
-        card('🐉 24 小時定時世界王', '・每 <b>2 小時</b> 輪流降臨 4 大世界王（開啟前 5 分鐘預告、持續 30 分鐘），上方血條橫幅可隨時<b>收合／展開</b>並查看 <b>Top 10 傷害排行榜</b>。') +
+        card('🐉 24 小時定時世界王', '・每 <b>2 小時</b> 輪流降臨 4 大世界王（開啟前 5 分鐘預告、持續 30 分鐘），上方血條橫幅可隨時<b>收合／展開</b>並查看 <b>Top 10 傷害排行榜</b>；攻擊鈕旁有<b>🔁 連續攻擊</b>開關，開啟後自動連打世界王，再按一次停止，死亡／換圖／王死會自動停（收合膠囊也能停）。') +
         card('🤝 好友・密語・黑名單', '・更多選單「<b>🤝 好友密語</b>」可加好友、看在線狀態、從附近玩家加入；好友名單隨角色存檔保存。<br/>・聊天指令：<b>/w 角色名 訊息</b> 密語、<b>/r 訊息</b> 回覆上一位密語者、<b>/friend add|remove|block|unblock 角色名</b> 管理名單。<br/>・封鎖後不再收到對方任何頻道訊息；官方人員絕不會索取密碼或要求私下轉帳。') +
         card('🏰 公會', '・更多選單「<b>🏰 公會</b>」可建立／加入／離開公會並查看列表（需連線登入雲端帳號）；加入後聊天切到「<b>公會</b>」分頁即可與成員聊天，公會資料保存在伺服器。') +
         card('📣 隊伍招募與 ⚠️ 失落武器', '・連線面板「<b>隊伍招募列表</b>」：組隊後可發布招募（標題＋最低等級，30 分鐘），其他玩家可直接一鍵加入；也可瀏覽別人的招募加入。<br/>・<b>失落武器</b>攻擊較高，但裝備中死亡會掉落在死亡地點；背包會標示 ⚠️失落，裝備前會跳警告，自動換裝不會擅自換上。') +
@@ -21565,6 +21625,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3518（2026-12-28）', '・<b>世界王連續攻擊</b>：世界王面板攻擊鈕旁新增「🔁 連續攻擊」開關，開啟後自動連續攻擊世界王（顯示連續攻擊中），再按一次即可停止；死亡、換圖、世界王死亡／結束或連線中斷會自動停止，收合小膠囊也能按停。連線面板的世界王列也有同一開關。') +
         card('📰 v3512–v3517（2026-12-28）', '・<b>檢舉工單</b>：客服面板可直接送出外掛／騷擾／詐騙／BUG 檢舉（每小時最多 5 筆），GM 後台處理並留審計。・GM 後台新增<b>維護模式</b>（開啟時一般玩家無法登入、白名單除外）與<b>聊天關鍵字過濾</b>（命中顯示 ***，全頻道套用）。') +
         card('📰 v3509–v3511（2026-12-28）', '・<b>寵物／AI 隊友上限與重啟設定</b>：GM 後台可調整出戰寵物數量、一般 AI 與鑽石 AI 名額（全服或指定玩家）、鑽石 AI 解鎖價格與能力倍率，調整即時生效；AI 隊友縮編為九職業各一位，可重複招募同職業，第 5 名起（依 GM 一般名額）為💎鑽石 AI。GM 可立即重啟伺服器（全服倒數公告＋自動存檔）並設定每日重啟時間與開關。') +
         card('📰 v3506–v3508（2026-12-28）', '・全服倍率活動上線：GM 後台可調整經驗／金幣／掉寶／信仰倍率並排程活動時段，調整即時生效、全服公告，玩家畫面左上會顯示目前倍率（點擊看詳情）；打怪與世界王獎勵皆由伺服器依倍率計算，試煉之塔同步套用。') +
@@ -22109,7 +22170,7 @@
   <div id="wbBanner">
     <div class="wb-top"><span id="wbName">🐉 世界王</span><span id="wbTime">⏳ --:--</span></div>
     <div class="wb-bar-wrap"><div id="wbBarHp" class="wb-bar-hp" style="width:100%;"></div><div id="wbBarSh" class="wb-bar-sh" style="width:0%;"></div><div id="wbBarTxt" class="wb-bar-txt">0 / 0</div></div>
-    <div class="wb-acts"><span id="wbPart">參與 0 人</span><span><button id="wbHitBtn" class="wb-btn" type="button">⚔️ 攻擊</button> <button id="wbRankToggle" class="wb-btn" type="button">🏆 排行</button> <button id="wbMinToggle" class="wb-btn" type="button">收合</button></span></div>
+    <div class="wb-acts"><span id="wbPart">參與 0 人</span><span><button id="wbHitBtn" class="wb-btn" type="button">⚔️ 攻擊</button> <button id="wbAutoBtn" class="wb-btn" type="button" aria-pressed="false" title="開啟後自動連續攻擊世界王，再按一次停止；死亡／換圖／王死自動停">🔁 連續攻擊：關</button> <button id="wbRankToggle" class="wb-btn" type="button">🏆 排行</button> <button id="wbMinToggle" class="wb-btn" type="button">收合</button></span></div>
     <div id="wbRankPanel"></div>
   </div>
 
@@ -22149,7 +22210,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3517; // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3518; // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
