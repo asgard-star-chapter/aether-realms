@@ -125,7 +125,10 @@ if (ratesTimer.unref) ratesTimer.unref();
 // v3509 GM ops: pet/AI limits (global + per-player override), diamond AI price/power,
 // daily restart schedule. Persisted in server_settings, broadcast live.
 let serverOpsConfig = { petLimit: 4, aiNormalLimit: 4, aiDiamondLimit: 10, diamondPrice: 30,
-  diamondPriceStep: 20, diamondPower: 1.5, dailyRestartEnabled: false, restartHour: 4, restartMinute: 0,
+  diamondPriceStep: 20, diamondPower: 1.5, guardianNormalLimit: 1, guardianDiamondLimit: 8, // v3554
+  guardianDiamondPrice: 30, guardianDiamondPriceStep: 20, guardianDiamondPower: 1.5, // v3554
+  zodiacPassPrice: 60, zodiacPassMinutes: 60, // v3555
+  dailyRestartEnabled: false, restartHour: 4, restartMinute: 0,
   overrides: {}, maintenanceEnabled: false, maintenanceMessage: '伺服器維護中，請稍後再登入。',
   maintenanceWhitelist: [], chatFilterWords: [], updatedAt: 0 }; // v3512 v3513
 function clientIp(req) { // v3519 behind Render proxy: first x-forwarded-for hop
@@ -156,6 +159,11 @@ function effectiveOpsFor(username) {
   return { petLimit: o.petLimit ?? c.petLimit, aiNormalLimit: o.aiNormalLimit ?? c.aiNormalLimit,
     aiDiamondLimit: o.aiDiamondLimit ?? c.aiDiamondLimit, diamondPrice: c.diamondPrice,
     diamondPriceStep: c.diamondPriceStep, diamondPower: c.diamondPower,
+    guardianNormalLimit: o.guardianNormalLimit ?? c.guardianNormalLimit ?? 1, // v3554
+    guardianDiamondLimit: o.guardianDiamondLimit ?? c.guardianDiamondLimit ?? 8,
+    guardianDiamondPrice: c.guardianDiamondPrice ?? 30, guardianDiamondPriceStep: c.guardianDiamondPriceStep ?? 20,
+    guardianDiamondPower: c.guardianDiamondPower ?? 1.5,
+    zodiacPassPrice: c.zodiacPassPrice ?? 60, zodiacPassMinutes: c.zodiacPassMinutes ?? 60, // v3555
     dailyRestartEnabled: c.dailyRestartEnabled, restartHour: c.restartHour, restartMinute: c.restartMinute,
     maintenanceEnabled: !!c.maintenanceEnabled, maintenanceMessage: c.maintenanceMessage || '', // v3512 (whitelist/filter/ban lists stay admin-only)
     minClientVersion: c.minClientVersion || 0, // v3521 forced-update floor
@@ -1309,7 +1317,7 @@ const server = http.createServer(async (req, res) => {
           const c = serverOpsConfig;
           broadcastOps(c.maintenanceEnabled // v3512
             ? `🛠️ 伺服器維護模式已開啟：${c.maintenanceMessage}（白名單帳號仍可登入，已在線玩家請先存檔）`
-            : `⚙️ 寵物／AI 隊友上限已調整：出戰寵物 ${c.petLimit} 隻、一般 AI ${c.aiNormalLimit} 名、鑽石 AI 最多再 ${c.aiDiamondLimit} 名（💎${c.diamondPrice} 起、能力 ×${c.diamondPower}）；每日重啟 ${c.dailyRestartEnabled ? '開啟' : '關閉'}（台北 ${String(c.restartHour).padStart(2, '0')}:${String(c.restartMinute).padStart(2, '0')}）。`);
+            : `⚙️ 上限已調整：出戰寵物 ${c.petLimit} 隻、一般 AI ${c.aiNormalLimit} 名、鑽石 AI 最多再 ${c.aiDiamondLimit} 名；守護神一般 ${c.guardianNormalLimit ?? 1} 種＋鑽石最多再 ${c.guardianDiamondLimit ?? 8} 種（💎${c.guardianDiamondPrice ?? 30} 起、鑽石級加成 ×${c.guardianDiamondPower ?? 1.5}）；星宮通行證 💎${c.zodiacPassPrice ?? 60}／${c.zodiacPassMinutes ?? 60} 分鐘無限進出；每日重啟 ${c.dailyRestartEnabled ? '開啟' : '關閉'}（台北 ${String(c.restartHour).padStart(2, '0')}:${String(c.restartMinute).padStart(2, '0')}）。`);
           sendJson(res, 200, { ok: true, ops: serverOpsConfig, maintenance: maintenanceState() });
           return;
         }
@@ -1991,10 +1999,10 @@ wss.on('connection', (ws) => {
     }
     if (msg.type === 'economy_spend') { // v3546 bag expand / monthly card / horn purchase, server-verified
       if (!p.accountId) { send(ws, { type: 'error', message: '請先登入雲端帳號再進行此操作' }); return; }
-      const action = ['bag_expand', 'monthly_card', 'horn_buy'].includes(msg.action) ? msg.action : null;
+      const action = ['bag_expand', 'monthly_card', 'horn_buy', 'guardian_unlock', 'zodiac_pass'].includes(msg.action) ? msg.action : null; // v3554/v3555
       if (!action) { send(ws, { type: 'error', message: '未知的經濟操作' }); return; }
       try {
-        const spent = await db.economySpendAtomic({ userId: p.accountId, name: p.name, action });
+        const spent = await db.economySpendAtomic({ userId: p.accountId, name: p.name, action, ops: effectiveOpsFor(p.username) }); // v3554 GM price/limit
         send(ws, { type: 'economyResult', ...spent });
       } catch (e) { send(ws, { type: 'error', message: e.message || '操作失敗' }); }
       return;

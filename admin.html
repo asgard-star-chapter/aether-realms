@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1p
 #msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
 small{color:#c9b98a}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3553 · 測試站 m1-test</small></h1> <span id="role"></span>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3556 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -47,8 +47,15 @@ small{color:#c9b98a}
 <label>鑽石 AI 首格價格💎 <input id="opsDiaPrice" type="number" min="0" style="width:80px"></label>
 <label>每格遞增💎 <input id="opsDiaStep" type="number" min="0" style="width:70px"></label>
 <label>鑽石 AI 能力× <input id="opsDiaPower" type="number" min="0.1" max="5" step="0.1" style="width:70px"></label><br>
-<label>指定玩家覆寫（帳號，每行一筆：帳號 寵物 一般AI 鑽石AI，空白欄用 -）<br>
-<textarea id="opsOverrides" rows="3" cols="60" placeholder="例：guesty123 6 6 8"></textarea></label><br>
+<label>守護神一般上限（種） <input id="opsGuardianNormal" type="number" min="0" max="9" style="width:60px"></label>
+<label>鑽石守護神上限（種，可複選同神） <input id="opsGuardianDiamond" type="number" min="0" max="16" style="width:60px"></label>
+<label>鑽石守護神首格💎 <input id="opsGuardianPrice" type="number" min="0" style="width:80px"></label>
+<label>每格遞增💎 <input id="opsGuardianStep" type="number" min="0" style="width:70px"></label>
+<label>鑽石守護神加成× <input id="opsGuardianPower" type="number" min="0.1" max="5" step="0.1" style="width:70px"></label><br>
+<label>星宮通行證價格💎 <input id="opsZodiacPrice" type="number" min="0" style="width:80px"></label>
+<label>通行證時長（分鐘，無限進出） <input id="opsZodiacMinutes" type="number" min="5" max="1440" style="width:80px"></label><br>
+<label>指定玩家覆寫（帳號，每行一筆：帳號 寵物 一般AI 鑽石AI 一般守護神 鑽石守護神，空白欄用 -）<br>
+<textarea id="opsOverrides" rows="3" cols="60" placeholder="例：guesty123 6 6 8 1 8"></textarea></label><br>
 <label><input id="opsDailyOn" type="checkbox"> 每日自動重啟</label>
 <label>時間（台北）<input id="opsRestartTime" type="time" value="04:00"></label>
 <small>開啟後每日該時間自動重啟（提前 30/10/5/1 分鐘全服公告、玩家自動存檔）。隊伍總人數上限 15（含隊長）。</small><br>
@@ -267,15 +274,20 @@ async function opsLoad(){
   const d=await api('/api/admin/ops'); const c=d.ops, m=d.maintenance;
   $('opsPet').value=c.petLimit; $('opsAiNormal').value=c.aiNormalLimit; $('opsAiDiamond').value=c.aiDiamondLimit;
   $('opsDiaPrice').value=c.diamondPrice; $('opsDiaStep').value=c.diamondPriceStep; $('opsDiaPower').value=c.diamondPower;
+  $('opsGuardianNormal').value=c.guardianNormalLimit??1; $('opsGuardianDiamond').value=c.guardianDiamondLimit??8;
+  $('opsGuardianPrice').value=c.guardianDiamondPrice??30; $('opsGuardianStep').value=c.guardianDiamondPriceStep??20; $('opsGuardianPower').value=c.guardianDiamondPower??1.5;
+  $('opsZodiacPrice').value=c.zodiacPassPrice??60; $('opsZodiacMinutes').value=c.zodiacPassMinutes??60;
   $('opsDailyOn').checked=!!c.dailyRestartEnabled;
   $('opsRestartTime').value=String(c.restartHour).padStart(2,'0')+':'+String(c.restartMinute).padStart(2,'0');
-  $('opsOverrides').value=Object.entries(c.overrides||{}).map(([k,v])=>k+' '+(v.petLimit??'-')+' '+(v.aiNormalLimit??'-')+' '+(v.aiDiamondLimit??'-')).join('\n');
+  $('opsOverrides').value=Object.entries(c.overrides||{}).map(([k,v])=>k+' '+(v.petLimit??'-')+' '+(v.aiNormalLimit??'-')+' '+(v.aiDiamondLimit??'-')+' '+(v.guardianNormalLimit??'-')+' '+(v.guardianDiamondLimit??'-')).join('\n');
   $('opsMaintOn').checked=!!c.maintenanceEnabled; $('opsMaintMsg').value=c.maintenanceMessage||'';
   $('opsMaintWhitelist').value=(c.maintenanceWhitelist||[]).join('\n');
   $('opsChatFilter').value=(c.chatFilterWords||[]).join('\n');
   $('opsBannedIps').value=(c.bannedIps||[]).join('\n'); $('opsMinVer').value=c.minClientVersion||0;
   $('opsStatus').innerHTML='目前：出戰寵物 '+c.petLimit+' 隻、一般 AI '+c.aiNormalLimit+' 名、鑽石 AI 最多再 '+c.aiDiamondLimit
     +' 名（💎'+c.diamondPrice+' 起、每格 +'+c.diamondPriceStep+'、能力 ×'+c.diamondPower+'）'
+    +'<br>守護神：一般 '+(c.guardianNormalLimit??1)+' 種＋鑽石最多再 '+(c.guardianDiamondLimit??8)+' 種（可複選同神，💎'+(c.guardianDiamondPrice??30)+' 起、每格 +'+(c.guardianDiamondPriceStep??20)+'、鑽石級加成 ×'+(c.guardianDiamondPower??1.5)+'）'
+    +'；星宮通行證 💎'+(c.zodiacPassPrice??60)+'／'+(c.zodiacPassMinutes??60)+' 分鐘無限進出'
     +'<br>每日重啟：'+(m.autoRestart?'開啟':'關閉')+'（'+esc(m.tz)+'，下次 '+new Date(m.nextAt).toLocaleString()+'）'
     +(m.pendingRestartAt?'<br>⏰ 已排程立即重啟：'+new Date(m.pendingRestartAt).toLocaleString():'')
     +'<br>維護模式：'+(c.maintenanceEnabled?'🛠️ 開啟中（白名單 '+(c.maintenanceWhitelist||[]).length+' 個帳號）':'關閉')
@@ -287,11 +299,14 @@ $('btnOpsLoad').onclick=()=>opsLoad().catch(e=>msg(e.message,true));
 $('btnOpsSave').onclick=async()=>{
   const overrides={};
   for(const line of $('opsOverrides').value.split('\n')){ const t=line.trim().split(/\s+/); if(!t[0])continue;
-    const o={}; if(t[1]&&t[1]!=='-')o.petLimit=+t[1]; if(t[2]&&t[2]!=='-')o.aiNormalLimit=+t[2]; if(t[3]&&t[3]!=='-')o.aiDiamondLimit=+t[3];
+    const o={}; if(t[1]&&t[1]!=='-')o.petLimit=+t[1]; if(t[2]&&t[2]!=='-')o.aiNormalLimit=+t[2]; if(t[3]&&t[3]!=='-')o.aiDiamondLimit=+t[3]; if(t[4]&&t[4]!=='-')o.guardianNormalLimit=+t[4]; if(t[5]&&t[5]!=='-')o.guardianDiamondLimit=+t[5];
     overrides[t[0].toLowerCase()]=o; }
   const [hh,mm]=($('opsRestartTime').value||'04:00').split(':').map(Number);
   const payload={petLimit:+$('opsPet').value,aiNormalLimit:+$('opsAiNormal').value,aiDiamondLimit:+$('opsAiDiamond').value,
     diamondPrice:+$('opsDiaPrice').value,diamondPriceStep:+$('opsDiaStep').value,diamondPower:+$('opsDiaPower').value,
+    guardianNormalLimit:+$('opsGuardianNormal').value,guardianDiamondLimit:+$('opsGuardianDiamond').value,
+    guardianDiamondPrice:+$('opsGuardianPrice').value,guardianDiamondPriceStep:+$('opsGuardianStep').value,guardianDiamondPower:+$('opsGuardianPower').value,
+    zodiacPassPrice:+$('opsZodiacPrice').value,zodiacPassMinutes:+$('opsZodiacMinutes').value,
     dailyRestartEnabled:$('opsDailyOn').checked,restartHour:hh||0,restartMinute:mm||0,overrides,
     maintenanceEnabled:$('opsMaintOn').checked,maintenanceMessage:$('opsMaintMsg').value.trim(),
     maintenanceWhitelist:$('opsMaintWhitelist').value.split('\n').map(x=>x.trim()).filter(Boolean),
@@ -300,6 +315,7 @@ $('btnOpsSave').onclick=async()=>{
     minClientVersion:+$('opsMinVer').value||0};
   if(!confirm('確定調整寵物／AI 上限與重啟設定並即時廣播全服？\n寵物 '+payload.petLimit+'、一般 AI '+payload.aiNormalLimit
     +'、鑽石 AI '+payload.aiDiamondLimit+'（💎'+payload.diamondPrice+' 起、能力 ×'+payload.diamondPower+'）'
+    +'\n守護神一般 '+payload.guardianNormalLimit+' 種＋鑽石 '+payload.guardianDiamondLimit+' 種（💎'+payload.guardianDiamondPrice+' 起、加成 ×'+payload.guardianDiamondPower+'）；星宮通行證 💎'+payload.zodiacPassPrice+'／'+payload.zodiacPassMinutes+' 分鐘'
     +'\n每日重啟 '+(payload.dailyRestartEnabled?'開啟':'關閉')+' '+$('opsRestartTime').value
     +'\n維護模式 '+(payload.maintenanceEnabled?'🛠️ 開啟（一般玩家無法登入）':'關閉')+'；聊天過濾詞 '+payload.chatFilterWords.length+' 個'
     +'；IP 封禁 '+payload.bannedIps.length+' 個；強制更新最低版本 '+(payload.minClientVersion?('v'+payload.minClientVersion):'關閉')+'（超管、留審計）'))return;

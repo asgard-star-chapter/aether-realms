@@ -82,13 +82,24 @@ function addGold(data, name, delta) {
 
 
 // v3546 economy rules: server-authoritative diamond/horn spending on the saved roster.
-const ECONOMY_ACTIONS = { guild_create: 300, bag_expand: 50, monthly_card: 300, horn_buy: 12, world_chat: 0 };
-function applyEconomySpend(data, name, action) {
+const ECONOMY_ACTIONS = { guild_create: 300, bag_expand: 50, monthly_card: 300, horn_buy: 12, world_chat: 0, guardian_unlock: 0, zodiac_pass: 0 }; // v3554/v3555 dynamic-cost actions
+function applyEconomySpend(data, name, action, opsInput) { // v3554 ops = GM guardian/zodiac config
   if (!(action in ECONOMY_ACTIONS)) throw new Error('未知的經濟操作');
+  const ops = normalizeServerOps(opsInput || {});
   const c = econChar(data, name);
   c.diamonds = Math.max(0, Math.floor(Number(c.diamonds) || 0));
   c.worldHorns = Math.max(0, Math.floor(Number(c.worldHorns) || 0));
-  const cost = ECONOMY_ACTIONS[action];
+  c.guardianDiamondUnlocked = Math.max(0, Math.floor(Number(c.guardianDiamondUnlocked) || 0)); // v3554
+  c.zodiacPassUntil = Math.max(0, Math.floor(Number(c.zodiacPassUntil) || 0)); // v3555
+  let cost = ECONOMY_ACTIONS[action];
+  if (action === 'guardian_unlock') { // v3554 price/limit from GM ops, computed server-side from saved unlock count
+    if (c.guardianDiamondUnlocked >= ops.guardianDiamondLimit) throw new Error(`鑽石守護神名額已達上限（${ops.guardianDiamondLimit} 種）`);
+    cost = ops.guardianDiamondPrice + c.guardianDiamondUnlocked * ops.guardianDiamondPriceStep;
+  }
+  if (action === 'zodiac_pass') { // v3555 1-hour unlimited-entry pass; never double-charge while active
+    if (c.zodiacPassUntil > Date.now()) throw new Error(`星宮通行證仍有效（剩餘約 ${Math.ceil((c.zodiacPassUntil - Date.now()) / 60000)} 分鐘），期間無限進出，不需重複購買`);
+    cost = ops.zodiacPassPrice;
+  }
   if (action === 'bag_expand' && Math.floor(Number(c.bagExtraSlots) || 0) >= 60) throw new Error('背包已達最高 96 格上限');
   if (action === 'world_chat' && c.worldHorns < 1) { const e = new Error('世界頻道發言需要世界喇叭 ×1，請至商城社交分頁購買（💎12 得 3 個）'); e.code = 'NEED_HORN'; throw e; }
   if (c.diamonds < cost) throw new Error(`星界鑽石不足（需要 💎${cost}，持有 💎${c.diamonds}）`);
@@ -96,6 +107,8 @@ function applyEconomySpend(data, name, action) {
   if (action === 'bag_expand') c.bagExtraSlots = Math.min(60, Math.floor(Number(c.bagExtraSlots) || 0) + 6);
   if (action === 'horn_buy') c.worldHorns += 3;
   if (action === 'world_chat') c.worldHorns -= 1;
+  if (action === 'guardian_unlock') c.guardianDiamondUnlocked += 1; // v3554
+  if (action === 'zodiac_pass') c.zodiacPassUntil = Date.now() + ops.zodiacPassMinutes * 60000; // v3555
   if (action === 'monthly_card') {
     const mc = (c.monthlyCard && typeof c.monthlyCard === 'object') ? c.monthlyCard : { until: 0, lastClaim: '' };
     mc.until = Math.max(Date.now(), Number(mc.until) || 0) + 30 * 86400000;
@@ -104,7 +117,8 @@ function applyEconomySpend(data, name, action) {
   syncMirror(data, c);
   return { action, cost, diamonds: c.diamonds, worldHorns: c.worldHorns,
     bagExtraSlots: Math.floor(Number(c.bagExtraSlots) || 0),
-    monthlyCard: (c.monthlyCard && typeof c.monthlyCard === 'object') ? { until: Number(c.monthlyCard.until) || 0, lastClaim: c.monthlyCard.lastClaim || '' } : null };
+    monthlyCard: (c.monthlyCard && typeof c.monthlyCard === 'object') ? { until: Number(c.monthlyCard.until) || 0, lastClaim: c.monthlyCard.lastClaim || '' } : null,
+    guardianDiamondUnlocked: c.guardianDiamondUnlocked, zodiacPassUntil: c.zodiacPassUntil }; // v3554/v3555
 }
 
 function applyAdminPatch(char, patch) { // v3486 GM: only whitelisted numeric fields, always clamped finite
@@ -180,10 +194,13 @@ function normalizeServerOps(input) { // v3509 GM ops: pet/AI limits, diamond AI 
       if (v.petLimit !== undefined) o.petLimit = int(v.petLimit, 4, 1, 8);
       if (v.aiNormalLimit !== undefined) o.aiNormalLimit = int(v.aiNormalLimit, 4, 0, 14);
       if (v.aiDiamondLimit !== undefined) o.aiDiamondLimit = int(v.aiDiamondLimit, 10, 0, 14);
+      if (v.guardianNormalLimit !== undefined) o.guardianNormalLimit = int(v.guardianNormalLimit, 1, 0, 9); // v3554
+      if (v.guardianDiamondLimit !== undefined) o.guardianDiamondLimit = int(v.guardianDiamondLimit, 8, 0, 16); // v3554
       if (Object.keys(o).length) overrides[name] = o;
     }
   }
   const dp = Number(src.diamondPower);
+  const gp = Number(src.guardianDiamondPower); // v3554
   const cleanList = (v, max, len) => [...new Set((Array.isArray(v) ? v : String(v || '').split(/[\n,，、]/))
     .map(x => String(x || '').replace(/[<>\"\r]/g, '').trim().slice(0, len)).filter(Boolean))].slice(0, max); // v3512 v3513
   return {
@@ -193,6 +210,13 @@ function normalizeServerOps(input) { // v3509 GM ops: pet/AI limits, diamond AI 
     diamondPrice: int(src.diamondPrice, 30, 0, 10000),
     diamondPriceStep: int(src.diamondPriceStep, 20, 0, 1000),
     diamondPower: Number.isFinite(dp) ? Math.round(Math.min(5, Math.max(0.1, dp)) * 100) / 100 : 1.5,
+    guardianNormalLimit: int(src.guardianNormalLimit, 1, 0, 9), // v3554 general guardian slots
+    guardianDiamondLimit: int(src.guardianDiamondLimit, 8, 0, 16), // v3554 diamond guardian slots (repeatable picks)
+    guardianDiamondPrice: int(src.guardianDiamondPrice, 30, 0, 10000),
+    guardianDiamondPriceStep: int(src.guardianDiamondPriceStep, 20, 0, 1000),
+    guardianDiamondPower: Number.isFinite(gp) ? Math.round(Math.min(5, Math.max(0.1, gp)) * 100) / 100 : 1.5,
+    zodiacPassPrice: int(src.zodiacPassPrice, 60, 0, 10000), // v3555 star-palace pass
+    zodiacPassMinutes: int(src.zodiacPassMinutes, 60, 5, 1440),
     dailyRestartEnabled: src.dailyRestartEnabled === true,
     restartHour: int(src.restartHour, 4, 0, 23),
     restartMinute: int(src.restartMinute, 0, 0, 59),
@@ -522,12 +546,12 @@ function createStore(dataDir) {
           return { gold: amt, revision };
         });
       },
-      async economySpendAtomic({ userId, name, action }) { // v3546
+      async economySpendAtomic({ userId, name, action, ops }) { // v3546 v3554
         return this.runInTransaction(async (client) => {
           const { rows } = await client.query('SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [userId]);
           if (!rows.length) throw new Error('請先執行一次雲端存檔再進行此操作');
           const data = rows[0].data;
-          const result = applyEconomySpend(data, name, action);
+          const result = applyEconomySpend(data, name, action, ops); // v3554
           const revision = Math.max(Date.now(), Number(rows[0].updated_at) + 1);
           await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1', [userId, JSON.stringify(data), revision]);
           return { ...result, revision };
@@ -1025,11 +1049,11 @@ function createStore(dataDir) {
       writeJsonAtomic(CHARS_FILE, characters); writeJsonAtomic(PAYOUTS_FILE, payouts);
       return { gold: amt, revision: rec.updatedAt };
     },
-    async economySpendAtomic({ userId, name, action }) { // v3546
+    async economySpendAtomic({ userId, name, action, ops }) { // v3546 v3554
       const rec = characters[userId];
       if (!rec) throw new Error('請先執行一次雲端存檔再進行此操作');
       const data = JSON.parse(JSON.stringify(rec.data));
-      const result = applyEconomySpend(data, name, action);
+      const result = applyEconomySpend(data, name, action, ops); // v3554
       rec.data = data; rec.updatedAt = Math.max(Date.now(), (rec.updatedAt || 0) + 1);
       writeJsonAtomic(CHARS_FILE, characters);
       return { ...result, revision: rec.updatedAt };

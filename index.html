@@ -4997,10 +4997,10 @@
     }
   });
 
-  const ZODIAC_DIFFS = {
-    normal: { id: 'normal', label: '普通', hpM: 1.0, atkM: 1.0, defM: 1.0, shards: 1, dropRate: 0.35, extraDropRate: 0.00, crystalRate: 0.00, crystalQty: 0, drops: 1, col: '#16a34a' },
-    hard:   { id: 'hard',   label: '困難', hpM: 2.5, atkM: 1.5, defM: 1.3, shards: 3, dropRate: 0.65, extraDropRate: 0.20, crystalRate: 0.35, crystalQty: 1, drops: 2, col: '#d97706' },
-    mythic: { id: 'mythic', label: '星神', hpM: 6.0, atkM: 2.2, defM: 1.7, shards: 8, dropRate: 1.00, extraDropRate: 0.45, crystalRate: 0.85, crystalQty: 2, drops: 2, col: '#9333ea' }
+  const ZODIAC_DIFFS = { // v3555 upgraded strength + rewards (pass-gated, guards join the boss)
+    normal: { id: 'normal', label: '普通', hpM: 1.6, atkM: 1.35, defM: 1.2, shards: 2, dropRate: 0.45, extraDropRate: 0.05, crystalRate: 0.10, crystalQty: 1, drops: 1, rewardM: 1.5, guards: 2, col: '#16a34a' },
+    hard:   { id: 'hard',   label: '困難', hpM: 4.0, atkM: 2.0, defM: 1.6, shards: 5, dropRate: 0.80, extraDropRate: 0.30, crystalRate: 0.50, crystalQty: 1, drops: 2, rewardM: 2.5, guards: 3, col: '#d97706' },
+    mythic: { id: 'mythic', label: '星神', hpM: 9.0, atkM: 2.8, defM: 2.1, shards: 12, dropRate: 1.00, extraDropRate: 0.60, crystalRate: 1.00, crystalQty: 3, drops: 2, rewardM: 4.0, guards: 4, col: '#9333ea' }
   };
   const ZODIAC_REFINE_RATES = [100, 100, 100, 70, 55, 40, 25, 18, 12, 8];
   const ZODIAC_PITY_MAX = 12;
@@ -5681,24 +5681,41 @@
     if (star > 0) { out.dmgRed = star * 0.02; out.lifesteal = star * 0.005; }
     return out;
   }
-  function getActiveGuardians() {
+  // v3554 guardian tiers: general slots (default 1) + diamond slots (default 8, repeatable picks,
+  // diamond-tier buff x1.5 like diamond AI). GM-adjustable via serverOps; unlock is server-verified.
+  function getGuardianSelection() { // raw picks, duplicates allowed, never truncated by slot limits
     if (!Array.isArray(player.guardians)) {
       player.guardians = (player.guardian && player.guardian !== 'none') ? [player.guardian] : [];
     }
-    return player.guardians.filter(id => id && id !== 'none' && GUARDIANS[id]);
+    return player.guardians.filter(id => id && id !== 'none' && GUARDIANS[id]).slice(0, 24);
   }
+  function getGuardianNormalLimit() { const n = Math.floor(Number(serverOps.guardianNormalLimit)); return Number.isFinite(n) ? Math.min(9, Math.max(0, n)) : 1; }
+  function getGuardianDiamondLimit() { const n = Math.floor(Number(serverOps.guardianDiamondLimit)); return Number.isFinite(n) ? Math.min(16, Math.max(0, n)) : 8; }
+  function getGuardianDiamondUnlocked() { return Math.min(getGuardianDiamondLimit(), Math.max(0, Math.floor(Number(player.guardianDiamondUnlocked) || 0))); }
+  function getGuardianSlots() { return getGuardianNormalLimit() + getGuardianDiamondUnlocked(); }
+  function guardianSlotUnlockCost() {
+    const unlocked = Math.max(0, Math.floor(Number(player.guardianDiamondUnlocked) || 0));
+    if (unlocked >= getGuardianDiamondLimit()) return null;
+    return Math.max(0, Math.floor(Number(serverOps.guardianDiamondPrice) || 0))
+      + unlocked * Math.max(0, Math.floor(Number(serverOps.guardianDiamondPriceStep) || 0));
+  }
+  function guardianTierMult(idx) { return idx >= getGuardianNormalLimit() ? Math.max(0.1, Number(serverOps.guardianDiamondPower) || 1.5) : 1; }
+  function getActiveGuardians() { return getGuardianSelection().slice(0, getGuardianSlots()); } // effective only
   function getCombinedGuardianBuff() {
     const out = {};
-    const list = getActiveGuardians();
-    list.forEach(id => {
+    getActiveGuardians().forEach((id, idx) => {
       const b = getScaledGuardianBuff(id);
-      Object.keys(b).forEach(k => { out[k] = (out[k] || 0) + b[k]; });
+      const m = guardianTierMult(idx); // v3554 diamond-tier guardians buff stronger
+      Object.keys(b).forEach(k => { out[k] = (out[k] || 0) + b[k] * m; });
     });
     return out;
   }
   // v3509 GM ops: pet/AI limits set by GM (global or per-player), live-applied.
   let serverOps = { petLimit: 4, aiNormalLimit: 4, aiDiamondLimit: 10, diamondPrice: 30,
-    diamondPriceStep: 20, diamondPower: 1.5, dailyRestartEnabled: false, restartHour: 4, restartMinute: 0 };
+    diamondPriceStep: 20, diamondPower: 1.5, guardianNormalLimit: 1, guardianDiamondLimit: 8, // v3554
+    guardianDiamondPrice: 30, guardianDiamondPriceStep: 20, guardianDiamondPower: 1.5,
+    zodiacPassPrice: 60, zodiacPassMinutes: 60, // v3555
+    dailyRestartEnabled: false, restartHour: 4, restartMinute: 0 };
   function getPetLimit() { return Math.min(8, Math.max(1, Math.floor(Number(serverOps.petLimit) || 4))); }
   function applyServerOps(ops, announce) {
     if (!ops || typeof ops !== 'object') return;
@@ -6418,6 +6435,13 @@
     _pendingPortalFade = { phase: 'out', alpha: 0, to: mapId, tx, ty };
   }
   function changeMap(mapId, tx, ty, seamless) {
+    // v3555 star-palace temples need an active diamond pass (already inside = may finish the fight)
+    if (typeof mapId === 'string' && mapId.startsWith('temple_') && !(currentMapId || '').startsWith('temple_')
+        && !(Number(player.zodiacPassUntil) > Date.now())) {
+      toast(`🏛️ 星宮挑戰需星宮通行證（💎${Math.max(0, Math.floor(Number(serverOps.zodiacPassPrice) || 60))}／${Math.max(5, Math.floor(Number(serverOps.zodiacPassMinutes) || 60))} 分鐘無限進出），請由星宮面板購買進入`, '#fca5a5');
+      if (currentMapId && currentMapId !== mapId) return;
+      mapId = 'town'; tx = 18; ty = 20;
+    }
     if (!seamless && mapFadeAlpha < 0.5) mapFadeAlpha = 0.55; // v3407 gentler map-change fade, no full-black frame
     else if (seamless) mapFadeAlpha = 0.14;
     setTimeout(() => { try { syncPartyToPlayer(); } catch (e) {} }, 0);
@@ -15866,7 +15890,7 @@
       blockedNames: Array.isArray(player.blockedNames) ? player.blockedNames.slice(0, 50) : [],
       hotbar: hotbarSlots().slice(),
       guardian: player.guardian,
-      guardians: getActiveGuardians(),
+      guardians: getGuardianSelection(), guardianDiamondUnlocked: Math.max(0, Math.floor(Number(player.guardianDiamondUnlocked) || 0)), zodiacPassUntil: Math.max(0, Math.floor(Number(player.zodiacPassUntil) || 0)), // v3554/v3555
       guardianLevels: Object.assign({}, player.guardianLevels || {}),
       kills: Object.assign({}, player.kills || {}),
       bestiaryClaimed: Array.isArray(player.bestiaryClaimed) ? player.bestiaryClaimed.slice() : [],
@@ -16018,7 +16042,9 @@
     player.blockedNames = Array.isArray(data.blockedNames) ? data.blockedNames.filter(x => typeof x === 'string').slice(0, 50) : [];
     player.hotbar = Array.isArray(data.hotbar) ? data.hotbar.slice(0, 4) : ['potHp','potMp','magic','pet'];
     player.guardian = data.guardian || 'none';
-    player.guardians = Array.isArray(data.guardians) ? data.guardians.filter(id => GUARDIANS[id]) : (player.guardian !== 'none' ? [player.guardian] : []);
+    player.guardians = Array.isArray(data.guardians) ? data.guardians.filter(id => id && id !== 'none' && GUARDIANS[id]).slice(0, 24) : (player.guardian !== 'none' ? [player.guardian] : []); // v3554 duplicates kept
+    player.guardianDiamondUnlocked = Math.max(0, Math.floor(Number(data.guardianDiamondUnlocked) || 0)); // v3554
+    player.zodiacPassUntil = Math.max(0, Math.floor(Number(data.zodiacPassUntil) || 0)); // v3555
     player.guardianLevels = Object.assign({}, data.guardianLevels || {});
     player.kills = Object.assign({}, data.kills || {});
     player.bestiaryClaimed = Array.isArray(data.bestiaryClaimed) ? data.bestiaryClaimed.slice() : [];
@@ -17979,7 +18005,7 @@
     const keys = ['helios', 'luna', 'thor', 'zephyr', 'gaia', 'freya', 'ignis', 'astra', 'nox'];
     const cards = keys.map(k => {
       const g = GUARDIANS[k];
-      const active = getActiveGuardians().includes(k);
+      const _sel = getGuardianSelection(); const _cnt = _sel.filter(x => x === k).length; const active = _cnt > 0; // v3554 repeatable picks
       const lv = getGuardianLv(k);
       const isMax = false;
       const cost = getGuardianUpgradeCost(lv);
@@ -17990,11 +18016,11 @@
       return `<div class="list-row" style="gap:10px;align-items:center;${active ? 'border-color:#9c5700;background:rgba(74,56,22,0.45);' : ''}">
         ${_gImg}
         <div style="min-width:0;flex:1;">
-          <div style="font-weight:800;color:#5c3208;">${g.icon} ${g.name} <span style="color:#166534;font-size:10.5px;">Lv.${lv}</span> <span style="color:#d97706;font-size:10.5px;">${'★'.repeat(_star)}${'☆'.repeat(5 - _star)}</span> <span style="color:#8a4b06;font-size:10px;">(效果${multPct}%${_star > 0 ? `・減傷+${_star * 2}%・吸血+${(_star * 0.5).toFixed(1)}%` : ''}${_star < 5 ? `・Lv.${(_star + 1) * 10} 升星` : '・滿星'})</span></div>
+          <div style="font-weight:800;color:#5c3208;">${g.icon} ${g.name}${_cnt ? ` <span style="color:#b45309;font-size:11px;">×${_cnt} 柱</span>` : ''} <span style="color:#166534;font-size:10.5px;">Lv.${lv}</span> <span style="color:#d97706;font-size:10.5px;">${'★'.repeat(_star)}${'☆'.repeat(5 - _star)}</span> <span style="color:#8a4b06;font-size:10px;">(效果${multPct}%${_star > 0 ? `・減傷+${_star * 2}%・吸血+${(_star * 0.5).toFixed(1)}%` : ''}${_star < 5 ? `・Lv.${(_star + 1) * 10} 升星` : '・滿星'})</span></div>
           <div style="font-size:10.5px;color:#5c4228;">${g.desc}</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
-          <button data-god="${k}" class="metal-btn" style="padding:4px 10px;font-size:10.5px;${active ? 'border-color:#15803d;' : ''}">${active ? '✓ 取消' : '＋ 信仰'}</button>
+          <div style="display:flex;gap:3px;"><button data-god="${k}" class="metal-btn" style="padding:4px 8px;font-size:10.5px;${active ? 'border-color:#15803d;' : ''}">＋ 信仰</button>${_cnt ? `<button data-god-remove="${k}" class="mini-btn" style="padding:4px 7px;font-size:10.5px;">－1柱</button>` : ''}</div>
           <div style="display:flex;gap:3px;">
             <button data-god-up="${k}" class="mini-btn amber" style="padding:3px 6px;font-size:10px;">升 ${cost}</button>
             <button data-god-upn="${k}" data-n="5" class="mini-btn amber" style="padding:3px 5px;font-size:9.5px;">×5</button>
@@ -18003,29 +18029,33 @@
         </div>
       </div>`;
     }).join('');
-    openModal(`✨ 守護神信仰複選（已信奉 ${getActiveGuardians().length} 柱）`, `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;"><span style="color:#8a4b06;font-weight:800;font-size:11px;">累積信仰點：${player.faithPts}（可複選疊加效果！）</span><button id="btnGodAll" class="mini-btn green" style="padding:4px 8px;font-size:10px;">✨ 全選信仰</button></div>${cards}`, (body) => {
-      body.querySelector('#btnGodAll')?.addEventListener('click', () => {
-        const allIds = Object.keys(GUARDIANS).filter(id => id !== 'none');
-        player.guardians = allIds;
-        player.guardian = allIds[0] || 'none';
-        syncMaxStats(false); AudioFX.levelUp();
-        effects.push({ kind: 'pillar', gx: player.gx, gy: player.gy, r: 90, color: '#fde047', life: 0.85, maxLife: 0.85 });
-        toast(`✨ 已同時信奉全部 ${allIds.length} 柱守護神！所有神諭加成疊加生效！`, '#fde047');
-        advanceQuest('faith'); if (currentAccount) saveCurrentAccount(true);
-        updateHud(); openFaithModal();
+    const _selAll = getGuardianSelection(); const _slots = getGuardianSlots(); const _unlockCost = guardianSlotUnlockCost(); // v3554
+    const _pending = Math.max(0, _selAll.length - _slots);
+    openModal(`✨ 守護神信仰（生效 ${Math.min(_selAll.length, _slots)}/${_slots} 柱）`, `<div style="margin-bottom:6px;font-size:11px;color:#5c4228;line-height:1.55;"><b style="color:#8a4b06;">一般守護神上限 ${getGuardianNormalLimit()} 種</b>＋<b style="color:#0369a1;">💎鑽石守護神已解鎖 ${getGuardianDiamondUnlocked()}/${getGuardianDiamondLimit()} 種</b>（可複選同一位守護神、鑽石級加成 ×${serverOps.guardianDiamondPower ?? 1.5}）｜信仰點：${player.faithPts}｜持有 💎${Math.floor(Number(player.diamonds) || 0)}${_pending ? `<br><span style="color:#b45309;font-weight:800;">⚠️ 已選 ${_selAll.length} 柱、其中 ${_pending} 柱待解鎖鑽石名額才生效（選擇保留不遺失）</span>` : ''}<br>${_unlockCost !== null ? `<button id="btnGodUnlock" class="mini-btn green" style="padding:5px 10px;font-size:11px;font-weight:900;">💎 ${_unlockCost} 解鎖 +1 鑽石守護神名額</button>` : '<span style="font-weight:800;color:#166534;">💎 鑽石守護神名額已全數解鎖</span>'}</div>${cards}`, (body) => {
+      body.querySelector('#btnGodUnlock')?.addEventListener('click', async () => { // v3554 server-verified unlock
+        const cost = guardianSlotUnlockCost(); if (cost === null) return;
+        if ((Number(player.diamonds) || 0) < cost) { toast(`星界鑽石不足（需要 💎${cost}，持有 💎${Math.floor(Number(player.diamonds) || 0)}）`, '#fca5a5'); return; }
+        if (!confirm(`確定花費 💎${cost} 解鎖 +1 鑽石守護神名額？（已解鎖 ${getGuardianDiamondUnlocked()}/${getGuardianDiamondLimit()}，鑽石級加成 ×${serverOps.guardianDiamondPower ?? 1.5}，可複選同一位守護神）`)) return;
+        if (await economyPreSave()) mmoSend({ type: 'economy_spend', action: 'guardian_unlock' });
       });
+      body.querySelectorAll('[data-god-remove]').forEach(btn => btn.addEventListener('click', () => { // v3554 remove one copy
+        const k = btn.dataset.godRemove; const list = getGuardianSelection();
+        const i = list.lastIndexOf(k); if (i < 0) return; list.splice(i, 1);
+        player.guardians = list; player.guardian = list[0] || 'none';
+        syncMaxStats(false); toast(`已取消一柱【${GUARDIANS[k].name}】（剩 ${list.filter(x => x === k).length} 柱）`, '#cbd5e1');
+        if (currentAccount) saveCurrentAccount(true); updateHud(); openFaithModal();
+      }));
       body.querySelectorAll('[data-god]').forEach(btn => btn.addEventListener('click', () => {
         const k = btn.dataset.god;
-        let list = getActiveGuardians();
-        if (list.includes(k)) {
-          list = list.filter(x => x !== k);
-          toast(`已取消信奉【${GUARDIANS[k].name}】`, '#cbd5e1');
-        } else {
-          list.push(k);
-          effects.push({ kind: 'pillar', gx: player.gx, gy: player.gy, r: 58, color: GUARDIANS[k].aura || '#fde047', life: 0.7, maxLife: 0.7 });
-          toast(`✨ 已加入信奉【${GUARDIANS[k].name}】（共 ${list.length} 柱疊加）！`, '#fde047');
-          advanceQuest('faith');
+        let list = getGuardianSelection(); // v3554 duplicates allowed within slots
+        if (list.length >= getGuardianSlots()) {
+          const c = guardianSlotUnlockCost();
+          toast(`🔒 守護神名額已滿（一般 ${getGuardianNormalLimit()}＋鑽石已解鎖 ${getGuardianDiamondUnlocked()} 柱）${c !== null ? `，可用 💎${c} 解鎖 +1 鑽石名額` : ''}`, '#fca5a5'); return;
         }
+        list.push(k);
+        effects.push({ kind: 'pillar', gx: player.gx, gy: player.gy, r: 58, color: GUARDIANS[k].aura || '#fde047', life: 0.7, maxLife: 0.7 });
+        toast(`✨ 已信奉【${GUARDIANS[k].name}】×${list.filter(x => x === k).length}（共 ${list.length}/${getGuardianSlots()} 柱${list.length > getGuardianNormalLimit() ? '，鑽石級加成 ×' + (serverOps.guardianDiamondPower ?? 1.5) : ''}）！`, '#fde047');
+        advanceQuest('faith');
         player.guardians = list;
         player.guardian = list[0] || 'none';
         syncMaxStats(false); AudioFX.levelUp(); stopAutoQuest();
@@ -19390,7 +19420,7 @@
               ? `<button type="button" class="mini-btn auc-cancel-btn" data-id="${escapeMmoHtml(a.id)}" style="padding:4px 9px;font-size:10.5px;background:#7f1d1d;color:#fff;">下架</button>`
               : `<button type="button" class="mini-btn blue auc-buy-btn" data-id="${escapeMmoHtml(a.id)}" data-price="${Number(a.price)}" style="padding:4px 10px;font-size:10.5px;">購買</button>`}
           </div>`;
-        }).join('') + `</div>`;
+        }).join('') + `</div>` + `<div style="margin-bottom:7px;padding:6px 8px;border-radius:6px;background:${zodiacPassActive() ? '#dcfce7' : '#fef3c7'};border:1px solid ${zodiacPassActive() ? '#16a34a' : '#d97706'};font-size:11px;color:#3d2b18;">${zodiacPassActive() ? `🎟️ <b>星宮通行證有效中</b>：剩餘 <b>${zodiacPassRemainText()}</b>，期間 12 星宮<b>無限進出</b>不另收費。` : `🎟️ 星宮挑戰需<b>星宮通行證 💎${Math.max(0, Math.floor(Number(serverOps.zodiacPassPrice) || 60))}</b>：購買後 <b>${Math.max(5, Math.floor(Number(serverOps.zodiacPassMinutes) || 60))} 分鐘內無限進出</b> 12 星宮（伺服器驗證扣鑽、有效期間不重複扣）。持有 💎${Math.floor(Number(player.diamonds) || 0)}`} 強度與獎勵已升級：BOSS 更強並有星宮守衛助戰，碎片／結晶／經驗金幣信仰同步提升。</div>`;
       }
     } else if (mmoAucTab !== 'sell') { // v3235 diamond/claim/history/mine/auction
       const mine = mmoAuctions.filter(a => a.sellerName === (player.name || ''));
@@ -20037,14 +20067,21 @@
           if (Number.isFinite(Number(msg.worldHorns))) player.worldHorns = Math.max(0, Math.floor(Number(msg.worldHorns)));
           if (Number.isFinite(Number(msg.bagExtraSlots))) player.bagExtraSlots = Math.min(60, Math.max(0, Math.floor(Number(msg.bagExtraSlots))));
           if (msg.monthlyCard && typeof msg.monthlyCard === 'object') player.monthlyCard = msg.monthlyCard;
+          if (Number.isFinite(Number(msg.guardianDiamondUnlocked))) player.guardianDiamondUnlocked = Math.max(0, Math.floor(Number(msg.guardianDiamondUnlocked))); // v3554
+          if (Number.isFinite(Number(msg.zodiacPassUntil))) player.zodiacPassUntil = Math.max(0, Math.floor(Number(msg.zodiacPassUntil))); // v3555
+          syncMaxStats(false);
           updateHud();
           const _ecoMsg = { guild_create: '🏰 公會建立成功（-💎300）', bag_expand: `🎒 背包擴充成功！目前容量上限 ${getBagMax()} 格（-💎50）`,
             monthly_card: '🌙 星界月卡已生效 30 天（-💎300）', horn_buy: `📣 已購買世界喇叭 ×3（持有 ${player.worldHorns} 個，-💎12）`,
-            world_chat: `📣 世界頻道發言消耗喇叭 ×1（剩餘 ${player.worldHorns} 個）` }[msg.action];
+            world_chat: `📣 世界頻道發言消耗喇叭 ×1（剩餘 ${player.worldHorns} 個）`,
+            guardian_unlock: `💎 鑽石守護神名額 +1（已解鎖 ${player.guardianDiamondUnlocked}/${getGuardianDiamondLimit()}，-💎${msg.cost ?? ''}）`,
+            zodiac_pass: `🎟️ 星宮通行證已生效（剩餘 ${zodiacPassRemainText()}，期間無限進出，-💎${msg.cost ?? ''}）` }[msg.action];
           if (_ecoMsg) toast(_ecoMsg, '#86efac');
           const _mt = document.getElementById('modalTitle')?.textContent || '';
           if (msg.action === 'bag_expand' && _mt.includes('背包')) openInventoryModal();
           if (msg.action === 'monthly_card' && _mt.includes('月卡')) openMonthlyCardModal();
+          if (msg.action === 'guardian_unlock' && _mt.includes('守護神')) openFaithModal(); // v3554
+          if (msg.action === 'zodiac_pass') { const _pz = window._pendingZodiacEntry; window._pendingZodiacEntry = null; if (_pz) enterZodiacTemple(_pz); else if (_mt.includes('星宮')) openZodiacModal('boss'); } // v3555
           if (cloudAuth && cloudAuth.token) cloudSaveNow(true);
         } else if (msg.type === 'guildState') {
           player.guildName = msg.guild?.name || '';
@@ -21019,6 +21056,42 @@
   }
 
 
+  // v3555 star-palace pass: diamond entry, 1 hour unlimited re-entry, server-recorded expiry
+  function zodiacPassActive() { return Number(player.zodiacPassUntil) > Date.now(); }
+  function zodiacPassRemainText() {
+    const ms = Number(player.zodiacPassUntil) - Date.now();
+    if (ms <= 0) return '';
+    const m = Math.floor(ms / 60000), sec = Math.floor((ms % 60000) / 1000);
+    return m >= 60 ? `${Math.floor(m / 60)} 小時 ${m % 60} 分` : `${m} 分 ${String(sec).padStart(2, '0')} 秒`;
+  }
+  function enterZodiacTemple(zid) { // v3555 boss + temple guards, upgraded stats/rewards
+    const z = ZODIAC_BY_ID[zid]; const df = ZODIAC_DIFFS[_zodiacDiff] || ZODIAC_DIFFS.normal;
+    const mid = 'temple_' + zid;
+    if (!z || !MAPS[mid] || !zodiacPassActive()) return false;
+    closeModal(); changeMap(mid, 18, 25);
+    setTimeout(() => {
+      const m = spawnMonster('zodiac_' + zid, MAPS[mid]);
+      if (!m) return;
+      m.gx = 18; m.gy = 14; m.zDiff = df.id;
+      m.maxHp = Math.round(m.maxHp * df.hpM); m.hp = m.maxHp;
+      m.atk = Math.round(m.atk * df.atkM); m.def = Math.round(m.def * df.defM);
+      m.exp = Math.round(m.exp * (df.rewardM || 1)); m.gold = Math.round(m.gold * (df.rewardM || 1)); m.faith = Math.round(m.faith * (df.rewardM || 1));
+      m.name = `${z.sym} ${z.bossName} [${df.label}]`;
+      for (let gi = 0; gi < (df.guards || 0); gi++) { // v3555 temple guards scale with difficulty
+        const g = spawnMonster('astralguard', MAPS[mid]); if (!g) continue;
+        g.gx = 15.5 + gi * 1.7; g.gy = 16.5; g.homeX = g.gx; g.homeY = g.gy;
+        g.lv = z.lv; g.name = `${z.sym} 星宮守衛 [${df.label}]`; g.isBoss = false;
+        g.maxHp = Math.max(50, Math.round(m.maxHp * 0.12)); g.hp = g.maxHp;
+        g.atk = Math.max(5, Math.round(m.atk * 0.55)); g.def = Math.round(m.def * 0.8);
+        g.exp = Math.round(m.exp * 0.08); g.gold = Math.round(m.gold * 0.08); g.faith = Math.round(m.faith * 0.08);
+      }
+      player.targetId = m.uid;
+      try { AudioFX.bossRoar(); } catch (e) {}
+      spawnBurst(m.gx, m.gy, z.color, 26, 170);
+      toast(`🏛️ 進入【${MAPS[mid].name}】・${df.label}模式！BOSS 與 ${df.guards || 0} 名星宮守衛已降臨（通行證剩餘 ${zodiacPassRemainText()}，期間可無限進出）`, z.color);
+    }, 120);
+    return true;
+  }
   function openZodiacModal(tabArg) {
     const tab = tabArg === 'refine' ? 'refine' : 'boss';
     const zs = getActiveZodiacSets();
@@ -21061,7 +21134,7 @@
                 <div style="font-size:9.5px;color:#475569;">⚡ 專屬技：<b>${ZODIAC_PROCS[z.id] ? ZODIAC_PROCS[z.id].name : '—'}</b>（${ZODIAC_PROCS[z.id] ? ZODIAC_PROCS[z.id].desc : ''}）</div>
               </div>
               <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
-                <button type="button" class="mini-btn z-temple-btn" data-zid="${z.id}" style="padding:4px 9px;font-size:10px;background:${z.color};color:#fff;border-color:#0004;">🏛️ 進入神殿</button>
+                <button type="button" class="mini-btn z-temple-btn" data-zid="${z.id}" style="padding:4px 9px;font-size:10px;background:${z.color};color:#fff;border-color:#0004;">${zodiacPassActive() ? '🏛️ 進入神殿' : `🎟️ 💎${Math.max(0, Math.floor(Number(serverOps.zodiacPassPrice) || 60))} 購證進入`}</button>
                 <button type="button" class="mini-btn z-preview-btn" data-zid="${z.id}" style="padding:4px 9px;font-size:10px;background:${window._zodiacPreviewId === z.id ? '#ca8a04' : '#ffffff'};color:${window._zodiacPreviewId === z.id ? '#ffffff' : '#4a2e14'};border-color:${window._zodiacPreviewId === z.id ? '#92400e' : z.color};font-weight:800;">${window._zodiacPreviewId === z.id ? '✖ 取消預覽' : '🎭 預覽變身'}</button>
               </div>
             </div>
@@ -21131,30 +21204,17 @@
         toast(`🎭 已預覽變身：【${z.sym} ${z.name}】！點擊右上「結束預覽」即可還原`, '#fde047');
       }
     }));
-    document.querySelectorAll('.z-temple-btn').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.z-temple-btn').forEach(b => b.addEventListener('click', async () => { // v3555 pass-gated entry
       const zid = b.dataset.zid;
-      const z = ZODIAC_BY_ID[zid];
-      const df = ZODIAC_DIFFS[_zodiacDiff] || ZODIAC_DIFFS.normal;
-      const mid = 'temple_' + zid;
-      if (!z || !MAPS[mid]) return;
-      closeModal();
-      changeMap(mid, 18, 25);
-      setTimeout(() => {
-        const m = spawnMonster('zodiac_' + zid, MAPS[mid]);
-        if (m) {
-          m.gx = 18; m.gy = 14;
-          m.zDiff = df.id;
-          m.maxHp = Math.round(m.maxHp * df.hpM);
-          m.hp = m.maxHp;
-          m.atk = Math.round(m.atk * df.atkM);
-          m.def = Math.round(m.def * df.defM);
-          m.name = `${z.sym} ${z.bossName} [${df.label}]`;
-          player.targetId = m.uid;
-          try { AudioFX.bossRoar(); } catch (e) {}
-          spawnBurst(m.gx, m.gy, z.color, 26, 170);
-          toast(`🏛️ 進入【${MAPS[mid].name}】・${df.label}模式！BOSS 已降臨！`, z.color);
-        }
-      }, 120);
+      if (!ZODIAC_BY_ID[zid]) return;
+      if (zodiacPassActive()) { enterZodiacTemple(zid); return; }
+      const price = Math.max(0, Math.floor(Number(serverOps.zodiacPassPrice) || 60));
+      const mins = Math.max(5, Math.floor(Number(serverOps.zodiacPassMinutes) || 60));
+      if ((Number(player.diamonds) || 0) < price) { toast(`星界鑽石不足（星宮通行證需要 💎${price}，持有 💎${Math.floor(Number(player.diamonds) || 0)}）`, '#fca5a5'); return; }
+      if (!confirm(`確定花費 💎${price} 購買星宮通行證？購買後 ${mins} 分鐘內可無限進出 12 星宮挑戰（強度與獎勵已升級），有效期間不會重複扣鑽。`)) return;
+      window._pendingZodiacEntry = zid;
+      if (await economyPreSave()) mmoSend({ type: 'economy_spend', action: 'zodiac_pass' });
+      else window._pendingZodiacEntry = null;
     }));
     document.querySelectorAll('.z-ref-btn').forEach(b => b.addEventListener('click', () => {
       const slot = b.dataset.slot;
@@ -21708,7 +21768,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
-        card('📰 v3549–v3553（2026-12-28）', '・<b>選單整理</b>：寵物／寵物探險／寵物心情／寵物改名移到<b>設定「🐾 寵物」分頁</b>；裝備養成九項（製作強化／附魔／寶石／分解／圖鑑／換裝預設／倉庫／強化保底／碎片兌換）移到<b>背包「⚔️ 裝備養成」列表</b>；頭頂血條／技能特效／怪物血條／地板掉落／省電／背景音樂／音效／自訂快捷列／線上客服移到<b>設定「⚙️ 系統」列表</b>；公會／公會任務／公會戰／公會捐獻／師徒／師徒任務移到<b>設定「🏰 公會師徒」分頁</b>（連線分流／隊伍組隊／好友密語保留在更多）；幸運轉盤／幸運數字／星象占卜／尋寶羅盤／星塵挖寶移到<b>遊樂場「🎲 小遊戲列表」</b>。功能不變，返回上一頁正常。') + card('📰 v3546–v3548（2026-12-28）', '・<b>經濟規則調整</b>：建立公會 <b>💎300</b>、背包擴充一次 +6 格 <b>💎50</b>、星界月卡 <b>💎300</b>，全部由伺服器驗證扣鑽、餘額不足會提示；商城取消測試鑽石領取。・<b>世界頻道需世界喇叭</b>：發言消耗 📣 世界喇叭 ×1（商城社交分頁 💎12 得 3 個，持有數見背包道具分頁），沒有喇叭無法在世界頻道發言（地圖／隊伍／公會／密語不受影響）。') + card('📰 v3543–v3545（2026-12-28）', '・<b>新手保護</b>：Lv.5 以下未被攻擊的一般怪物只在貼身距離才會主動追擊，不再一進原野就被怪群圍攻；Lv.10 以下開啟地圖／面板時一般怪物暫停攻擊，傳送回城途中不會被打死（BOSS 不受影響）。') + card('📰 v3540–v3542（2026-12-28）', '・<b>龍魂槍師／狂戰士／吟遊詩人／德魯伊施法專用幀</b>：四職業手繪圖集補齊八方向×施法 3 幀（蓄力／舉武器聚光／釋放，槍師龍焰、狂戰怒焰、詩人音符、德魯伊自然之光），達 168 幀規格。九職業施法專用幀全數完成（9/9）。') + card('📰 v3537–v3539（2026-12-28）', '・<b>疾風遊俠／光輝牧師／暗影刺客施法專用幀</b>：三職業手繪圖集補齊八方向×施法 3 幀（蓄力／舉武器聚光／釋放，遊俠風葉、牧師聖光、刺客紫影），達 168 幀規格（已完成聖盾、法師、遊俠、牧師、刺客 5/9 職業，槍師／狂戰／詩人／德魯伊依序補齊）。') + card('📰 v3534–v3536（2026-12-28）', '・<b>世界王排程修復</b>：伺服器在世界王降臨時段內重啟（例如更新部署）不再跳過該場世界王，會立即補降臨，連續攻擊開關可正常使用。') +
+        card('📰 v3554–v3556（2026-12-28）', '・<b>守護神信仰分一般／鑽石</b>：一般守護神上限 <b>1 種</b>，鑽石守護神最多再 <b>8 種</b>、<b>可複選同一位守護神</b>疊加（💎30 起、每格 +20 解鎖，鑽石級加成 ×1.5，伺服器驗證扣鑽；GM 後台可調整上限／價格／加成）。原已選超過名額的守護神選擇保留，解鎖名額後自動生效。・<b>星宮挑戰改鑽石入場</b>：星宮通行證 <b>💎60</b>，購買後 <b>1 小時內無限進出</b> 12 星宮（顯示剩餘時間、有效期間不重複扣鑽，伺服器記錄到期）。・<b>星宮強度升級</b>：BOSS 血攻防提升並有星宮守衛助戰，星輝碎片／星神結晶／套裝掉率與經驗金幣信仰獎勵同步提升。') + card('📰 v3549–v3553（2026-12-28）', '・<b>選單整理</b>：寵物／寵物探險／寵物心情／寵物改名移到<b>設定「🐾 寵物」分頁</b>；裝備養成九項（製作強化／附魔／寶石／分解／圖鑑／換裝預設／倉庫／強化保底／碎片兌換）移到<b>背包「⚔️ 裝備養成」列表</b>；頭頂血條／技能特效／怪物血條／地板掉落／省電／背景音樂／音效／自訂快捷列／線上客服移到<b>設定「⚙️ 系統」列表</b>；公會／公會任務／公會戰／公會捐獻／師徒／師徒任務移到<b>設定「🏰 公會師徒」分頁</b>（連線分流／隊伍組隊／好友密語保留在更多）；幸運轉盤／幸運數字／星象占卜／尋寶羅盤／星塵挖寶移到<b>遊樂場「🎲 小遊戲列表」</b>。功能不變，返回上一頁正常。') + card('📰 v3546–v3548（2026-12-28）', '・<b>經濟規則調整</b>：建立公會 <b>💎300</b>、背包擴充一次 +6 格 <b>💎50</b>、星界月卡 <b>💎300</b>，全部由伺服器驗證扣鑽、餘額不足會提示；商城取消測試鑽石領取。・<b>世界頻道需世界喇叭</b>：發言消耗 📣 世界喇叭 ×1（商城社交分頁 💎12 得 3 個，持有數見背包道具分頁），沒有喇叭無法在世界頻道發言（地圖／隊伍／公會／密語不受影響）。') + card('📰 v3543–v3545（2026-12-28）', '・<b>新手保護</b>：Lv.5 以下未被攻擊的一般怪物只在貼身距離才會主動追擊，不再一進原野就被怪群圍攻；Lv.10 以下開啟地圖／面板時一般怪物暫停攻擊，傳送回城途中不會被打死（BOSS 不受影響）。') + card('📰 v3540–v3542（2026-12-28）', '・<b>龍魂槍師／狂戰士／吟遊詩人／德魯伊施法專用幀</b>：四職業手繪圖集補齊八方向×施法 3 幀（蓄力／舉武器聚光／釋放，槍師龍焰、狂戰怒焰、詩人音符、德魯伊自然之光），達 168 幀規格。九職業施法專用幀全數完成（9/9）。') + card('📰 v3537–v3539（2026-12-28）', '・<b>疾風遊俠／光輝牧師／暗影刺客施法專用幀</b>：三職業手繪圖集補齊八方向×施法 3 幀（蓄力／舉武器聚光／釋放，遊俠風葉、牧師聖光、刺客紫影），達 168 幀規格（已完成聖盾、法師、遊俠、牧師、刺客 5/9 職業，槍師／狂戰／詩人／德魯伊依序補齊）。') + card('📰 v3534–v3536（2026-12-28）', '・<b>世界王排程修復</b>：伺服器在世界王降臨時段內重啟（例如更新部署）不再跳過該場世界王，會立即補降臨，連續攻擊開關可正常使用。') +
         card('📰 v3531–v3533（2026-12-28）', '・<b>星辰法師施法專用幀</b>：手繪圖集補齊八方向×施法 3 幀（蓄力／舉杖聚光／釋放星光），法師達 168 幀規格（已完成聖盾、法師 2/9 職業，其餘依序補齊）。') +
         card('📰 v3528–v3530（2026-12-28）', '・<b>聖盾戰士施法專用幀</b>：手繪圖集補齊八方向×施法 3 幀（蓄力／舉劍聚光／釋放），聖盾達 168 幀規格；其餘八職業施法幀依序補齊中。') +
         card('📰 v3525–v3527（2026-12-28）', '・<b>營運安全強化</b>：GM 後台新增登入紀錄，記錄登入成功／失敗／封禁攔截與來源 IP，供盜帳號與撞庫排查（僅管理員可見）。') +
@@ -22299,7 +22359,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3553; // v3549-v3553 menu moves pet/gear/system/guild/playground // v3546-v3548 economy rules // v3543-v3545 novice protection // v3540-v3542 lancer/berserker/bard/druid cast frames 168 (9/9) // v3537-v3539 ranger/cleric/assassin cast frames 168 (5/9) // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3556; // v3554-v3556 guardian tiers + zodiac pass // v3549-v3553 menu moves pet/gear/system/guild/playground // v3546-v3548 economy rules // v3543-v3545 novice protection // v3540-v3542 lancer/berserker/bard/druid cast frames 168 (9/9) // v3537-v3539 ranger/cleric/assassin cast frames 168 (5/9) // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
