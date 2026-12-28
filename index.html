@@ -338,6 +338,15 @@
       max-width: min(290px, 48vw);
     }
     .hud-tl > * { pointer-events: auto; }
+    #serverRatesBar { /* v3507 GM global rates player display */
+      display: none; cursor: pointer; pointer-events: auto;
+      background: linear-gradient(135deg, rgba(88,28,135,.92), rgba(146,64,14,.92));
+      color: #fef3c7; border: 1px solid #f5c85b; border-radius: 10px;
+      padding: 5px 9px; font-size: 11px; font-weight: 800; line-height: 1.45;
+      box-shadow: 0 2px 10px rgba(0,0,0,.35); max-width: 100%; box-sizing: border-box;
+    }
+    #serverRatesBar.show { display: block; }
+    #serverRatesBar.upcoming { background: linear-gradient(135deg, rgba(30,58,138,.92), rgba(88,28,135,.92)); }
 
     .player-card {
       display: flex;
@@ -2941,6 +2950,7 @@
           <span id="hudStatBadge" class="stat-badge hidden">有未配點數!</span>
         </div>
 
+        <div id="serverRatesBar" title="點擊查看全服倍率活動詳情"></div>
         <div id="questBox" class="metal-frame quest-card" title="點擊自動尋路前往任務目標">
           <div class="quest-head">
             <span>📜 冒險指引</span>
@@ -6638,6 +6648,61 @@
     }
   }
 
+  // v3506-v3507 GM global rates: server-authoritative config, player HUD display.
+  let serverRatesState = null;
+  function effectiveClientRates(now = Date.now()) {
+    const c = serverRatesState && serverRatesState.config;
+    if (!c) return { exp: 1, gold: 1, drop: 1, faith: 1 };
+    const active = (!c.startsAt || now >= c.startsAt) && (!c.endsAt || now < c.endsAt);
+    return active ? { exp: +c.exp || 0, gold: +c.gold || 0, drop: +c.drop || 0, faith: +c.faith || 0 }
+      : { exp: 1, gold: 1, drop: 1, faith: 1 };
+  }
+  function fmtRateTime(ts) { return ts ? new Date(ts).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : ''; }
+  function renderServerRatesBar() {
+    const bar = document.getElementById('serverRatesBar');
+    if (!bar) return;
+    const c = serverRatesState && serverRatesState.config;
+    if (!c) { bar.classList.remove('show'); return; }
+    const now = Date.now();
+    const active = (!c.startsAt || now >= c.startsAt) && (!c.endsAt || now < c.endsAt);
+    const upcoming = !!(c.startsAt && now < c.startsAt);
+    const anyRate = [c.exp, c.gold, c.drop, c.faith].some(v => Number(v) !== 1);
+    if ((!active && !upcoming) || !anyRate) { bar.classList.remove('show'); return; }
+    bar.classList.add('show'); bar.classList.toggle('upcoming', upcoming);
+    bar.textContent = (upcoming ? '📅 倍率活動即將開始' : '🎉 全服倍率活動中')
+      + (c.label ? `【${c.label}】` : '')
+      + ` 經驗×${c.exp} 金幣×${c.gold} 掉寶×${c.drop} 信仰×${c.faith}`
+      + (upcoming ? `（${fmtRateTime(c.startsAt)} 開始）` : c.endsAt ? `（至 ${fmtRateTime(c.endsAt)}）` : '');
+  }
+  function applyServerRates(state, announce) {
+    if (!state || !state.config) return;
+    const prev = JSON.stringify(effectiveClientRates());
+    serverRatesState = state;
+    renderServerRatesBar();
+    const nowEff = effectiveClientRates();
+    if (announce && JSON.stringify(nowEff) !== prev && [nowEff.exp, nowEff.gold, nowEff.drop, nowEff.faith].some(v => v !== 1)) {
+      toast(`🎉 全服倍率即時生效：經驗×${nowEff.exp} 金幣×${nowEff.gold} 掉寶×${nowEff.drop} 信仰×${nowEff.faith}`, '#fde047');
+    }
+  }
+  function openServerRatesModal() {
+    const c = serverRatesState && serverRatesState.config;
+    if (!c) return;
+    const e = effectiveClientRates();
+    openModal('🎉 全服倍率活動', `<div style="font-size:12px;line-height:1.8;color:#5b3a12;">
+      ${c.label ? `<b>【${escapeMmoHtml(c.label)}】</b><br>` : ''}
+      目前生效：經驗 ×${e.exp}｜金幣 ×${e.gold}｜掉寶 ×${e.drop}｜信仰 ×${e.faith}<br>
+      活動設定：經驗 ×${c.exp}｜金幣 ×${c.gold}｜掉寶 ×${c.drop}｜信仰 ×${c.faith}<br>
+      ${c.startsAt ? `開始：${new Date(c.startsAt).toLocaleString('zh-TW')}<br>` : '開始：立即生效<br>'}
+      ${c.endsAt ? `結束：${new Date(c.endsAt).toLocaleString('zh-TW')}<br>` : '結束：無結束時間（GM 調整為止）<br>'}
+      <small>倍率套用於打怪經驗／金幣／裝備掉落／信仰與世界王獎勵，由伺服器即時計算；經驗祝福、組隊與節日加成另外疊加。</small></div>`);
+  }
+  try {
+    document.getElementById('serverRatesBar')?.addEventListener('click', openServerRatesModal);
+    const _fetchRates = () => fetch('/api/server-rates').then(r => r.json()).then(d => { if (d && d.rates) applyServerRates(d.rates, false); }).catch(() => {});
+    _fetchRates();
+    setInterval(() => { renderServerRatesBar(); }, 30000); // schedule transitions show without reload
+    setInterval(_fetchRates, 5 * 60 * 1000);
+  } catch (e) {}
   function killMonster(m) {
     entities = entities.filter(e => e.uid !== m.uid);
     if (player.targetId === m.uid) player.targetId = null;
@@ -6656,8 +6721,10 @@
     const _fest = (typeof getActiveFestival === 'function') ? getActiveFestival() : null;
     const _fExpMult = _fest ? (1 + (_fest.expBonus || 0)) : 1;
     const _fGoldMult = _fest ? (1 + (_fest.goldBonus || 0)) : 1;
-    const gainExp = Math.max(1, Math.round(m.exp * pMult * (1 + _mExpPct + getExpBlessPct()) * _ld.expMult * _fExpMult)); // v3227
-    player.exp += gainExp; player.faithPts += m.faith;
+    const _R = effectiveClientRates(); // v3507 GM rates also apply to local/tower kills
+    const gainExp = Math.max(_R.exp > 0 ? 1 : 0, Math.round(m.exp * pMult * (1 + _mExpPct + getExpBlessPct()) * _ld.expMult * _fExpMult * _R.exp)); // v3227+v3507
+    const gainFaith = Math.max(0, Math.round(m.faith * _R.faith));
+    player.exp += gainExp; player.faithPts += gainFaith;
     if (_fest && Math.random() < (m.isBoss ? 1 : (_fest.dropChance || 0.35))) {
       const _fst = getFestivalStore(_fest).st;
       const _tq = m.isBoss ? 4 : 1;
@@ -6666,15 +6733,15 @@
     }
     const pTag = getPartySize() > 1 ? ` (組隊×${pMult.toFixed(1)})` : '';
     const lvTag = _ld.expMult < 1 ? ` (壓等${Math.round(_ld.expMult*100)}%)` : (_ld.expMult > 1 ? ` (越級+${Math.round((_ld.expMult-1)*100)}%)` : '');
-    spawnFloat(player.gx, player.gy - 0.1, `+${gainExp} EXP${pTag}${lvTag} +${m.faith}信仰`, _ld.expMult < 1 ? '#86efac' : (_ld.expMult > 1 ? '#fbbf24' : (getPartySize() > 1 ? '#fde047' : '#d8b4fe')), getPartySize() > 1 ? 13 : 12);
+    spawnFloat(player.gx, player.gy - 0.1, `+${gainExp} EXP${pTag}${lvTag} +${gainFaith}信仰`, _ld.expMult < 1 ? '#86efac' : (_ld.expMult > 1 ? '#fbbf24' : (getPartySize() > 1 ? '#fde047' : '#d8b4fe')), getPartySize() > 1 ? 13 : 12);
 
-    drops.push({ uid: nextUid++, kind: 'gold', amount: Math.round(m.gold * _fGoldMult), gx: m.gx + (Math.random() - 0.5) * 0.5, gy: m.gy + (Math.random() - 0.5) * 0.5, bob: Math.random() * 6 });
-    if (Math.random() < (m.isBoss ? 1 : 0.35)) {
+    if (_R.gold > 0) drops.push({ uid: nextUid++, kind: 'gold', amount: Math.max(1, Math.round(m.gold * _fGoldMult * _R.gold)), gx: m.gx + (Math.random() - 0.5) * 0.5, gy: m.gy + (Math.random() - 0.5) * 0.5, bob: Math.random() * 6 }); // v3507
+    if (Math.random() < Math.min(1, (m.isBoss ? 1 : 0.35) * _R.drop)) { // v3507 drop rate
       drops.push({ uid: nextUid++, kind: Math.random() < 0.55 ? 'potHp' : 'potMp', gx: m.gx + (Math.random() - 0.5) * 0.6, gy: m.gy + (Math.random() - 0.5) * 0.6, bob: Math.random() * 6 });
     }
     if (m.isBoss) {
       const _zDef = MONSTER_TYPES[m.type] && MONSTER_TYPES[m.type].zodiacId ? ZODIAC_BY_ID[MONSTER_TYPES[m.type].zodiacId] : null;
-      if (_zDef) {
+      if (_zDef && _R.drop > 0) { // v3507
         const _dc = ZODIAC_DIFFS[m.zDiff || _zodiacDiff] || ZODIAC_DIFFS.normal;
         if (!player.starShards) player.starShards = {};
         player.starShards[_zDef.id] = (Number(player.starShards[_zDef.id]) || 0) + _dc.shards;
@@ -6687,7 +6754,7 @@
         const _curPity = Number(player.zodiacPity) || 0;
         let _dropCnt = 0;
         const _rolls = [];
-        if (Math.random() < _dc.dropRate) _rolls.push(0);
+        if (Math.random() < Math.min(1, _dc.dropRate * _R.drop)) _rolls.push(0); // v3507
         if (_dc.extraDropRate > 0 && Math.random() < _dc.extraDropRate) _rolls.push(1);
         let _gotMissing = false;
         _rolls.forEach((ri, idx) => {
@@ -6708,16 +6775,20 @@
         player.zodiacPity = _gotMissing ? 0 : Math.min(ZODIAC_PITY_MAX, _curPity + 1);
         const _cryMsg = _cryGain > 0 ? `＋${_cryGain} 星神結晶` : '';
         toast(`✨ 討伐【${_zDef.sym} ${_zDef.bossName}（${_dc.label}）】獲得 ${_dc.shards} 星輝${_cryMsg}${_dropCnt ? `＋${_dropCnt} 件【${_zDef.setName}】` : '（未掉裝，保底+1）'}！`, _zDef.color);
-      } else {
+      } else if (_R.drop > 0) { // v3507
         for (let i = 0; i < 3; i++) drops.push({ uid: nextUid++, kind: 'item', item: generateItem(m.lv, i === 0 ? 'legend' : 'rare'), gx: m.gx + (Math.random() - 0.5) * 1.4, gy: m.gy + (Math.random() - 0.5) * 1.4, bob: Math.random() * 6 });
+        if (_R.drop > 1 && Math.random() < Math.min(1, (_R.drop - 1) * 0.5))
+          drops.push({ uid: nextUid++, kind: 'item', item: generateItem(m.lv, 'rare'), gx: m.gx + (Math.random() - 0.5) * 1.4, gy: m.gy + (Math.random() - 0.5) * 1.4, bob: Math.random() * 6 });
       }
       player.victoryTimer = 2.6;
       player.emote = '🎉'; player.emoteTimer = 2.6;
       spawnFloat(player.gx, player.gy - 0.55, 'VICTORY! 🎉', '#fde047', 19);
-      toast(`🏆 討伐成功！【${m.name}】掉落了傳說神裝！`, '#fde047');
+      toast(_R.drop > 0 ? `🏆 討伐成功！【${m.name}】掉落了傳說神裝！` : `🏆 討伐成功！【${m.name}】（目前掉寶×0，無裝備掉落）`, '#fde047'); // v3507
       camera.shake = 10; advanceQuest('boss');
-    } else if (Math.random() < 0.25) {
+    } else if (!m.isBoss && Math.random() < Math.min(1, 0.25 * _R.drop)) { // v3507
       drops.push({ uid: nextUid++, kind: 'item', item: generateItem(m.lv), gx: m.gx + (Math.random() - 0.5) * 0.5, gy: m.gy + (Math.random() - 0.5) * 0.5, bob: Math.random() * 6 });
+      if (_R.drop > 1 && Math.random() < Math.min(1, 0.25 * (_R.drop - 1)))
+        drops.push({ uid: nextUid++, kind: 'item', item: generateItem(m.lv), gx: m.gx + (Math.random() - 0.5) * 0.8, gy: m.gy + (Math.random() - 0.5) * 0.8, bob: Math.random() * 6 });
     }
 
     advanceSideQuest('sq_kills');
@@ -19504,7 +19575,9 @@
     const _blessExtra = Math.round(gainExp * getExpBlessPct()); player.exp += gainExp + _blessExtra; // v3227
     player.faithPts += gainFaith;
     const pTag = pCount > 1 ? ` (同步${pCount}人×${pMult.toFixed(1)})` : '';
-    spawnFloat(player.gx, player.gy - 0.12, `+${gainExp} EXP${pTag} +${gainFaith}信仰`, pCount > 1 ? '#fde047' : '#d8b4fe', pCount > 1 ? 13 : 12);
+    const _rTag = (msg.rates && [msg.rates.exp, msg.rates.gold, msg.rates.drop, msg.rates.faith].some(v => Number(v) !== 1))
+      ? ` 🎉經驗×${msg.rates.exp}` : ''; // v3507 server already applied rates
+    spawnFloat(player.gx, player.gy - 0.12, `+${gainExp} EXP${pTag}${_rTag} +${gainFaith}信仰`, pCount > 1 ? '#fde047' : '#d8b4fe', pCount > 1 ? 13 : 12);
 
     const dropX = Number(msg.gx) || player.gx;
     const dropY = Number(msg.gy) || player.gy;
@@ -19695,6 +19768,7 @@
           (msg.players || []).forEach(upsertRemotePlayer);
           if (Array.isArray(msg.mobs) && msg.mobs.length > 0) applyServerMobsSnapshot(msg.mobs);
           if (msg.worldBoss) { mmoWorldBoss = msg.worldBoss; renderWorldBossBanner(); }
+          if (msg.rates) applyServerRates(msg.rates, false); // v3507
           updateMmoUi();
         } else if (msg.type === 'channels') {
           applyMmoChannels(msg);
@@ -19736,6 +19810,8 @@
             entities.push(nm);
             if (nm.isBoss) toast(`⚠ ${nm.name} 再次降臨！`, '#fca5a5');
           }
+        } else if (msg.type === 'serverRates') { // v3507 GM changed rates: live update
+          applyServerRates(msg.rates, true);
         } else if (msg.type === 'lootShare') {
           applyMmoLootShare(msg);
         } else if (msg.type === 'authOk') {
@@ -21424,6 +21500,7 @@
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3506–v3508（2026-12-28）', '・全服倍率活動上線：GM 後台可調整經驗／金幣／掉寶／信仰倍率並排程活動時段，調整即時生效、全服公告，玩家畫面左上會顯示目前倍率（點擊看詳情）；打怪與世界王獎勵皆由伺服器依倍率計算，試煉之塔同步套用。') +
         card('📰 v3503–v3505（2026-12-28）', '・GM 後台新增存檔快照還原（還原前現行存檔自動進歷史、可再還原回來）與審計日誌 CSV 匯出，管理員專用、玩家無入口。') +
         card('📰 v3502（2026-12-28）', '・德魯伊手繪圖集上線：暖棕長髮、鹿角環、葉綠自然袍與鹿角杖，八方向待機／走路／普攻／受傷逐格動畫。九職業手繪圖集全數完成（每職業 144 幀；施法專用幀後續補齊至 168 幀規格）。') +
         card('📰 v3501（2026-12-28）', '・吟遊詩人手繪圖集上線：薄荷綠長髮、羽毛帽、青金吟遊裝與魯特琴，八方向待機／走路／演奏普攻／受傷逐格動畫（手繪圖集 8/9 職業；德魯伊接續）。') +
@@ -22005,7 +22082,7 @@
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3505; // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3508; // v3506-v3508 GM global rates schedule/audit/player display // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {

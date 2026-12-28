@@ -85,6 +85,50 @@ if (!PUBLIC_DEPLOYMENT && !String(process.env.DATABASE_URL || '').trim()) {
 
 const db = createStore(DATA_DIR);
 
+// v3506 GM global rates (exp/gold/drop/faith): server-authoritative, persisted,
+// scheduled window, broadcast live so online players see/feel it immediately.
+let serverRatesConfig = { exp: 1, gold: 1, drop: 1, faith: 1, label: '', startsAt: 0, endsAt: 0, updatedAt: 0 };
+function effectiveRates(now = Date.now()) {
+  const c = serverRatesConfig;
+  const active = (!c.startsAt || now >= c.startsAt) && (!c.endsAt || now < c.endsAt);
+  return active ? { exp: c.exp, gold: c.gold, drop: c.drop, faith: c.faith }
+    : { exp: 1, gold: 1, drop: 1, faith: 1 };
+}
+function publicRatesState(now = Date.now()) {
+  const c = serverRatesConfig;
+  return { config: { ...c }, effective: effectiveRates(now),
+    active: (!c.startsAt || now >= c.startsAt) && (!c.endsAt || now < c.endsAt),
+    upcoming: !!(c.startsAt && now < c.startsAt), serverNow: now };
+}
+function ratesText(r) {
+  return `經驗×${r.exp}、金幣×${r.gold}、掉寶×${r.drop}、信仰×${r.faith}`;
+}
+function broadcastRates(announce) {
+  const state = publicRatesState();
+  broadcastAll({ type: 'serverRates', rates: state });
+  if (announce) broadcastAll({ type: 'chat', scope: 'system', name: '📢 系統公告', from: '📢 系統公告',
+    text: announce, at: Date.now() });
+  return state;
+}
+let _ratesSig = '';
+const ratesTimer = setInterval(() => { // schedule start/end transitions go live without restart
+  const sig = JSON.stringify(effectiveRates()) + '|' + publicRatesState().active;
+  if (_ratesSig && sig !== _ratesSig) {
+    const st = publicRatesState();
+    broadcastRates(st.active
+      ? `🎉 全服倍率活動${st.config.label ? '【' + st.config.label + '】' : ''}開始：${ratesText(st.effective)}${st.config.endsAt ? '，至 ' + new Date(st.config.endsAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) : ''}！`
+      : '全服倍率活動已結束，經驗／金幣／掉寶／信仰恢復 ×1。');
+  }
+  _ratesSig = sig;
+}, 15000);
+if (ratesTimer.unref) ratesTimer.unref();
+function rollDropCount(baseProb, mult) { // v3506 expected drops scale with drop rate, capped at 2
+  if (!(mult > 0) || !(baseProb > 0)) return 0;
+  let n = Math.random() < Math.min(1, baseProb * mult) ? 1 : 0;
+  if (mult > 1 && Math.random() < Math.min(1, baseProb * (mult - 1))) n++;
+  return n;
+}
+
 // === Auth & Crypto Helpers ===
 function hashPassword(password, salt) {
   return crypto.scryptSync(String(password), salt, 64).toString('hex');
@@ -661,10 +705,10 @@ function finishWorldBoss(defeated) {
       rank,
       dmg: entry.dmg,
       pct: totalDmg > 0 ? Number(((entry.dmg / totalDmg) * 100).toFixed(1)) : 0,
-      exp: Math.round(wb.exp * mult),
-      gold: Math.round(wb.gold * mult),
-      faith: Math.round(wb.faith * mult),
-      legendChest: defeated && rank <= 3,
+      exp: Math.round(wb.exp * mult * effectiveRates().exp), // v3506 GM rates
+      gold: Math.round(wb.gold * mult * effectiveRates().gold),
+      faith: Math.round(wb.faith * mult * effectiveRates().faith),
+      legendChest: defeated && effectiveRates().drop > 0 && (rank <= 3 || (effectiveRates().drop >= 2 && rank <= 10)), // v3506 drop rate widens chest ranks
       fragments: defeated ? (rank === 1 ? 5 : rank <= 3 ? 4 : rank <= 10 ? 3 : 2) : 1, // v3087 pity fragments
     });
   });
@@ -785,7 +829,7 @@ function sendRoomSnapshot(p, isWelcome = false) {
     id: p.id, online: players.size, channel: p.channel, mapId: p.mapId,
     channels: channelCounts(), maxPerChannel: MAX_PER_CHANNEL, channelCount: CHANNELS,
     players: mates, mobs: getRoomMobsList(p.roomKey),
-    worldBoss: publicWorldBossState(),
+    worldBoss: publicWorldBossState(), rates: publicRatesState(), // v3506
   });
 }
 
@@ -879,7 +923,7 @@ const server = http.createServer(async (req, res) => {
         savedCharacters: counts.savedCharacters,
         tradesLogged: counts.trades,
         worldBoss: publicWorldBossState(),
-        maintenance: maintenanceState(),
+        maintenance: maintenanceState(), rates: publicRatesState(), // v3506
         uptimeSec: Math.round(process.uptime()),
       });
     } catch {
@@ -895,6 +939,10 @@ const server = http.createServer(async (req, res) => {
     } catch {
       sendJson(res, 500, { ok: false, error: '排行榜讀取失敗' });
     }
+    return;
+  }
+  if (reqUrl === '/api/server-rates' && req.method === 'GET') { // v3506 player-visible rates
+    sendJson(res, 200, { ok: true, rates: publicRatesState() });
     return;
   }
   if (reqUrl === '/api/worldboss' && req.method === 'GET') {
@@ -991,6 +1039,10 @@ const server = http.createServer(async (req, res) => {
       }
       if (reqUrl === '/api/admin/gift-codes' && req.method === 'GET') { // v3497 gift code list
         sendJson(res, 200, { ok: true, codes: await db.adminListGiftCodes() });
+        return;
+      }
+      if (reqUrl === '/api/admin/rates' && req.method === 'GET') { // v3506 GM rates (read: all roles)
+        sendJson(res, 200, { ok: true, rates: publicRatesState() });
         return;
       }
       if (reqUrl === '/api/admin/auctions' && req.method === 'GET') { // v3491 auction monitor
@@ -1099,6 +1151,20 @@ const server = http.createServer(async (req, res) => {
           for (const p of players.values()) if (p.accountId === body.userId) { try { p.ws.close(4005, 'save restored by GM'); kicked++; } catch {} }
           await db.adminAudit('snapshot_restore', body.userId, { snapshotId: r.snapshotId, snapshotUpdatedAt: r.snapshotUpdatedAt, kicked, role: adminRole });
           sendJson(res, 200, { ok: true, restored: r, kicked });
+          return;
+        }
+        if (reqUrl === '/api/admin/rates') { // v3506 super only (not in GM_ALLOWED), audited, live broadcast
+          const before = { ...serverRatesConfig };
+          serverRatesConfig = await db.setServerRates(body || {});
+          await db.adminAudit('rates_update', '', { before, after: serverRatesConfig, role: adminRole });
+          const st = publicRatesState();
+          _ratesSig = JSON.stringify(st.effective) + '|' + st.active;
+          broadcastRates(st.active
+            ? `🎉 全服倍率${st.config.label ? '【' + st.config.label + '】' : ''}即時生效：${ratesText(st.effective)}${st.config.endsAt ? '，至 ' + new Date(st.config.endsAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) : '（無結束時間）'}！`
+            : st.upcoming
+              ? `📅 全服倍率活動${st.config.label ? '【' + st.config.label + '】' : ''}已排程：${ratesText(st.config)}，${new Date(st.config.startsAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })} 開始。`
+              : '全服倍率已調整（目前時段未生效，經驗／金幣／掉寶／信仰 ×1）。');
+          sendJson(res, 200, { ok: true, rates: st });
           return;
         }
         if (reqUrl === '/api/admin/worldboss/spawn' || reqUrl === '/api/worldboss/spawn') {
@@ -1703,20 +1769,22 @@ wss.on('connection', (ws) => {
           // longer rolls its own drops, and boss legendaries go to the killer
           // only instead of every participant duplicating legend+rare.
           const _isKiller = rid === p.id;
+          const _R = effectiveRates(); // v3506 GM global rates, server-authoritative
           const dropItems = [];
           if (m.isBoss) {
-            if (_isKiller) dropItems.push('legend', 'rare');
-            else if (Math.random() < 0.30) dropItems.push('rare');
-          } else if (_isKiller && Math.random() < 0.25) {
-            dropItems.push('normal');
+            if (_isKiller && _R.drop > 0) { dropItems.push('legend', 'rare');
+              if (_R.drop > 1 && Math.random() < Math.min(1, (_R.drop - 1) * 0.5)) dropItems.push('rare'); }
+            else if (!_isKiller) for (let i = 0; i < rollDropCount(0.30, _R.drop); i++) dropItems.push('rare');
+          } else if (_isKiller) {
+            for (let i = 0; i < rollDropCount(0.25, _R.drop); i++) dropItems.push('normal');
           }
           send(rp.ws, {
             type: 'lootShare', uid: m.uid, mobType: m.type, mobName: m.name, lv: m.lv,
             gx: m.gx, gy: m.gy, isBoss: m.isBoss,
-            exp: Math.max(1, Math.round(m.exp * partyBonusMult * (partyCount > 1 ? Math.max(0.55, Math.min(1.0, dmgShare + 0.35)) : 1))),
-            gold: Math.max(1, Math.round(m.gold * (partyCount > 1 ? Math.max(0.5, Math.min(1.0, dmgShare + 0.30)) : 1))),
-            faith: Math.max(0, m.faith),
-            partyCount, partyBonusMult: Number(partyBonusMult.toFixed(2)), isKiller: _isKiller, dropItems,
+            exp: Math.max(_R.exp > 0 ? 1 : 0, Math.round(m.exp * partyBonusMult * _R.exp * (partyCount > 1 ? Math.max(0.55, Math.min(1.0, dmgShare + 0.35)) : 1))),
+            gold: Math.max(_R.gold > 0 ? 1 : 0, Math.round(m.gold * _R.gold * (partyCount > 1 ? Math.max(0.5, Math.min(1.0, dmgShare + 0.30)) : 1))),
+            faith: Math.max(0, Math.round(m.faith * _R.faith)),
+            partyCount, partyBonusMult: Number(partyBonusMult.toFixed(2)), isKiller: _isKiller, dropItems, rates: _R, // v3506
           });
         }
         m.damageMap.clear();
@@ -2060,6 +2128,7 @@ server.on('close', () => {
 
 (async () => {
   await db.init();
+  try { serverRatesConfig = await db.getServerRates(); _ratesSig = JSON.stringify(effectiveRates()) + '|' + publicRatesState().active; } catch (e) { console.error('rates load failed', e); } // v3506
   try { for (const g of await db.loadGuilds()) guilds.set(g.name, normalizeGuild({ name: g.name, leader: g.leader, members: new Set(g.members), notice: g.notice || '', extra: g.extra || {} })); } catch (e) { console.error('guild load failed', e); }
   server.listen(PORT, () => {
     console.log(`[Aether Realms MMO v4.2] Listening on :${PORT} | storage=${db.mode} | ${CHANNELS} ch | nextWorldBoss=${new Date(nextWorldBossAt).toISOString()}`);

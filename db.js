@@ -131,6 +131,16 @@ function buildGiftReward(input) { // v3497 validate via buildGmMail whitelist/cl
     faith: mail.faith, potHp: mail.potHp, potMp: mail.potMp,
     item: (input && input.item) ? input.item : null };
 }
+function normalizeServerRates(input) { // v3506 GM global rates: clamp 0-10x, schedule window validated
+  const src = (input && typeof input === 'object') ? input : {};
+  const rate = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.min(10, Math.max(0, n)) * 100) / 100 : 1; };
+  const startsAt = Math.max(0, Math.floor(Number(src.startsAt) || 0));
+  const endsAt = Math.max(0, Math.floor(Number(src.endsAt) || 0));
+  if (startsAt && endsAt && endsAt <= startsAt) throw new Error('倍率活動結束時間必須晚於開始時間');
+  return { exp: rate(src.exp), gold: rate(src.gold), drop: rate(src.drop), faith: rate(src.faith),
+    label: String(src.label || '').replace(/[<>"\r\n]/g, '').trim().slice(0, 40),
+    startsAt, endsAt, updatedAt: Math.max(0, Math.floor(Number(src.updatedAt) || 0)) };
+}
 function createStore(dataDir) {
   const databaseUrl = String(process.env.DATABASE_URL || '').trim();
   const usePg = databaseUrl.length > 0;
@@ -205,6 +215,7 @@ function createStore(dataDir) {
           ALTER TABLE users ADD COLUMN IF NOT EXISTS muted_until BIGINT NOT NULL DEFAULT 0; -- v3490 GM mute
           CREATE TABLE IF NOT EXISTS admin_audit (id BIGSERIAL PRIMARY KEY, action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', detail JSONB NOT NULL DEFAULT '{}', created_at BIGINT NOT NULL); -- v3486 GM audit
           CREATE TABLE IF NOT EXISTS gift_codes (code TEXT PRIMARY KEY, reward JSONB NOT NULL, max_uses INT NOT NULL DEFAULT 0, used_count INT NOT NULL DEFAULT 0, expires_at BIGINT NOT NULL DEFAULT 0, disabled BOOLEAN NOT NULL DEFAULT FALSE, created_at BIGINT NOT NULL); -- v3497 gift codes
+          CREATE TABLE IF NOT EXISTS server_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at BIGINT NOT NULL); -- v3506 GM rates
           CREATE TABLE IF NOT EXISTS gift_code_redemptions (code TEXT NOT NULL, user_id TEXT NOT NULL, char_name TEXT NOT NULL DEFAULT '', at BIGINT NOT NULL, PRIMARY KEY (code, user_id)); -- v3497
           CREATE TABLE IF NOT EXISTS seller_payouts (
             seller_id TEXT PRIMARY KEY,
@@ -651,6 +662,17 @@ function createStore(dataDir) {
           return { snapshotId: String(snapshotId), snapshotUpdatedAt: Number(rows[0].updated_at), updatedAt };
         });
       },
+      async getServerRates() { // v3506 GM global rates (persisted)
+        const { rows } = await pool.query("SELECT value FROM server_settings WHERE key = 'rates' LIMIT 1");
+        return normalizeServerRates(rows.length ? rows[0].value : {});
+      },
+      async setServerRates(input) { // v3506
+        const rates = { ...normalizeServerRates(input), updatedAt: Date.now() };
+        await pool.query(`INSERT INTO server_settings (key, value, updated_at) VALUES ('rates', $1::jsonb, $2)
+          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`,
+          [JSON.stringify(rates), rates.updatedAt]);
+        return rates;
+      },
       async getCounts() {
         const [uRes, cRes, tRes] = await Promise.all([
           pool.query('SELECT COUNT(*)::int AS cnt FROM users'),
@@ -679,6 +701,7 @@ function createStore(dataDir) {
   const GUILDS_FILE = path.join(dataDir, 'guilds.json');
   const AUDIT_FILE = path.join(dataDir, 'admin_audit.json'); // v3486 GM
   const GIFT_FILE = path.join(dataDir, 'gift_codes.json'); // v3497 gift codes
+  const SETTINGS_FILE = path.join(dataDir, 'server_settings.json'); // v3506 GM rates
 
   function ensureDir() {
     if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
@@ -706,6 +729,7 @@ function createStore(dataDir) {
   const payouts = readJson(PAYOUTS_FILE, {});
   const auditLog = readJson(AUDIT_FILE, []); // v3486 GM
   const giftStore = readJson(GIFT_FILE, { codes: {}, redemptions: [] }); // v3497
+  const settingsStore = readJson(SETTINGS_FILE, {}); // v3506
   if (!giftStore.codes) giftStore.codes = {}; if (!Array.isArray(giftStore.redemptions)) giftStore.redemptions = [];
 
   return {
@@ -1038,6 +1062,12 @@ function createStore(dataDir) {
       writeJsonAtomic(CHARS_FILE, next); characters[userId] = next[userId];
       return { snapshotId: String(snapshotId), snapshotUpdatedAt: rec.updatedAt || 0, updatedAt };
     },
+    async getServerRates() { return normalizeServerRates(settingsStore.rates || {}); }, // v3506
+    async setServerRates(input) { // v3506
+      const rates = { ...normalizeServerRates(input), updatedAt: Date.now() };
+      settingsStore.rates = rates; writeJsonAtomic(SETTINGS_FILE, settingsStore);
+      return rates;
+    },
     async getCounts() {
       return {
         accounts: Object.keys(users).length,
@@ -1049,4 +1079,4 @@ function createStore(dataDir) {
   };
 }
 
-module.exports = { createStore };
+module.exports = { createStore, normalizeServerRates }; // v3506

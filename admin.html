@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1p
 #msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
 small{color:#c9b98a}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3505 · 測試站 m1-test</small></h1> <span id="role"></span>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3508 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -26,6 +26,19 @@ small{color:#c9b98a}
 <div class="card"><h2>📊 儀表板</h2><div class="grid" id="stats">尚未登入</div>
 <button id="btnRefresh">重新整理</button>
 <button id="btnBoss">召喚世界王</button></div>
+<div class="card"><h2>🎉 全服倍率（經驗／金幣／掉寶／信仰，超管調整、即時生效、留審計）</h2>
+<div id="ratesStatus">尚未載入</div>
+<label>活動名稱 <input id="rateLabel" size="18" maxlength="40" placeholder="例：週末狂歡"></label>
+<label>經驗×<input id="rateExp" type="number" min="0" max="10" step="0.1" value="1" style="width:70px"></label>
+<label>金幣×<input id="rateGold" type="number" min="0" max="10" step="0.1" value="1" style="width:70px"></label>
+<label>掉寶×<input id="rateDrop" type="number" min="0" max="10" step="0.1" value="1" style="width:70px"></label>
+<label>信仰×<input id="rateFaith" type="number" min="0" max="10" step="0.1" value="1" style="width:70px"></label><br>
+<label>開始 <input id="rateStart" type="datetime-local"></label>
+<label>結束 <input id="rateEnd" type="datetime-local"></label>
+<small>開始／結束留空＝立即生效且無結束時間；填未來開始＝排程活動，到時自動生效並全服公告。倍率範圍 0–10，玩家端 HUD 會顯示目前倍率。</small><br>
+<button id="btnRatesLoad">載入目前倍率</button>
+<button id="btnRatesSave">儲存並即時生效</button>
+<button id="btnRatesReset" class="danger">恢復全部 ×1</button></div>
 <div class="card"><h2>📢 全服公告</h2>
 <input id="annText" size="60" maxlength="200" placeholder="公告內容（送到全服系統頻道）">
 <button id="btnAnn">發送公告</button></div>
@@ -50,7 +63,7 @@ small{color:#c9b98a}
 <button id="btnSnapList">載入快照</button>
 <div id="snapshots"></div></div>
 <div class="card"><h2>🧾 審計日誌（最近 100 筆）</h2>
-<select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>auction_delist</option><option>worldboss_spawn</option><option>gift_create</option><option>gift_disable</option><option>gift_redeem</option><option>delete_character</option><option>snapshot_restore</option></select>
+<select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>auction_delist</option><option>worldboss_spawn</option><option>gift_create</option><option>gift_disable</option><option>gift_redeem</option><option>delete_character</option><option>snapshot_restore</option><option>rates_update</option></select>
 <button id="btnAudit">載入</button><button id="btnAuditCsv">匯出 CSV（超管）</button><div id="audit"></div></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -110,7 +123,7 @@ async function audit(){
     +d.entries.map(e=>'<tr><td>'+new Date(e.createdAt).toLocaleString()+'</td><td>'+esc(e.action)+'</td><td>'+esc(e.target)+'</td><td>'+esc(JSON.stringify(e.detail))+'</td></tr>').join('')+'</table>';
 }
 $('btnLogin').onclick=async()=>{sessionStorage.setItem('ar_admin_key',$('key').value.trim());$('key').value='';
-  try{await overview();msg('✅ 已登入 GM 後台');await search();}catch(e){msg('登入失敗：'+e.message,true);}};
+  try{await overview();msg('✅ 已登入 GM 後台');await ratesLoad().catch(()=>{});await search();}catch(e){msg('登入失敗：'+e.message,true);}};
 $('btnLogout').onclick=()=>{sessionStorage.removeItem('ar_admin_key');msg('已登出');};
 $('btnRefresh').onclick=()=>overview().then(()=>msg('已更新')).catch(e=>msg(e.message,true));
 $('btnSearch').onclick=()=>search().catch(e=>msg(e.message,true));
@@ -182,8 +195,38 @@ $('users').onclick=async ev=>{
     await search();await overview();
   }catch(e){msg(e.message,true);}
 };
-if(sessionStorage.getItem('ar_admin_key')){overview().then(search).catch(()=>{});}
+if(sessionStorage.getItem('ar_admin_key')){overview().then(()=>ratesLoad().catch(()=>{})).then(search).catch(()=>{});}
 
+function dtLocal(ts){ if(!ts) return ''; const d=new Date(ts); const p=n=>String(n).padStart(2,'0');
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()); }
+async function ratesLoad(){
+  const d=await api('/api/admin/rates'); const st=d.rates, c=st.config, e=st.effective;
+  $('rateLabel').value=c.label||''; $('rateExp').value=c.exp; $('rateGold').value=c.gold;
+  $('rateDrop').value=c.drop; $('rateFaith').value=c.faith;
+  $('rateStart').value=dtLocal(c.startsAt); $('rateEnd').value=dtLocal(c.endsAt);
+  $('ratesStatus').innerHTML='目前生效：經驗×'+e.exp+'、金幣×'+e.gold+'、掉寶×'+e.drop+'、信仰×'+e.faith
+    +'（'+(st.active?'活動進行中':st.upcoming?'已排程，尚未開始':'未在活動時段，×1')+'）'
+    +(c.label?'【'+esc(c.label)+'】':'')
+    +(c.startsAt?'<br>開始：'+new Date(c.startsAt).toLocaleString():'')
+    +(c.endsAt?'<br>結束：'+new Date(c.endsAt).toLocaleString():'')
+    +(c.updatedAt?'<br><small>上次調整：'+new Date(c.updatedAt).toLocaleString()+'</small>':'');
+}
+async function ratesSave(payload, confirmText){
+  if(!confirm(confirmText)) return;
+  const d=await api('/api/admin/rates',payload);
+  msg('✅ 倍率已更新並即時廣播全服（留審計 rates_update）'); await ratesLoad(); return d;
+}
+$('btnRatesLoad').onclick=()=>ratesLoad().catch(e=>msg(e.message,true));
+$('btnRatesSave').onclick=()=>{ const payload={label:$('rateLabel').value.trim(),
+    exp:+$('rateExp').value, gold:+$('rateGold').value, drop:+$('rateDrop').value, faith:+$('rateFaith').value,
+    startsAt:$('rateStart').value?new Date($('rateStart').value).getTime():0,
+    endsAt:$('rateEnd').value?new Date($('rateEnd').value).getTime():0};
+  ratesSave(payload,'確定調整全服倍率？經驗×'+payload.exp+'、金幣×'+payload.gold+'、掉寶×'+payload.drop+'、信仰×'+payload.faith
+    +(payload.startsAt?'\n開始：'+new Date(payload.startsAt).toLocaleString():'\n立即生效')
+    +(payload.endsAt?'\n結束：'+new Date(payload.endsAt).toLocaleString():'')
+    +'\n（超管操作、即時廣播、留審計）').catch(e=>msg(e.message,true)); };
+$('btnRatesReset').onclick=()=>ratesSave({label:'',exp:1,gold:1,drop:1,faith:1,startsAt:0,endsAt:0},
+  '確定恢復全服倍率全部 ×1 並即時生效？（留審計）').catch(e=>msg(e.message,true));
 async function giftList(){
   const d=await api('/api/admin/gift-codes');
   $('giftCodes').innerHTML='<table><tr><th>禮包碼</th><th>獎勵</th><th>已兌換/上限</th><th>到期</th><th>狀態</th><th></th></tr>'+
