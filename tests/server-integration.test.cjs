@@ -143,6 +143,7 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     await once(socket.ws, 'open');
     socket.send({ type: 'join', token, name: '銀月奧丁', cls: 'vanguard', mapId: 'town', channel: 1 });
     await socket.take('welcome');
+    const authOk1 = await socket.take('authOk'); assert.ok(authOk1.sessionId); // v3597
     socket.send({ type: 'load_char' });
     const loaded = await socket.take('charLoaded');
     assert.deepEqual(loaded.character, roster(2, 612));
@@ -150,7 +151,7 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     await socket.take('error', e => e.code === 'SAVE_CONFLICT');
     socket.send({ type: 'auction_list_get' });
     await socket.take('auctionData');
-    const race = await Promise.all([700, 800].map(gold => request('/api/character', { token, body: { data: roster(3, gold), expectedUpdatedAt: version2 } })));
+    const race = await Promise.all([700, 800].map(gold => request('/api/character', { token, body: { data: roster(3, gold), expectedUpdatedAt: version2, sessionId: authOk1.sessionId, activeCharName: '銀月奧丁' } }))); // v3597 live session may save
     assert.deepEqual(race.map(r => r.status).sort(), [200,409]);
     const after = await request('/api/character', { token });
     assert.equal(after.data.character.characters[0].lv, 3);
@@ -161,6 +162,7 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     await once(socket2.ws, 'open');
     socket2.send({ type: 'join', token: secondUser.data.token, name: '拍賣旅人', cls: 'mage', mapId: 'town', channel: 1 });
     await socket2.take('welcome');
+    const authOk2 = await socket2.take('authOk'); assert.ok(authOk2.sessionId); // v3597
     socket.send({ type: 'chat', scope: 'whisper', to: '拍賣旅人', text: '密語測試' });
     const whisper = await socket2.take('chat', m => m.scope === 'whisper');
     assert.equal(whisper.text, '密語測試'); assert.equal(whisper.name, '銀月奧丁');
@@ -174,7 +176,7 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     const item = { uid: 'econ-1', name: '測試劍', slot: 'weapon', lv: 5, atk: 10 };
     const sellerSave = await request('/api/character', { token: secondUser.data.token, body: {
       data: { __isRoster: true, activeCharSlot: 0, characters: [{ name: '拍賣旅人', classId: 'mage', lv: 5, gold: 500, inventory: [item] }] },
-      expectedUpdatedAt: null } });
+      expectedUpdatedAt: null, sessionId: authOk2.sessionId, activeCharName: '拍賣旅人' } });
     assert.equal(sellerSave.status, 200);
     const goldBefore = (await request('/api/character', { token })).data.character.characters[0].gold;
     socket.send({ type: 'trade_request', targetId: join2.player.id });
@@ -236,7 +238,7 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     const c2meta = (await request('/api/character', { token: secondUser.data.token })).data;
     const lockSave = await request('/api/character', { token: secondUser.data.token, body: {
       data: { __isRoster: true, activeCharSlot: 0, characters: [{ name: '拍賣旅人', classId: 'mage', lv: 5, gold: c2.gold, inventory: [item], lockedUids: ['econ-1'] }] },
-      expectedUpdatedAt: c2meta.updatedAt } });
+      expectedUpdatedAt: c2meta.updatedAt, sessionId: authOk2.sessionId, activeCharName: '拍賣旅人' } });
     assert.equal(lockSave.status, 200);
     socket2.send({ type: 'auction_create', item, price: 200 });
     await socket2.take('error', e => /鎖定裝備不可上架/.test(e.message));
@@ -361,7 +363,7 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     const forged = JSON.parse(JSON.stringify(econFull.data.character));
     forged.characters[0].monthlyCard = { until: Date.now() + 3650 * 86400000, lastClaim: '' };
     forged.characters[0].guardianDiamondUnlocked = 99; forged.characters[0].zodiacPassUntil = Date.now() + 3650 * 86400000; forged.characters[0].diamondSpentTotal = 999999; // v3589 forge attempt
-    const forgeSave = await request('/api/character', { token, body: { data: forged, expectedUpdatedAt: econFull.data.updatedAt } });
+    const forgeSave = await request('/api/character', { token, body: { data: forged, expectedUpdatedAt: econFull.data.updatedAt, sessionId: authOk1.sessionId, activeCharName: '銀月奧丁' } });
     assert.equal(forgeSave.status, 200);
     const afterForge = (await request('/api/character', { token })).data.character.characters[0];
     assert.equal(afterForge.monthlyCard.until, econChar.monthlyCard.until);
@@ -660,6 +662,68 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     if (socket) socket.ws.terminate();
     if (server) await server.stop();
     if (pool) await pool.end();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('unique character session: same character double-open is replaced (v3597)', { timeout: 60000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aether-session-'));
+  let server; const socks = [];
+  const suffix = Date.now().toString(36);
+  try {
+    server = await start(dir, postgres);
+    const request = (...args) => server.request(...args);
+    const reg = await request('/api/auth/register', { body: { username: 'sess_' + suffix, password: 'test-password-123' } });
+    assert.equal(reg.status, 201);
+    const token = reg.data.token;
+    const saved = await request('/api/character', { token, body: { data: roster(2, 612), expectedUpdatedAt: null } });
+    assert.equal(saved.status, 200);
+    const join = async (name) => {
+      const c = socketClient(server.base); socks.push(c);
+      await once(c.ws, 'open');
+      c.send({ type: 'join', token, name, cls: 'vanguard', mapId: 'town', channel: 1 });
+      await c.take('welcome');
+      const ok = await c.take('authOk');
+      assert.ok(ok.sessionId, 'authOk carries sessionId');
+      return { c, sessionId: ok.sessionId };
+    };
+    const a = await join('銀月奧丁');
+    const aClosed = once(a.c.ws, 'close');
+    const b = await join('銀月奧丁'); // same character, second connection wins
+    const replaced = await a.c.take('sessionReplaced');
+    assert.equal(replaced.code, 'SESSION_REPLACED');
+    const [closeCode] = await aClosed;
+    assert.equal(closeCode, 4001);
+    assert.notEqual(a.sessionId, b.sessionId);
+    // Replaced tab cannot save over the live session (stale id and no id alike).
+    const staleSave = await request('/api/character', { token, body: { data: roster(2, 9999), expectedUpdatedAt: saved.data.updatedAt, sessionId: a.sessionId, activeCharName: '銀月奧丁' } });
+    assert.equal(staleSave.status, 409); assert.equal(staleSave.data.code, 'SESSION_REPLACED');
+    const noIdSave = await request('/api/character', { token, body: { data: roster(2, 9999), expectedUpdatedAt: saved.data.updatedAt } });
+    assert.equal(noIdSave.status, 409); assert.equal(noIdSave.data.code, 'SESSION_REPLACED');
+    const afterStale = await request('/api/character', { token });
+    assert.equal(afterStale.data.character.characters[0].gold, 612, 'replaced save did not land');
+    // Live session saves and plays normally.
+    const liveSave = await request('/api/character', { token, body: { data: roster(3, 700), expectedUpdatedAt: afterStale.data.updatedAt, sessionId: b.sessionId, activeCharName: '銀月奧丁' } });
+    assert.equal(liveSave.status, 200);
+    b.c.send({ type: 'chat', scope: 'map', text: '新連線正常' });
+    const chat = await b.c.take('chat', m => m.text === '新連線正常');
+    assert.equal(chat.name, '銀月奧丁');
+    // A different character of the same account does not kick the live one.
+    const alt = await join('星界旅人');
+    b.c.send({ type: 'presence', names: ['銀月奧丁'] });
+    assert.deepEqual((await b.c.take('presence')).online, ['銀月奧丁']);
+    alt.c.ws.close();
+    // Clean disconnect releases the session: re-login works, no replacement.
+    b.c.ws.close();
+    await delay(300);
+    const b2 = await join('銀月奧丁');
+    b2.c.send({ type: 'presence', names: ['銀月奧丁'] });
+    assert.deepEqual((await b2.c.take('presence')).online, ['銀月奧丁']);
+    const reloginSave = await request('/api/character', { token, body: { data: roster(3, 701), expectedUpdatedAt: liveSave.data.updatedAt, sessionId: b2.sessionId, activeCharName: '銀月奧丁' } });
+    assert.equal(reloginSave.status, 200);
+  } finally {
+    for (const c of socks) try { c.ws.terminate(); } catch {}
+    if (server) await server.stop();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
