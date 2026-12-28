@@ -677,7 +677,13 @@ function computeNextWorldBossTime(fromMs = Date.now()) {
 }
 
 let worldBoss = null;
-let nextWorldBossAt = computeNextWorldBossTime();
+// v3534 restart inside the boss window must not skip the scheduled spawn:
+// if we booted within WORLD_BOSS_DURATION after a boundary, spawn that boss now.
+function computeInitialWorldBossTime(fromMs = Date.now()) {
+  const boundary = Math.floor(fromMs / WORLD_BOSS_INTERVAL_MS) * WORLD_BOSS_INTERVAL_MS;
+  return (fromMs - boundary < WORLD_BOSS_DURATION_MS) ? boundary : computeNextWorldBossTime(fromMs);
+}
+let nextWorldBossAt = computeInitialWorldBossTime();
 let worldBossWarnedFor = 0;
 let lastWbBroadcastAt = 0;
 let lastWorldBossResult = null;
