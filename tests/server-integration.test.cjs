@@ -847,3 +847,41 @@ test('server-authoritative appearance sync (v3630-v3632)', { timeout: 60000 }, a
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('hurt/death/revive action sync with separate throttles (v3638-v3639)', { timeout: 60000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aether-act-'));
+  let server; const socks = [];
+  try {
+    server = await start(dir, postgres);
+    const obs = socketClient(server.base); socks.push(obs);
+    await once(obs.ws, 'open');
+    obs.send({ type: 'join', name: '動作觀察', cls: 'mage', mapId: 'town', channel: 1 });
+    await obs.take('welcome');
+    const c = socketClient(server.base); socks.push(c);
+    await once(c.ws, 'open');
+    c.send({ type: 'join', name: '動作主角', cls: 'vanguard', mapId: 'town', channel: 1 });
+    await c.take('welcome');
+    await obs.take('playerJoin', m => m.player && m.player.name === '動作主角');
+    // cast then hurt immediately: separate throttles, neither is swallowed
+    c.send({ type: 'action', kind: 'cast', color: '#c084fc' });
+    c.send({ type: 'action', kind: 'hurt' });
+    const cast = await obs.take('playerAction', m => m.kind === 'cast');
+    assert.equal(cast.color, '#c084fc');
+    await obs.take('playerAction', m => m.kind === 'hurt');
+    c.send({ type: 'action', kind: 'death' });
+    await obs.take('playerAction', m => m.kind === 'death');
+    await delay(950);
+    c.send({ type: 'action', kind: 'revive' });
+    await obs.take('playerAction', m => m.kind === 'revive');
+    // unknown kind falls back to swing, never broadcast verbatim
+    await delay(150);
+    c.send({ type: 'action', kind: 'bogus-kind' });
+    const fb = await obs.take('playerAction');
+    assert.equal(fb.kind, 'swing');
+  } finally {
+    for (const c of socks) try { c.ws.terminate(); } catch {}
+    if (server) await server.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
