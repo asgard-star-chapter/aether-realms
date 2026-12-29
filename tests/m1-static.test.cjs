@@ -3418,7 +3418,7 @@ test('paladin male vertical slice proof, not enabled (v3707)', () => {
 });
 
 test('PK damage server-authoritative settlement (v3708)', () => {
-  assert.match(index, /APP_RES_VERSION = 3708/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3708
   // client sends only the target; no client dmg/crit on the wire
   assert.match(index, /type: 'pk_hit', targetId: rp\.id \}\);/);
   assert.doesNotMatch(index, /type: 'pk_hit', targetId: rp\.id, dmg/);
@@ -3452,7 +3452,34 @@ test('PK damage server-authoritative settlement (v3708)', () => {
   assert.ok(mitigated.dmg < normal.dmg, `defense mitigates: ${mitigated.dmg} vs ${normal.dmg}`);
   assert.ok(normal.dmg <= Math.round(lp.atk * 0.55), `PVP half scaling: ${normal.dmg}`);
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3708);
-  assert.equal(cl.entries[0].version, 3708);
-  assert.equal(cl.entries[0].category, '職業平衡');
+  assert.ok(cl.latestVersion >= 3708);
+  assert.ok(cl.entries[0].version >= 3708);
+  assert.equal(cl.entries.find((e) => e.version === 3708).category, '職業平衡');
+});
+
+test('hit/atkSpd display split with atkSpd breakdown (v3709)', () => {
+  assert.match(index, /APP_RES_VERSION = 3709/);
+  // merged cell gone; hit shows em dash (no hit mechanic), atkSpd cell clickable
+  assert.doesNotMatch(index, /cell\('命中\/攻速'/);
+  assert.match(index, /cell\('命中', '—'\)/);
+  assert.match(index, /id="charAtkSpdCell"/);
+  assert.match(index, /id="charAtkSpdDetail"/);
+  assert.match(index, /charAtkSpdCell'\)\?\.addEventListener\('click'/);
+  assert.match(index, /命中目前無獨立機制（攻擊必中，不計入攻速）/);
+  // breakdown data exposed from getDerivedStats, formula unchanged
+  assert.match(index, /const atkSpdBreakdown = \{ \/\/ v3709/);
+  assert.match(index, /atkSpdBreakdown, \/\/ v3709/);
+  assert.match(index, /const _aspdRed = Math\.min\(0\.45, dex \* 0\.01 \+ \(zs\.aspdPct \|\| 0\)\); \/\/ v3709/);
+  // arithmetic: base 0.56, dex 20 + zodiac 0.10 -> reduction 0.30, interval 0.392
+  const red = Math.min(0.45, 20 * 0.01 + 0.10);
+  const interval = Math.max(0.20, 0.56 * (1 - red));
+  assert.ok(Math.abs(interval - 0.392) < 1e-9, `interval ${interval}`);
+  assert.ok(Math.abs(1 / interval - 2.551) < 0.001, `perSec ${1 / interval}`);
+  // cap + floor: dex 80 alone caps reduction at 0.45; patron+gale cannot go below 0.20
+  assert.equal(Math.min(0.45, 80 * 0.01), 0.45);
+  assert.equal(Math.max(0.20, 0.36 * (1 - 0.45) * 0.72 / 1.5), 0.20);
+  const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3709);
+  assert.equal(cl.entries[0].version, 3709);
+  assert.equal(cl.entries[0].category, '遊戲優化');
 });
