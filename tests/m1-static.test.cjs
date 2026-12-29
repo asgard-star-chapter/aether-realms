@@ -3663,14 +3663,24 @@ test('stateful parent panels re-render on back navigation (v3720)', () => {
 });
 
 test('passive talent entry reachable from magic book (v3721)', () => {
-  assert.match(index, /APP_RES_VERSION = 3721/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   assert.match(index, /id="btnOpenPassive"[^>]*>🌟 被動天賦<\/button>/);
   assert.match(index, /querySelector\('#btnOpenPassive'\)\?\.addEventListener\('click', \(\) => openPassiveModal\(\)\)/);
   // entry + upgrade self-refresh + back-to-magic-book all present
   assert.ok((index.match(/openPassiveModal\(\)/g) || []).length >= 3);
   assert.match(index, /id="btnBackMagic"/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3721);
-  assert.equal(cl.entries[0].version, 3721);
-  assert.equal(cl.entries[0].category, '錯誤修復');
+  assert.ok(cl.latestVersion >= 3721);
+  assert.ok(cl.entries[0].version >= 3721);
+  assert.ok(cl.entries.some(e=>e.version===3721 && e.category==='錯誤修復'));
+});
+
+test('inventory HP/MP current/max unified with HUD (v3722)', () => {
+  assert.match(index, /APP_RES_VERSION = 3722/);
+  assert.match(index, /asgard-stat-k">HP<\/span><span class="asgard-stat-v">\$\{Math\.ceil\(player\.hp\)\}\/\$\{player\.maxHp\}/);
+  assert.match(index, /asgard-stat-k">MP<\/span><span class="asgard-stat-v">\$\{Math\.ceil\(player\.mp\)\}\/\$\{player\.maxMp\}/);
+  assert.doesNotMatch(index, /asgard-stat-v">\$\{player\.maxMp\}<\/span>/);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3722);
+  assert.equal(cl.entries[0].version, 3722);
 });
