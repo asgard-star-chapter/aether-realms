@@ -3548,25 +3548,26 @@ test('frost/trap self-AoE anchor + trap hold (v3712)', () => {
   assert.equal(cl.entries.find((e) => e.version === 3712).category, '錯誤修復');
 });
 
-test('paladin male slice iteration 3: thinned hair/head proportion/back softening, not enabled (v3713)', () => {
-  assert.match(index, /APP_RES_VERSION = 3713/);
+test('paladin male slice iteration 4: hair strand flow/face shading, not enabled (v3714)', () => {
+  assert.match(index, /APP_RES_VERSION = 3714/);
   const fs = require('fs'), path = require('path');
   const man = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
-  assert.equal(man.maleSlice.version, 3713);
+  assert.equal(man.maleSlice.version, 3714);
   assert.equal(man.maleSlice.inUse, false); // still below 168, not enabled
   assert.match(man.maleSlice.qa, /below 168/);
   assert.equal(man.atlas240.inUse, false);
   assert.match(index, /vanguard: \{ src: 'vanguard-atlas\.webp\?v=3697'/); // female 168 unchanged
   const script = fs.readFileSync(path.join(__dirname, '..', 'scripts/build-paladin-male-slice.py'), 'utf8');
-  assert.match(script, /thick=0\.008/); // hair plates thinned from 0.016
-  assert.match(script, /soft=True/); // back hair blunt softened tips
-  assert.match(script, /male_back_mid_/); // third back hair row
-  assert.match(script, /HEAD_SCALE = \(1\.16, 1\.10, 1\.10\)/); // head proportion toward 168
-  assert.match(script, /HEAD_METRICS/);
+  assert.match(script, /sweep=0\.055/); // side-swept fringe strand curves
+  assert.match(script, /male_fringe_hl_/); // hair highlight bands
+  assert.match(script, /HAIR_HL/);
+  assert.match(script, /臉部陰影層/); // face shading detail
+  assert.match(script, /thick=0\.008/); // iter3 thinning retained
+  assert.match(script, /HEAD_SCALE = \(1\.16, 1\.10, 1\.10\)/);
   const audit = fs.readFileSync(path.join(__dirname, '..', 'docs/paladin-240-remake-audit.md'), 'utf8');
-  assert.match(audit, /男角垂直切片迭代3（v3713/);
+  assert.match(audit, /男角垂直切片迭代4（v3714/);
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3713);
-  assert.equal(cl.entries[0].version, 3713);
+  assert.equal(cl.latestVersion, 3714);
+  assert.equal(cl.entries[0].version, 3714);
   assert.equal(cl.entries[0].category, '遊戲優化');
 });
