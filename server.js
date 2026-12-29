@@ -1236,6 +1236,7 @@ const STATIC_FILES = new Map([
   ['/vfx-ranger-multi.webp', { file: 'vfx-ranger-multi.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3692 skill VFX sheet
   ['/vfx-ranger-trap.webp', { file: 'vfx-ranger-trap.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3692 skill VFX sheet
   ['/vanguard-atlas-240.webp', { file: 'vanguard-atlas-240.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3691 paladin 240-frame atlas
+  ['/male-paladin-atlas240-192.webp', { file: 'male-paladin-atlas240-192.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3715 GPT male paladin 240 trial atlas (192 cells)
   ['/mage-atlas.webp', { file: 'mage-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3476 mage atlas
   ['/ranger-atlas.webp', { file: 'ranger-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3479 ranger atlas
   ['/cleric-atlas.webp', { file: 'cleric-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3482 cleric atlas
