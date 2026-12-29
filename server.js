@@ -2521,7 +2521,8 @@ wss.on('connection', (ws) => {
       const color = /^#[0-9a-f]{6}$/i.test(msg.color || '') ? msg.color : '#f5d68a';
       if (kind === 'death') { p.deadUntil = Date.now() + 3000; p.hpPct = 0; } // v3645 server remembers death for snapshots
       if (kind === 'revive') { p.deadUntil = 0; if (!(p.hpPct > 0)) p.hpPct = 60; } // v3645
-      broadcastRoom(p.roomKey, { type: 'playerAction', id, kind, color, emote }, id);
+      const skillId = kind === 'cast' && /^[a-z0-9_]{1,24}$/.test(msg.skillId || '') ? msg.skillId : ''; // v3674
+      broadcastRoom(p.roomKey, { type: 'playerAction', id, kind, color, emote, skillId }, id);
       return;
     }
     if (msg.type === 'presence') {
