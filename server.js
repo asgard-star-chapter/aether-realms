@@ -2134,6 +2134,22 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'pet_switch') { // v3681 atomic pet deployment switch: validate + broadcast primary pet
+      const PET_IDS = ['lumi','fox','penguin','star_fairy','forest_sprite','thunder_fox','shadow_fox','aurora_penguin','royal_penguin','tiger'];
+      const _now = Date.now();
+      if (_now - (p.lastPetSwitchAt || 0) < 400) return; // anti double-click / spam, roster already applied once
+      if (!PET_IDS.includes(msg.primaryId)) return;
+      if (msg.inId && !PET_IDS.includes(msg.inId)) return;
+      if (msg.outId && !PET_IDS.includes(msg.outId)) return;
+      if (msg.inId && msg.outId && msg.inId === msg.outId) return;
+      p.lastPetSwitchAt = _now;
+      p.petId = msg.primaryId;
+      if (typeof msg.petName === 'string') p.petName = cleanText(msg.petName, 12);
+      broadcastRoom(p.roomKey, { type: 'playerUpdate', player: publicState(p) }, id);
+      send(ws, { type: 'pet_switch_ack', primaryId: p.petId, inId: msg.inId || '', outId: msg.outId || '' });
+      return;
+    }
+
     if (msg.type === 'seed_mobs') {
       // v3291: client seed payloads are ignored for known maps (server
       // spawn table is authoritative); only unknown maps keep legacy seed.
