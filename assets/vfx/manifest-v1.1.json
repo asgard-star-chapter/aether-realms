@@ -1,0 +1,702 @@
+{
+ "title": "星界紀元｜職業專屬 VFX 第一批",
+ "version": "1.1-prototype",
+ "base_commit": "e66c9c067c40ca00b8d65dfd96a509a276ab94d8",
+ "base_game_version": 3684,
+ "fps": 24,
+ "ground_projection": {
+  "tile_w": 84,
+  "tile_h": 42,
+  "apply_in_engine": true,
+  "pre_squashed": false
+ },
+ "status": "integrated_v3692_sheets",
+ "skills": [
+  {
+   "classId": "vanguard",
+   "skillId": "cleave",
+   "name": "裂空斬",
+   "registry_anchor": "target",
+   "registry_duration_s": 1.15,
+   "source_space": "ground_facing",
+   "center_anchor_normalized": [
+    0.5,
+    0.5
+   ],
+   "forward_axis": "+X",
+   "fps_preview": 24,
+   "hit_frame_preview": 13,
+   "hit_trigger": "authoritative existing skill hit event; preview timing not gameplay timing",
+   "phases": {
+    "windup": {
+     "frame_count": 5,
+     "frames": [
+      "windup_00.png",
+      "windup_01.png",
+      "windup_02.png",
+      "windup_03.png",
+      "windup_04.png"
+     ],
+     "size": [
+      1024,
+      1024
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "ground_facing",
+     "unique_frames": 5,
+     "duration_s_preview": 0.20833333333333334,
+     "bbox_nonempty": 5
+    },
+    "release": {
+     "frame_count": 8,
+     "frames": [
+      "release_00.png",
+      "release_01.png",
+      "release_02.png",
+      "release_03.png",
+      "release_04.png",
+      "release_05.png",
+      "release_06.png",
+      "release_07.png"
+     ],
+     "size": [
+      1024,
+      1024
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "ground_facing",
+     "unique_frames": 8,
+     "duration_s_preview": 0.3333333333333333,
+     "bbox_nonempty": 8
+    },
+    "impact": {
+     "frame_count": 7,
+     "frames": [
+      "impact_00.png",
+      "impact_01.png",
+      "impact_02.png",
+      "impact_03.png",
+      "impact_04.png",
+      "impact_05.png",
+      "impact_06.png"
+     ],
+     "size": [
+      512,
+      512
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "screen_target",
+     "unique_frames": 7,
+     "duration_s_preview": 0.2916666666666667,
+     "bbox_nonempty": 7
+    },
+    "dissipate": {
+     "frame_count": 8,
+     "frames": [
+      "dissipate_00.png",
+      "dissipate_01.png",
+      "dissipate_02.png",
+      "dissipate_03.png",
+      "dissipate_04.png",
+      "dissipate_05.png",
+      "dissipate_06.png",
+      "dissipate_07.png"
+     ],
+     "size": [
+      1024,
+      1024
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "ground_facing",
+     "unique_frames": 8,
+     "duration_s_preview": 0.3333333333333333,
+     "bbox_nonempty": 7
+    }
+   },
+   "total_frames": 28
+  },
+  {
+   "classId": "vanguard",
+   "skillId": "whirl",
+   "name": "旋風破",
+   "registry_anchor": "area",
+   "registry_duration_s": 1.15,
+   "source_space": "ground_center",
+   "center_anchor_normalized": [
+    0.5,
+    0.5
+   ],
+   "forward_axis": "+X",
+   "fps_preview": 24,
+   "hit_frame_preview": 13,
+   "hit_trigger": "authoritative existing skill hit event; preview timing not gameplay timing",
+   "phases": {
+    "windup": {
+     "frame_count": 5,
+     "frames": [
+      "windup_00.png",
+      "windup_01.png",
+      "windup_02.png",
+      "windup_03.png",
+      "windup_04.png"
+     ],
+     "size": [
+      1024,
+      1024
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "ground_center",
+     "unique_frames": 5,
+     "duration_s_preview": 0.20833333333333334,
+     "bbox_nonempty": 5
+    },
+    "release": {
+     "frame_count": 8,
+     "frames": [
+      "release_00.png",
+      "release_01.png",
+      "release_02.png",
+      "release_03.png",
+      "release_04.png",
+      "release_05.png",
+      "release_06.png",
+      "release_07.png"
+     ],
+     "size": [
+      1024,
+      1024
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "ground_center",
+     "unique_frames": 8,
+     "duration_s_preview": 0.3333333333333333,
+     "bbox_nonempty": 8
+    },
+    "impact": {
+     "frame_count": 7,
+     "frames": [
+      "impact_00.png",
+      "impact_01.png",
+      "impact_02.png",
+      "impact_03.png",
+      "impact_04.png",
+      "impact_05.png",
+      "impact_06.png"
+     ],
+     "size": [
+      512,
+      512
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "screen_target",
+     "unique_frames": 7,
+     "duration_s_preview": 0.2916666666666667,
+     "bbox_nonempty": 7
+    },
+    "dissipate": {
+     "frame_count": 8,
+     "frames": [
+      "dissipate_00.png",
+      "dissipate_01.png",
+      "dissipate_02.png",
+      "dissipate_03.png",
+      "dissipate_04.png",
+      "dissipate_05.png",
+      "dissipate_06.png",
+      "dissipate_07.png"
+     ],
+     "size": [
+      1024,
+      1024
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "ground_center",
+     "unique_frames": 8,
+     "duration_s_preview": 0.3333333333333333,
+     "bbox_nonempty": 7
+    }
+   },
+   "total_frames": 28
+  },
+  {
+   "classId": "mage",
+   "skillId": "bolt",
+   "name": "星輝彈",
+   "registry_anchor": "target",
+   "registry_duration_s": 1.15,
+   "source_space": "screen_facing",
+   "center_anchor_normalized": [
+    0.5,
+    0.5
+   ],
+   "forward_axis": "+X",
+   "fps_preview": 24,
+   "hit_frame_preview": 13,
+   "hit_trigger": "authoritative existing skill hit event; preview timing not gameplay timing",
+   "phases": {
+    "windup": {
+     "frame_count": 5,
+     "frames": [
+      "windup_00.png",
+      "windup_01.png",
+      "windup_02.png",
+      "windup_03.png",
+      "windup_04.png"
+     ],
+     "size": [
+      512,
+      512
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "screen_facing",
+     "unique_frames": 5,
+     "duration_s_preview": 0.20833333333333334,
+     "bbox_nonempty": 5
+    },
+    "release": {
+     "frame_count": 8,
+     "frames": [
+      "release_00.png",
+      "release_01.png",
+      "release_02.png",
+      "release_03.png",
+      "release_04.png",
+      "release_05.png",
+      "release_06.png",
+      "release_07.png"
+     ],
+     "size": [
+      512,
+      512
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "screen_facing",
+     "unique_frames": 8,
+     "duration_s_preview": 0.3333333333333333,
+     "bbox_nonempty": 8
+    },
+    "impact": {
+     "frame_count": 7,
+     "frames": [
+      "impact_00.png",
+      "impact_01.png",
+      "impact_02.png",
+      "impact_03.png",
+      "impact_04.png",
+      "impact_05.png",
+      "impact_06.png"
+     ],
+     "size": [
+      512,
+      512
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "screen_target",
+     "unique_frames": 7,
+     "duration_s_preview": 0.2916666666666667,
+     "bbox_nonempty": 7
+    },
+    "dissipate": {
+     "frame_count": 8,
+     "frames": [
+      "dissipate_00.png",
+      "dissipate_01.png",
+      "dissipate_02.png",
+      "dissipate_03.png",
+      "dissipate_04.png",
+      "dissipate_05.png",
+      "dissipate_06.png",
+      "dissipate_07.png"
+     ],
+     "size": [
+      512,
+      512
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "screen_facing",
+     "unique_frames": 8,
+     "duration_s_preview": 0.3333333333333333,
+     "bbox_nonempty": 7
+    }
+   },
+   "total_frames": 28
+  },
+  {
+   "classId": "mage",
+   "skillId": "frost",
+   "name": "冰霜陣",
+   "registry_anchor": "target",
+   "registry_duration_s": 1.15,
+   "source_space": "ground_center",
+   "center_anchor_normalized": [
+    0.5,
+    0.5
+   ],
+   "forward_axis": "+X",
+   "fps_preview": 24,
+   "hit_frame_preview": 13,
+   "hit_trigger": "authoritative existing skill hit event; preview timing not gameplay timing",
+   "phases": {
+    "windup": {
+     "frame_count": 5,
+     "frames": [
+      "windup_00.png",
+      "windup_01.png",
+      "windup_02.png",
+      "windup_03.png",
+      "windup_04.png"
+     ],
+     "size": [
+      1024,
+      1024
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "ground_center",
+     "unique_frames": 5,
+     "duration_s_preview": 0.20833333333333334,
+     "bbox_nonempty": 5
+    },
+    "release": {
+     "frame_count": 8,
+     "frames": [
+      "release_00.png",
+      "release_01.png",
+      "release_02.png",
+      "release_03.png",
+      "release_04.png",
+      "release_05.png",
+      "release_06.png",
+      "release_07.png"
+     ],
+     "size": [
+      1024,
+      1024
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "ground_center",
+     "unique_frames": 8,
+     "duration_s_preview": 0.3333333333333333,
+     "bbox_nonempty": 8
+    },
+    "impact": {
+     "frame_count": 7,
+     "frames": [
+      "impact_00.png",
+      "impact_01.png",
+      "impact_02.png",
+      "impact_03.png",
+      "impact_04.png",
+      "impact_05.png",
+      "impact_06.png"
+     ],
+     "size": [
+      512,
+      512
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "screen_target",
+     "unique_frames": 7,
+     "duration_s_preview": 0.2916666666666667,
+     "bbox_nonempty": 7
+    },
+    "dissipate": {
+     "frame_count": 8,
+     "frames": [
+      "dissipate_00.png",
+      "dissipate_01.png",
+      "dissipate_02.png",
+      "dissipate_03.png",
+      "dissipate_04.png",
+      "dissipate_05.png",
+      "dissipate_06.png",
+      "dissipate_07.png"
+     ],
+     "size": [
+      1024,
+      1024
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "ground_center",
+     "unique_frames": 8,
+     "duration_s_preview": 0.3333333333333333,
+     "bbox_nonempty": 7
+    }
+   },
+   "total_frames": 28
+  },
+  {
+   "classId": "ranger",
+   "skillId": "multi",
+   "name": "散射箭",
+   "registry_anchor": "target",
+   "registry_duration_s": 1.15,
+   "source_space": "screen_facing",
+   "center_anchor_normalized": [
+    0.5,
+    0.5
+   ],
+   "forward_axis": "+X",
+   "fps_preview": 24,
+   "hit_frame_preview": 13,
+   "hit_trigger": "authoritative existing skill hit event; preview timing not gameplay timing",
+   "phases": {
+    "windup": {
+     "frame_count": 5,
+     "frames": [
+      "windup_00.png",
+      "windup_01.png",
+      "windup_02.png",
+      "windup_03.png",
+      "windup_04.png"
+     ],
+     "size": [
+      512,
+      512
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "screen_facing",
+     "unique_frames": 5,
+     "duration_s_preview": 0.20833333333333334,
+     "bbox_nonempty": 5
+    },
+    "release": {
+     "frame_count": 8,
+     "frames": [
+      "release_00.png",
+      "release_01.png",
+      "release_02.png",
+      "release_03.png",
+      "release_04.png",
+      "release_05.png",
+      "release_06.png",
+      "release_07.png"
+     ],
+     "size": [
+      512,
+      512
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "screen_facing",
+     "unique_frames": 8,
+     "duration_s_preview": 0.3333333333333333,
+     "bbox_nonempty": 8
+    },
+    "impact": {
+     "frame_count": 7,
+     "frames": [
+      "impact_00.png",
+      "impact_01.png",
+      "impact_02.png",
+      "impact_03.png",
+      "impact_04.png",
+      "impact_05.png",
+      "impact_06.png"
+     ],
+     "size": [
+      512,
+      512
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "screen_target",
+     "unique_frames": 7,
+     "duration_s_preview": 0.2916666666666667,
+     "bbox_nonempty": 7
+    },
+    "dissipate": {
+     "frame_count": 8,
+     "frames": [
+      "dissipate_00.png",
+      "dissipate_01.png",
+      "dissipate_02.png",
+      "dissipate_03.png",
+      "dissipate_04.png",
+      "dissipate_05.png",
+      "dissipate_06.png",
+      "dissipate_07.png"
+     ],
+     "size": [
+      512,
+      512
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "screen_facing",
+     "unique_frames": 8,
+     "duration_s_preview": 0.3333333333333333,
+     "bbox_nonempty": 7
+    }
+   },
+   "total_frames": 28
+  },
+  {
+   "classId": "ranger",
+   "skillId": "trap",
+   "name": "雷鳴陣",
+   "registry_anchor": "target",
+   "registry_duration_s": 0.95,
+   "source_space": "ground_center",
+   "center_anchor_normalized": [
+    0.5,
+    0.5
+   ],
+   "forward_axis": "+X",
+   "fps_preview": 24,
+   "hit_frame_preview": 11,
+   "hit_trigger": "authoritative existing skill hit event; preview timing not gameplay timing",
+   "phases": {
+    "windup": {
+     "frame_count": 4,
+     "frames": [
+      "windup_00.png",
+      "windup_01.png",
+      "windup_02.png",
+      "windup_03.png"
+     ],
+     "size": [
+      1024,
+      1024
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "ground_center",
+     "unique_frames": 4,
+     "duration_s_preview": 0.16666666666666666,
+     "bbox_nonempty": 4
+    },
+    "release": {
+     "frame_count": 7,
+     "frames": [
+      "release_00.png",
+      "release_01.png",
+      "release_02.png",
+      "release_03.png",
+      "release_04.png",
+      "release_05.png",
+      "release_06.png"
+     ],
+     "size": [
+      1024,
+      1024
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "ground_center",
+     "unique_frames": 7,
+     "duration_s_preview": 0.2916666666666667,
+     "bbox_nonempty": 7
+    },
+    "impact": {
+     "frame_count": 6,
+     "frames": [
+      "impact_00.png",
+      "impact_01.png",
+      "impact_02.png",
+      "impact_03.png",
+      "impact_04.png",
+      "impact_05.png"
+     ],
+     "size": [
+      512,
+      512
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "screen_target",
+     "unique_frames": 6,
+     "duration_s_preview": 0.25,
+     "bbox_nonempty": 6
+    },
+    "dissipate": {
+     "frame_count": 6,
+     "frames": [
+      "dissipate_00.png",
+      "dissipate_01.png",
+      "dissipate_02.png",
+      "dissipate_03.png",
+      "dissipate_04.png",
+      "dissipate_05.png"
+     ],
+     "size": [
+      1024,
+      1024
+     ],
+     "anchor": [
+      0.5,
+      0.5
+     ],
+     "space": "ground_center",
+     "unique_frames": 6,
+     "duration_s_preview": 0.25,
+     "bbox_nonempty": 5
+    }
+   },
+   "total_frames": 23
+  }
+ ],
+ "integration": "Packed into vfx-<class>-<skill>.webp sheets (8 cols x 4 phase rows) by scripts/pack-vfx-sheets.py; ground art iso-projected in engine, projectile flies caster->target, powerSaver degrades to registry sigil. Original procedural art for this project, no third-party assets."
+}
