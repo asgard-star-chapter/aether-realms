@@ -3596,14 +3596,21 @@ test('GPT male paladin 240 trial fitting opt-in QA (v3715)', () => {
 });
 
 test('trial toggle in appearance panel + gate fix (v3716)', () => {
-  assert.match(index, /APP_RES_VERSION = 3716/);
+  assert.ok(Number(index.match(/APP_RES_VERSION = (\d+)/)[1]) >= 3716);
   assert.equal((index.match(/ccMale240OnBtn/g) || []).length, 2); // button + listener only
   const btnAt = index.indexOf('id="ccMale240OnBtn"');
   assert.ok(btnAt > index.indexOf('function openAppearanceModal')); // in appearance modal, not auction
   assert.ok(btnAt < index.indexOf('id="ccSaveBtn"'));
   assert.match(index, /if \(male240TrialOn\(\) && clsId === 'vanguard'/); // flag parsed first
-  assert.match(index, /'#b8d4f0', '#e2e8f0', '#cbd5e1'/); // silver-blue default look
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3716);
-  assert.equal(cl.entries[0].category, '錯誤修復');
+  assert.ok(cl.latestVersion >= 3716);
+  assert.equal(cl.entries.find((e) => e.version === 3716).category, '錯誤修復');
+});
+
+test('trial opt-in overrides hair colour gate (v3717)', () => {
+  assert.match(index, /APP_RES_VERSION = 3717/);
+  assert.match(index, /const _defaultLook = !_hairStyle \|\| _hairStyle === 'bow' \|\| _hairStyle === 'short';/);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3717);
+  assert.equal(cl.entries[0].version, 3717);
 });
