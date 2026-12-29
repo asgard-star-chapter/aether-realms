@@ -1630,10 +1630,10 @@ test('publicState movement fields not comment-swallowed (v3374)', () => {
 });
 
 test('remote action/emote sync actually sent (v3375-v3377)', () => {
-  assert.match(index, /function sendPlayerAction\(kind, color, emote, skillId\)/);
+  assert.match(index, /function sendPlayerAction\(kind, color, emote, skillId, target\)/); // v3711
   assert.match(index, /sendPlayerAction\('swing'\)/);
-  assert.match(index, /sendPlayerAction\('cast', player\.castColor, '', sk\.id\)/);
-  assert.match(index, /sendPlayerAction\('cast', sk\.color, '', sk\.id\)/);
+  assert.match(index, /sendPlayerAction\('cast', player\.castColor, '', sk\.id, t \? \{ gx: t\.gx, gy: t\.gy \} : null\)/); // v3711 target coords
+  assert.match(index, /sendPlayerAction\('cast', sk\.color, '', sk\.id, t \? \{ gx: t\.gx, gy: t\.gy \} : null\)/); // v3711
   assert.match(index, /sendPlayerAction\('emote'/);
   assert.match(index, /msg\.kind === 'emote'/);
   assert.match(index, /guildName: data\.guildName \|\| ''/);
@@ -2727,9 +2727,9 @@ test('126 skill signature FX profiles + skillId sync (v3674)', () => {
   assert.match(index, /spawnSkillSignature\(sk\.id, _selfAnchor \|\| \(_vfx && _vfx\.anchor !== 'target'\)/); // normal cast hook v3692
   assert.match(index, /spawnSkillSignature\(sk\.id, cx, cy/); // magic cast hook
   assert.match(index, /kind === 'sigil'/); // renderer
-  assert.match(index, /sendPlayerAction\('cast', player\.castColor, '', sk\.id\)/);
-  assert.match(index, /sendPlayerAction\('cast', sk\.color, '', sk\.id\)/);
-  assert.match(index, /spawnSkillSignature\(msg\.skillId, rp\.gx, rp\.gy/); // remote replay
+  assert.match(index, /sendPlayerAction\('cast', player\.castColor, '', sk\.id, t \? \{ gx: t\.gx, gy: t\.gy \} : null\)/); // v3711 target coords
+  assert.match(index, /sendPlayerAction\('cast', sk\.color, '', sk\.id, t \? \{ gx: t\.gx, gy: t\.gy \} : null\)/); // v3711
+  assert.match(index, /spawnSkillSignature\(msg\.skillId, _gx, _gy/); // remote replay at target (v3711)
   const server = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(server, /skillId = kind === 'cast' && \/\^\[a-z0-9_\]\{1,24\}\$\//); // server whitelist
   assert.match(server, /playerAction', id, kind, color, emote, skillId/);
@@ -3485,7 +3485,7 @@ test('hit/atkSpd display split with atkSpd breakdown (v3709)', () => {
 });
 
 test('paladin male slice iteration 2: hair plates/face texture/armor ornament, not enabled (v3710)', () => {
-  assert.match(index, /APP_RES_VERSION = 3710/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   const fs = require('fs'), path = require('path');
   const man = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
   assert.equal(man.maleSlice.version, 3710);
@@ -3503,7 +3503,34 @@ test('paladin male slice iteration 2: hair plates/face texture/armor ornament, n
   const audit = fs.readFileSync(path.join(__dirname, '..', 'docs/paladin-240-remake-audit.md'), 'utf8');
   assert.match(audit, /男角垂直切片迭代2（v3710/);
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3710);
-  assert.equal(cl.entries[0].version, 3710);
-  assert.equal(cl.entries[0].category, '遊戲優化');
+  assert.ok(cl.latestVersion >= 3710);
+  assert.equal(cl.entries.find((e) => e.version === 3710).category, '遊戲優化');
+});
+
+test('mage/ranger VFX four skills + remote cast target replay (v3711)', () => {
+  assert.match(index, /APP_RES_VERSION = 3711/);
+  // four sheets registered with distinct spaces/sizes
+  assert.match(index, /bolt:\s+\{ src: 'vfx-mage-bolt\.webp\?v=3692',\s+cell: 320, space: 'screen_facing'/);
+  assert.match(index, /frost:\s+\{ src: 'vfx-mage-frost\.webp\?v=3692',\s+cell: 384, space: 'ground_center'/);
+  assert.match(index, /multi:\s+\{ src: 'vfx-ranger-multi\.webp\?v=3692',\s+cell: 320, space: 'screen_facing'/);
+  assert.match(index, /trap:\s+\{ src: 'vfx-ranger-trap\.webp\?v=3692',\s+cell: 384, space: 'ground_center'/);
+  // cast sends target coords (normal skill + ultimate)
+  assert.match(index, /sendPlayerAction\('cast', player\.castColor, '', sk\.id, t \? \{ gx: t\.gx, gy: t\.gy \} : null\)/);
+  assert.match(index, /sendPlayerAction\('cast', sk\.color, '', sk\.id, t \? \{ gx: t\.gx, gy: t\.gy \} : null\)/);
+  assert.match(index, /function sendPlayerAction\(kind, color, emote, skillId, target\)/);
+  assert.match(index, /skillId: skillId \|\| '', tx: _tx, ty: _ty/);
+  // receiver replays target-anchored skills at tx/ty with caster->target angle, self skills stay at caster
+  assert.match(index, /msg\.skillId === 'cleave' \|\| msg\.skillId === 'whirl'/);
+  assert.match(index, /_e\.anchor === 'target'/);
+  assert.match(index, /Math\.hypot\(msg\.tx - rp\.gx, msg\.ty - rp\.gy\) <= 14/);
+  assert.match(index, /spawnSkillSignature\(msg\.skillId, _gx, _gy, 1, \{ angle: _ang, fromGx: rp\.gx, fromGy: rp\.gy \}\)/);
+  // server validates/clamps tx/ty, cast only
+  assert.match(server, /const _clampT = v =>/);
+  assert.match(server, /Math\.max\(-20, Math\.min\(220,/);
+  assert.match(server, /const tx = kind === 'cast' \? _clampT\(msg\.tx\) : null;/);
+  assert.match(server, /broadcastRoom\(p\.roomKey, \{ type: 'playerAction', id, kind, color, emote, skillId, tx, ty \}, id\);/);
+  const cl = JSON.parse(read('changelog.json'));
+  assert.equal(cl.latestVersion, 3711);
+  assert.equal(cl.entries[0].version, 3711);
+  assert.equal(cl.entries[0].category, '錯誤修復');
 });
