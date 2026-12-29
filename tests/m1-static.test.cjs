@@ -1055,7 +1055,7 @@ test('movement authority + save migration + guide (v3238-v3241)', () => {
 });
 test('face layer + perf caps + bag tab persistence (v3242-v3244)', () => {
   assert.match(index, /face layer: eyes in eyeColor/);
-  assert.match(index, /floatTexts\.length > 36/); // v3662 tighter cap
+  assert.match(index, /floatTexts\.length > _cap/); // v3662 tighter cap
   assert.match(index, /mm-main/);
   assert.match(index, /openInventoryModal\(bagTab\)/);
   assert.match(index, /APP_RES_VERSION = 366\d/);
@@ -2632,18 +2632,18 @@ test('landscape HUD declutter + damage merge (v3662)', () => {
   assert.match(index, /\.quest-body \{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/);
   assert.match(index, /#sideQuestMini, \.quest-nav-pill \{ display: none !important; \}/);
   assert.match(index, /\.bd-btn \{ height: 34px !important; \}/);
-  assert.match(index, /const _toastMax = \(window\.innerHeight <= 600/);
+  assert.match(index, /const _toastMax = \(window\.innerWidth > window\.innerHeight/);
   // damage numbers: clamped size, rapid same-anchor numeric hits merged with count, capped
-  assert.match(index, /Math\.max\(10, Math\.min\(17, size === true \? 15/); // v3663
+  assert.match(index, /Math\.max\(9, Math\.min\(_maxSz, size === true \? 15/); // v3663
   assert.match(index, /hit\.amt \+= amt; hit\.hits\+\+/);
-  assert.match(index, /while \(floatTexts\.length > 36\)/);
+  assert.match(index, /while \(floatTexts\.length > _cap\)/);
   assert.match(index, /const isCritTxt = ft\.size >= 16\.5/);
 });
 
 test('very-short landscape HUD + merge fixes (v3666)', () => {
   assert.match(index, /@media \(orientation: landscape\) and \(max-height: 450px\)/);
   assert.match(index, /#questMinBtn \{ min-width: 30px; min-height: 24px/);
-  assert.match(index, /window\.innerHeight <= 450\).*short-landscape default collapsed/);
+  assert.match(index, /phone landscape always starts collapsed/);
   assert.match(index, /#rightRail button \{ width: 32px !important/);
   assert.match(index, /merged toast extends dwell/);
   assert.match(index, /clearTimeout\(prev\.timer\)/);
@@ -2656,7 +2656,7 @@ test('readable night + monster nameplate declutter (v3663)', () => {
   assert.match(index, /rgba\(38,54,112,0\.27\)/); // night tint lightened from 0.50
   assert.match(index, /rgba\(10,16,52,0\.16\)/); // vignette lightened from 0.42
   assert.doesNotMatch(index, /rgba\(24,38,96,0\.50\)/);
-  assert.match(index, /const _showPlate = m\.isBoss \|\| m\.hp < m\.maxHp/);
+  assert.match(index, /const _showPlate = m\.isBoss \|\| \(_shortLandPlate/);
   assert.doesNotMatch(index, /spawnFloat\([^)]*, true\)/);
 });
 
@@ -2698,5 +2698,24 @@ test('aura white blocks gone + readable hexagram (v3667)', () => {
   assert.match(fn, /hexagram\(RX \* 0\.90, -t \* 0\.38, lite \? 3 : 5\.4/); // thicker main star
   assert.match(fn, /hexagram\(RX \* 0\.54, t \* 0\.85/); // inner counter-spin kept
   assert.match(fn, /const RX = \(lite \? 68 : 96\)/); // size kept
-  assert.match(index, /APP_RES_VERSION = 3667/);
+  assert.match(index, /APP_RES_VERSION = 366\d/);
+});
+
+test('phone-landscape HUD declutter round 3 (v3668)', () => {
+  assert.match(index, /APP_RES_VERSION = 3668/);
+  // damage floats: smaller cap, wider/longer merge, lower cap, lane spread
+  assert.match(index, /const _maxSz = _shortLand \? 13 : 17/);
+  assert.match(index, /const _mergeWin = _shortLand \? 0\.62 : 0\.38/);
+  assert.match(index, /const _mergeR = _shortLand \? 58 : 30/);
+  assert.match(index, /const _cap = _shortLand \? 18 : 36/);
+  assert.match(index, /_laneDx = _shortLand \? \[-44, -26, -9, 9, 26, 44\]/);
+  assert.match(index, /const isCritTxt = ft\.size >= 16\.5 \|\| !!ft\.crit/);
+  // quest card always starts collapsed on phone landscape + rotate-in collapse
+  assert.match(index, /apply\(_isShortLand\(\) \? true/);
+  assert.match(index, /rotating into phone landscape collapses quest card/);
+  // target bar narrower at top edge, single toast, fewer nameplates
+  assert.match(index, /#targetBarWrap \{ top: calc\(6px \+ env\(safe-area-inset-top, 0px\)\) !important; left: 57% !important; width: min\(176px, 30vw\)/);
+  assert.match(index, /phone landscape single toast/);
+  assert.match(index, /_plateDist <= 3\.2/);
+  assert.match(index, /m\.hp < m\.maxHp && _plateDist <= 6\.5/);
 });
