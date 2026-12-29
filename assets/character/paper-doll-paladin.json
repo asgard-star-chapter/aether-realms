@@ -2,20 +2,28 @@
  "animation": {
   "actions": {
    "attack": {
+    "action": "paladin_attack",
     "frames": 6,
-    "status": "pending"
+    "note": "windup raise -> overhead hold -> chop start -> hit frame 4 (sword forward-down diagonal, lunge) -> follow-through -> recover; sword tip min z > 0 all frames",
+    "status": "done"
    },
    "cast": {
+    "action": "paladin_cast",
     "frames": 3,
-    "status": "pending"
+    "note": "sword raised skyward -> charged stance (head up, shield arm out) -> forward thrust release lunge",
+    "status": "done"
    },
    "death": {
+    "action": "paladin_death",
     "frames": 6,
-    "status": "pending"
+    "note": "stagger -> knees buckle -> right-knee kneel, head bowed -> backward collapse -> nearly down -> lying flat on back, head turned aside, static final frame",
+    "status": "done"
    },
    "hurt": {
+    "action": "paladin_hurt",
     "frames": 3,
-    "status": "pending"
+    "note": "backward recoil with arms flung out -> shield-guard crouch -> recover",
+    "status": "done"
    },
    "idle": {
     "action": "paladin_idle",
@@ -30,35 +38,148 @@
     "status": "done"
    }
   },
-  "blend": "paladin-paperdoll.blend (actions paladin_idle / paladin_walk, fake user)",
-  "footGroundSnap": "per-frame hips dz so lowest sabaton vertex z=0 (no penetration/drift); walk bob from leg spread: contact hipsDz -0.0224, passing -0.0061",
+  "blend": "paladin-paperdoll.blend (actions paladin_idle / paladin_walk / paladin_attack / paladin_hurt / paladin_cast / paladin_death, fake user)",
+  "footGroundSnap": "per-frame hips dz so ground anchor z=0 (no penetration/drift): standing frames anchor on lowest sabaton/base-foot vertex; death kneel/fall frames (death-3..6) anchor on whole-body (incl. equipment) lowest vertex",
   "proof": {
    "allNonEmpty": true,
+   "attackSwordTipMinZ": [
+    1.9933,
+    2.0891,
+    1.7534,
+    0.8657,
+    0.3002,
+    0.3309
+   ],
+   "bodyMinZ": {
+    "attack-1": -0.0,
+    "attack-2": 0.0,
+    "attack-3": -0.0,
+    "attack-4": 0.0,
+    "attack-5": 0.0,
+    "attack-6": -0.0,
+    "cast-1": -0.0,
+    "cast-2": 0.0,
+    "cast-3": 0.0,
+    "death-1": -0.0,
+    "death-2": 0.0,
+    "death-3": 0.0,
+    "death-4": 0.0,
+    "death-5": -0.0,
+    "death-6": 0.0,
+    "hurt-1": 0.0,
+    "hurt-2": -0.0,
+    "hurt-3": 0.0,
+    "idle-1": 0.0,
+    "idle-2": 0.0,
+    "idle-3": 0.0,
+    "idle-4": 0.0,
+    "walk-1": -0.0,
+    "walk-2": -0.0,
+    "walk-3": -0.0,
+    "walk-4": -0.0,
+    "walk-5": -0.0,
+    "walk-6": -0.0,
+    "walk-7": -0.0,
+    "walk-8": -0.0
+   },
+   "combatSheet": "paladin-anim-combat.png (2304x1712, attack 6 + hurt 3 + cast 3 + death 6 labelled)",
    "eightDirectionSheet": "paladin-anim-walk-8dir.png (1536x1160, walk frame 3/8, camera azimuth labelled)",
    "footMinZ": {
-    "idle-1": [
+    "attack-1": [
+     0.0422,
+     0.0008
+    ],
+    "attack-2": [
+     0.0288,
+     0.0012
+    ],
+    "attack-3": [
+     0.0271,
+     0.0009
+    ],
+    "attack-4": [
+     0.0074,
+     0.0012
+    ],
+    "attack-5": [
+     0.0278,
+     0.0012
+    ],
+    "attack-6": [
+     0.0163,
+     0.0008
+    ],
+    "cast-1": [
+     0.0192,
+     0.0005
+    ],
+    "cast-2": [
+     0.0385,
+     0.0008
+    ],
+    "cast-3": [
+     0.017,
+     0.0012
+    ],
+    "death-1": [
+     0.0763,
+     0.0023
+    ],
+    "death-2": [
+     0.0764,
+     0.0025
+    ],
+    "death-3": [
+     0.0444,
+     0.001
+    ],
+    "death-4": [
      0.0,
-     0.0007
+     0.1639
+    ],
+    "death-5": [
+     -0.0,
+     0.1881
+    ],
+    "death-6": [
+     0.1245,
+     0.0703
+    ],
+    "hurt-1": [
+     0.0689,
+     0.0018
+    ],
+    "hurt-2": [
+     0.057,
+     0.0012
+    ],
+    "hurt-3": [
+     0.0163,
+     0.0012
+    ],
+    "idle-1": [
+     0.0004,
+     0.0011
     ],
     "idle-2": [
-     0.001,
-     0.0
+     0.0014,
+     0.0004
     ],
     "idle-3": [
-     0.0007,
-     0.0
+     0.0011,
+     0.0004
     ],
     "idle-4": [
-     0.0,
-     0.001
+     0.0004,
+     0.0014
     ],
     "walk-1": [
      0.0202,
      -0.0
     ],
     "walk-2": [
-     0.0,
-     0.0268
+     0.0009,
+     0.0277
     ],
     "walk-3": [
      -0.0,
@@ -73,8 +194,8 @@
      0.0202
     ],
     "walk-6": [
-     0.0268,
-     0.0
+     0.0277,
+     0.0009
     ],
     "walk-7": [
      0.041,
@@ -86,31 +207,112 @@
     ]
    },
    "frameSha256Prefix": {
-    "idle-1": "632d32ff54b8c899",
-    "idle-2": "e8a31fbee3e7401d",
-    "idle-3": "ad3afd1b70cebb47",
-    "idle-4": "d504bf125eea54a1",
-    "walk-1": "c5a1ce836f2a3815",
-    "walk-2": "b4452fd113624aca",
-    "walk-3": "f725d133dfc525b8",
-    "walk-4": "afd3f36fb5567d83",
-    "walk-5": "f7ddc9c9b3b314e7",
-    "walk-6": "785cf934416261a7",
-    "walk-7": "0862cf32433d3152",
-    "walk-8": "1b44e5b3bfba8ad7"
+    "attack-1": "9da179348f1fbb6b",
+    "attack-2": "698d37aec43a22f5",
+    "attack-3": "4b97e5baef9d9178",
+    "attack-4": "02772e2bf45fe776",
+    "attack-5": "966fbc419a819006",
+    "attack-6": "c09d0de10fe09f2e",
+    "cast-1": "9305c7ed92f8a7aa",
+    "cast-2": "cbc070a0b2607217",
+    "cast-3": "9a27ade9cf8a4f9a",
+    "death-1": "1bd00247c7318fc7",
+    "death-2": "c3f69e36bf01c534",
+    "death-3": "9743792b2ad0f4ad",
+    "death-4": "95b40e58453c4df9",
+    "death-5": "12350ea06bb7a82c",
+    "death-6": "cc608c685f28f789",
+    "hurt-1": "a06919a4965309c4",
+    "hurt-2": "ccb168e0dceae191",
+    "hurt-3": "0523d48a25ef4bfa",
+    "idle-1": "16deb580064cbc8e",
+    "idle-2": "5200942a8c6e1190",
+    "idle-3": "ab552b22dfd0512d",
+    "idle-4": "3519c6a52d8fd62f",
+    "walk-1": "840ca05b96e4c938",
+    "walk-2": "c8629ec0ef82a20d",
+    "walk-3": "c616eaab254785de",
+    "walk-4": "786c2f3b39df1798",
+    "walk-5": "c671c59eb55cffcc",
+    "walk-6": "3e043dc6813b199b",
+    "walk-7": "b19a65eb5fb13a63",
+    "walk-8": "f53ba2f93fa711d1"
+   },
+   "groundAnchorZ": {
+    "attack-1": -0.0,
+    "attack-2": 0.0,
+    "attack-3": -0.0,
+    "attack-4": 0.0,
+    "attack-5": 0.0,
+    "attack-6": -0.0,
+    "cast-1": -0.0,
+    "cast-2": 0.0,
+    "cast-3": 0.0,
+    "death-1": -0.0,
+    "death-2": 0.0,
+    "death-3": 0.0,
+    "death-4": 0.0,
+    "death-5": -0.0,
+    "death-6": 0.0,
+    "hurt-1": 0.0,
+    "hurt-2": -0.0,
+    "hurt-3": 0.0,
+    "idle-1": 0.0,
+    "idle-2": 0.0,
+    "idle-3": 0.0,
+    "idle-4": 0.0,
+    "walk-1": -0.0,
+    "walk-2": -0.0,
+    "walk-3": -0.0,
+    "walk-4": -0.0,
+    "walk-5": -0.0,
+    "walk-6": -0.0,
+    "walk-7": -0.0,
+    "walk-8": -0.0
+   },
+   "groundMode": {
+    "attack-1": "foot",
+    "attack-2": "foot",
+    "attack-3": "foot",
+    "attack-4": "foot",
+    "attack-5": "foot",
+    "attack-6": "foot",
+    "cast-1": "foot",
+    "cast-2": "foot",
+    "cast-3": "foot",
+    "death-1": "foot",
+    "death-2": "foot",
+    "death-3": "body",
+    "death-4": "body",
+    "death-5": "body",
+    "death-6": "body",
+    "hurt-1": "foot",
+    "hurt-2": "foot",
+    "hurt-3": "foot",
+    "idle-1": "foot",
+    "idle-2": "foot",
+    "idle-3": "foot",
+    "idle-4": "foot",
+    "walk-1": "foot",
+    "walk-2": "foot",
+    "walk-3": "foot",
+    "walk-4": "foot",
+    "walk-5": "foot",
+    "walk-6": "foot",
+    "walk-7": "foot",
+    "walk-8": "foot"
    },
    "southSheet": "paladin-anim-idle-walk.png (1536x1712, idle 4 + walk 8 labelled)",
-   "uniqueHashes": "12/12",
-   "visuallyChecked": "2026-12-29: leg alternation/arm swing/bob readable south + 8 directions, equipment follows bones, idle breathing subtle but distinct per frame"
+   "uniqueHashes": "30/30",
+   "visuallyChecked": "2026-12-29: attack windup/chop/hit/follow-through, hurt recoil/shield-guard, cast raise/charge/thrust and death stagger/kneel/collapse/lying-flat all readable south-facing, equipment follows bones, death final frame lying on ground without penetration or leaving frame"
   },
   "rig": "20-bone paladin_armature, programmatic world-axis keyframes, full PD layers follow",
   "script": "scripts/build-paladin-animation.py",
-  "status": "idle/walk keyframed and render-verified; attack/hurt/cast/death pending"
+  "status": "all six actions (idle/walk/attack/hurt/cast/death, 30 frames/direction) keyframed and render-verified; 240-frame atlas render/pack still pending"
  },
  "atlas240": {
   "pending": [
-   "keyframe animation for attack/hurt/cast/death on the 20-bone rig (idle/walk done v3686)",
-   "render 240 unique frames (30 per direction) with the fixed oblique ortho camera",
+   "render 240 unique frames (30 per direction) with the fixed oblique ortho camera (south 30 keyframes done v3686 idle/walk + v3687 attack/hurt/cast/death)",
    "pack atlas + wire class atlas loading to the 240 layout",
    "cape secondary motion and hair variants per paper-doll layer",
    "repeat paper-doll layers + animation for the other 8 classes"
@@ -243,11 +445,11 @@
  },
  "renderCommand": "blender-softwaregl -b --python scripts/build-paladin-animation.py -- render && python3 scripts/build-paladin-animation.py compose",
  "renderScript": "scripts/build-paladin-paperdoll.py",
- "status": "paper-doll equipment layers + idle/walk keyframe animation built and render-verified; attack/hurt/cast/death and 240-frame atlas pack NOT done yet",
+ "status": "paper-doll equipment layers + all six keyframe actions (30 frames/direction) built and render-verified; 240-frame atlas render/pack NOT done yet, game still uses 168-frame atlas",
  "verification": {
   "eightDirectionSheet": "paladin-paperdoll-8dir.png (1536x1160, full equipment, camera azimuth labelled)",
   "layerSheet": "paladin-paperdoll-layers.png (1536x608, base / +armor+cape / +helm / +sword+shield)",
   "visuallyChecked": "2026-12-29: character readable in all 8 directions, equipment in correct positions, layers toggle independently"
  },
- "version": 3686
+ "version": 3687
 }
