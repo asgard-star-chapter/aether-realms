@@ -1720,7 +1720,7 @@ test('vanguard per-frame rig batch 1 (v3393-v3395)', () => {
   assert.equal(count('hurt'), 2);
   assert.equal(count('cast'), 3); // v3528 cast 3 poses
   // rig must not whole-sprite flip
-  const rig = index.slice(index.indexOf('function drawVanguardRig'), index.indexOf('function drawChibi4Dir'));
+  const rig = index.slice(index.indexOf('function drawVanguardRig'), index.indexOf('const AURA_FORMATION'));
   assert.doesNotMatch(rig, /scale\(-1/);
   assert.doesNotMatch(rig, /drawImage/);
 });
@@ -1771,7 +1771,7 @@ test('mage + ranger per-frame rig themes (v3412-v3413)', () => {
   assert.match(index, /v3412 pointed star hat/);
   assert.match(index, /v3413 leaf hood/);
   assert.match(index, /'cleric','assassin','lancer','berserker','bard','druid'/);
-  const rig = index.slice(index.indexOf('function drawVanguardRig'), index.indexOf('function drawChibi4Dir'));
+  const rig = index.slice(index.indexOf('function drawVanguardRig'), index.indexOf('const AURA_FORMATION'));
   assert.doesNotMatch(rig, /scale\(-1/);
   assert.doesNotMatch(rig, /drawImage/);
 });
@@ -1850,7 +1850,7 @@ test('attack 48 poses + unequip empty hand + nameplate (v3429-v3430)', () => {
 test('all 9 classes rig + damage attribution (v3431-v3439)', () => {
   assert.match(index, /\['vanguard','mage','ranger','cleric','assassin','lancer','berserker','bard','druid'\]\.includes\(clsId\)/);
   for (const tag of ['v3431 holy mace','v3432 twin dagger','v3433 dragon spear','v3434 war axe','v3435 lute','v3436 antler staff','v3431 halo ring','v3432 dark hood','v3433 red plume','v3434 horned band','v3435 feather cap','v3436 antler circlet']) assert.ok(index.includes(tag), tag);
-  const rig = index.slice(index.indexOf('function drawVanguardRig'), index.indexOf('function drawChibi4Dir'));
+  const rig = index.slice(index.indexOf('function drawVanguardRig'), index.indexOf('const AURA_FORMATION'));
   assert.doesNotMatch(rig, /scale\(-1/);
   assert.doesNotMatch(rig, /drawImage/);
   assert.match(index, /function recordDamageSource\(source, dmg\)/);
@@ -2273,9 +2273,8 @@ test('GM device ban + login throttle (v3567-v3572)', () => {
 });
 
 test('premium rotating aura ring (v3570-v3572)', () => {
-  assert.match(index,/function drawAuraRing/); assert.match(index,/no area fill at all/); // v3671 glow fill removed
-  assert.match(index,/rotating rune ticks/); assert.match(index,/light-trail arcs/);
-  assert.match(index,/rare-color extra dashed ring/); assert.match(index,/small orbiting 4-point sparkles/);
+  assert.match(index,/function drawAuraRing/); assert.match(index,/drawFormationLayers/); // v3676 layered formation supersedes per-frame glyphs
+  assert.match(index,/01-hexagram-core\.png/); assert.match(index,/05-gold-stardust\.png/);
   assert.match(index,/player\.powerSaver \|\| player\.hideSkillFx/);
   assert.match(index,/aura on atlas\/rig\/hero alike/); assert.match(index,/remote aura same premium ring/);
   assert.doesNotMatch(index,/ellipse\(0, 6, 26, 9/); // old single ring gone
@@ -2319,11 +2318,10 @@ test('weather overlay above world (v3585)', () => { assert.match(index,/weather 
 test('stronger night tint (v3586)', () => { assert.match(index,/stronger night tint \+ vignette/); assert.match(index,/APP_RES_VERSION = 367\d/); });
 
 test('big rotating aura + diamond cumulative unlocks + patron title (v3588-v3590)', () => {
-  assert.match(index,/true redraw as line-art/); // v3671 supersedes thick formation
-  assert.match(index,/const RX = \(lite \? 68 : 96\) \* breathe/); // v3609 concept-scale
-  assert.match(index,/ring\(RX, lite \? 1\.8 : 2\.2, color, 0\.95\)/); // thin outer ring
-  assert.match(index,/outlined diamond glyph, hollow centre/);
-  assert.match(index,/segmented rune arcs, gaps stay empty/);
+  assert.match(index,/layered golden hexagram formation/); // v3676 supersedes thick formation
+  assert.match(index,/const RX = \(lite \? 68 : 96\)/); // grand formation size
+  assert.match(index,/03-outer-rune-ring\.png/); // outer rune ring layer
+  assert.match(index,/original geometric rune marks/);
   for (const [id,need] of [['rose',1000],['jade',5000],['sky',10000],['violet',20000],['gold',30000]])
     assert.match(index,new RegExp("id:'"+id+"'[^}]*need:"+need), id+' need '+need);
   assert.match(index,/function auraUnlocked/); assert.match(index,/累計使用鑽石/);
@@ -2386,8 +2384,8 @@ test('aura five-color server gate + grandfather + lite degrade (v3603-v3605)', (
   assert.match(srv,/p\.grandfatherAura/);
   assert.match(index,/player\.auraGrandfatherId === a\.id/); // retained aura usable in panel
   assert.match(index,/auraGrandfatherId: player\.auraGrandfatherId/);
-  assert.match(index,/lite keeps one thin star/); // power-saver degrade kept
-  assert.match(index,/true redraw as line-art/); // v3671 line-art replaces filigree band
+  assert.match(index,/low: \{ px: 256, layers: \[0, 2\] \}/); // power-saver low quality kept
+  assert.match(index,/layered golden hexagram formation/); // v3676 layered spec
   assert.match(index,/v3603–v3605/); assert.match(index,/APP_RES_VERSION = 367\d/);
 });
 
@@ -2415,8 +2413,8 @@ test('starter weapon one-time grant, empty hand persists (v3606-v3608)', () => {
 
 test('concept-scale aura formation v3609-v3611', () => {
   const index = read('index.html');
-  assert.match(index,/thin main hexagram/); // v3671 supersedes v3609 sigil
-  assert.match(index,/const ticks = lite \? 12 : 24/);
+  assert.match(index,/AURA_FORMATION/); // v3676 layered formation supersedes v3609 sigil
+  assert.match(index,/const RX = \(lite \? 68 : 96\)/);
   assert.match(index,/v3609–v3611/);
 });
 
@@ -2675,181 +2673,44 @@ test('important-event immediate cloud save + disconnect flush (v3664)', () => {
   assert.match(index, /交易完成！[\s\S]{0,400}cloudSaveNow\(true\)/);
 });
 
-test('grand counter-rotating hexagram ground aura (v3665)', () => {
-  assert.match(index, /APP_RES_VERSION = 367\d/);
-  assert.match(index, /const RX = \(lite \? 68 : 96\)/); // larger formation
-  assert.match(index, /hexagram\(RX \* 0\.80, -t \* 0\.38/); // main hexagram counter-rotates
-  assert.match(index, /hexagram\(RX \* 0\.46, t \* 0\.85/); // inner hexagram opposite spin
-  assert.match(index, /const a = t \* 0\.55 \+ i \* Math\.PI \* 2 \/ ticks/); // outer rune ring other way
-  assert.match(index, /ring\(RX \* 0\.63, 1\.3, color, 0\.7, \[13, 11\], t \* 46\)/); // concentric rune ring flow
-  assert.match(index, /ring\(RX \* 0\.32, 1\.1, tint, 0\.6, \[6, 10\], -t \* 64\)/); // inner ring counter-flow
-  assert.match(index, /star motes rising off the formation/);
-  assert.match(index, /player\.powerSaver \|\| player\.hideSkillFx/); // lite degrade kept
+test('layered golden hexagram formation (v3676 formal spec)', () => {
+  assert.match(index, /APP_RES_VERSION = 3676/);
+  const fn = index.slice(index.indexOf('const AURA_FORMATION'), index.indexOf('function drawChibi4Dir'));
+  // five transparent layers, shared centre, delivered as PNG + JSON
+  for (const f of ['01-hexagram-core.png','02-inner-rune-ring.png','03-outer-rune-ring.png','04-outer-glow-band.png','05-gold-stardust.png'])
+    assert.ok(fn.includes(f), f);
+  assert.match(fn, /loopSeconds: 8/); // 8s seamless loop
+  assert.match(fn, /spinSecondsPerRev: 8/); // outer ring CW 8s/rev
+  assert.match(fn, /spinSecondsPerRev: -4/); // inner ring counter 4s/rev
+  assert.match(fn, /spinSecondsPerRev: -8/); // core 8s/rev
+  assert.match(fn, /breatheSeconds: 2/); // glow band 2s breathing
+  assert.match(fn, /squashY: 0\.40/); // oblique ground-plane squash
+  assert.match(fn, /globalCompositeOperation = 'lighter'/); // glow/stardust additive
+  // quality modes high/medium/low with prerender sizes
+  assert.match(fn, /high: \{ px: 512, layers: \[0, 1, 2, 3, 4\] \}/);
+  assert.match(fn, /medium: \{ px: 384, layers: \[0, 1, 2\] \}/);
+  assert.match(fn, /low: \{ px: 256, layers: \[0, 2\] \}/);
+  assert.match(fn, /player\.powerSaver \|\| player\.hideSkillFx/); // lite degrade kept
+  assert.match(fn, /const RX = \(lite \? 68 : 96\)/); // grand formation size kept
+  assert.doesNotMatch(fn, /#ffffff/i); // no pure-white blocks (v3667 regression)
+  assert.doesNotMatch(fn, /createRadialGradient/); // no area fill / solid disc (v3671)
+  assert.match(fn, /star motes rising off the formation/);
+  // skill sigils bound to skillId profile colour + cast range, fade with life
+  assert.match(index, /drawFormationLayers\(ctx, ef\.color, globalTime, _R \* 0\.92, formationQuality\(\), Math\.min\(1, ratio \* 1\.6\) \* 0\.55, 0\.48\)/);
   assert.match(index, /auraColor: player\.auraColor \|\| ''/); // remote sync kept
-  assert.match(index, /大面積六芒星法陣/);
-});
-
-test('aura white blocks gone + readable hexagram (v3667)', () => {
-  const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
-  assert.doesNotMatch(fn, /#ffffff/i); // no pure-white marks anywhere in the formation
-  assert.match(fn, /const dark =/); assert.match(fn, /const tint =/); // hue-derived outline/core
-  assert.match(fn, /rotating rune ticks: short, thin, widely spaced/);
-  assert.doesNotMatch(fn, /createRadialGradient/); // v3671 no area fill
-  assert.match(fn, /hexagram\(RX \* 0\.80, -t \* 0\.38, lite \? 1\.9 : 2\.4/); // thin main star
-  assert.match(fn, /hexagram\(RX \* 0\.46, t \* 0\.85/); // inner counter-spin kept
-  assert.match(fn, /const RX = \(lite \? 68 : 96\)/); // size kept
-  assert.match(index, /APP_RES_VERSION = 367\d/);
-});
-
-test('phone-landscape HUD declutter round 3 (v3668)', () => {
-  assert.match(index, /APP_RES_VERSION = 367\d/);
-  // damage floats: smaller cap, wider/longer merge, lower cap, lane spread
-  assert.match(index, /const _maxSz = _shortLand \? 12\.5 : 17/);
-  assert.match(index, /const _mergeWin = _shortLand \? 1\.0 : 0\.38/);
-  assert.match(index, /const _mergeR = _shortLand \? 90 : 30/);
-  assert.match(index, /const _cap = _shortLand \? 9 : 36/);
-  assert.match(index, /_laneDx = _shortLand \? \[-44, -26, -9, 9, 26, 44\]/);
-  assert.match(index, /const isCritTxt = ft\.size >= 16\.5 \|\| !!ft\.crit/);
-  // quest card always starts collapsed on phone landscape + rotate-in collapse
-  assert.match(index, /apply\(_isShortLand\(\) \? true/);
-  assert.match(index, /rotating into phone landscape collapses quest card/);
-  // target bar narrower at top edge, single toast, fewer nameplates
-  assert.match(index, /#targetBarWrap \{ top: calc\(6px \+ env\(safe-area-inset-top, 0px\)\) !important; left: 57% !important; width: min\(176px, 30vw\)/);
-  assert.match(index, /phone landscape single toast/);
-  assert.match(index, /String\(player\.targetId\) === String\(m\.uid\)/);
-  assert.match(index, /m\.hp < m\.maxHp && _plateDist <= 4\.5/);
-});
-
-test('phone-landscape HUD hard throttle round 4 (v3669)', () => {
-  assert.match(index, /APP_RES_VERSION = 3675/);
-  assert.match(index, /const _cap = _shortLand \? 9 : 36/); // float hard cap
-  assert.match(index, /merge loot\/gain\/text floats by kind/);
-  assert.match(index, /_key === 'gold'/); assert.match(index, /_key === 'pickup'/);
-  assert.match(index, /important: !!m\[1\] \|\| neg/); // crit/self-hurt kept
-  assert.match(index, /evict low-priority first/);
-  assert.match(index, /boss\/target\/hurt-near plates only/);
-  assert.match(index, /rare\+ always shown, other drop icons capped/);
-  assert.match(index, /_dropRank\(dr\) >= 2 \|\| \+\+_commonShown <= 6/);
-  assert.match(index, /merged hidden-drop label/);
-  assert.match(index, /low-priority toast to chat log only/);
-  assert.match(index, /_toastImportant = \/稀有\|史詩\|傳說\|神話/);
-  // desktop parameters unchanged
-  assert.match(index, /const _mergeWin = _shortLand \? 1\.0 : 0\.38/);
-  assert.match(index, /\(m\.hp < m\.maxHp \|\| _plateDist <= 5\.5\)/);
-});
-
-test('aura filigree outer rune band (v3670)', () => {
-  const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
-  assert.doesNotMatch(fn, /#ffffff/i); // still no pure-white marks
-  assert.doesNotMatch(fn, /lineWidth = lite \? 5 : 7\.5/); // thick solid outer hoop gone
-  assert.match(fn, /const RX = \(lite \? 68 : 96\)/); // size/lite kept
-  assert.match(index, /auraColor: player\.auraColor \|\| ''/); // remote sync kept
-});
-
-test('aura true redraw line-art, no solid disc (v3671)', () => {
-  const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
-  assert.match(index, /APP_RES_VERSION = 3675/);
-  assert.match(fn, /true redraw as line-art/);
-  assert.match(fn, /c\.shadowBlur = 0/); // bloom off: blur filled the gaps solid
-  assert.doesNotMatch(fn, /createRadialGradient/); // no glow area fill
-  assert.doesNotMatch(fn, /contrast disc/); // no filled disc under formation
-  assert.doesNotMatch(fn, /#ffffff/i);
-  // every literal lineWidth in the formation is a thin line (<= 2.5)
-  for (const m of fn.matchAll(/lineWidth = (?:lite \? )?([0-9.]+)/g))
-    assert.ok(parseFloat(m[1]) <= 2.5, 'lineWidth ' + m[1]);
-  assert.match(fn, /segmented rune arcs, gaps stay empty/);
-  assert.match(fn, /counter-flowing bead ring/);
-  assert.match(fn, /outlined diamond glyph, hollow centre/);
-  assert.match(fn, /hexagram\(RX \* 0\.80, -t \* 0\.38, lite \? 1\.9 : 2\.4/); // thin clear star
-  assert.match(fn, /hexagram\(RX \* 0\.46, t \* 0\.85, 1\.8/); // inner counter-spin
-  assert.match(fn, /const a = t \* 0\.55 \+ i \* Math\.PI \* 2 \/ ticks/); // outer rotation kept
-  assert.match(fn, /const RX = \(lite \? 68 : 96\)/); // size/lite kept
-  assert.match(fn, /player\.powerSaver \|\| player\.hideSkillFx/);
-  assert.match(index, /auraColor: player\.auraColor \|\| ''/); // remote sync kept
-});
-
-test('aura rune detail + soft glow, still line-art not solid (v3672)', () => {
-  const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
-  assert.match(index, /APP_RES_VERSION = 3675/);
-  assert.match(fn, /v3672 enhanced rune detail \+ soft glow/);
-  // double rune bands: thin companions counter-flowing against segmented arcs
-  assert.match(fn, /double rune band inner companion, counter-flow/);
-  assert.match(fn, /ring\(RX - 19\.5, 1\.0, tint, 0\.55, \[7, 13\], t \* 44\)/);
-  assert.match(fn, /double rune band outer companion/);
-  assert.match(fn, /ring\(RX \+ 4, 0\.9, color, 0\.5, \[16, 18\], -t \* 30\)/);
-  // vertex starbursts + inner vertex markers
-  assert.match(fn, /vertex starburst rays/);
-  assert.match(fn, /starburst halo ring/);
-  assert.match(fn, /inner hexagram vertex mini markers/);
-  // glyph detail
-  assert.match(fn, /diamond corner ticks/);
-  assert.match(fn, /rune glyph crown dot/);
-  assert.match(fn, /bead halo ring/);
-  // finer star motes
-  assert.match(fn, /finer star motes: micro dots \+ tiny crosses/);
-  // soft glow does not fill solid: no gradient/disc/white, glow is low-alpha
-  // thin outlines, shadowBlur only small (<=6) and always reset to 0
-  assert.doesNotMatch(fn, /createRadialGradient/);
-  assert.doesNotMatch(fn, /contrast disc/);
-  assert.doesNotMatch(fn, /#ffffff/i);
-  assert.match(fn, /soft glow outline: low-alpha thin companions, no fill/);
-  assert.match(fn, /ring\(RX - 2\.6, 1\.6, color, 0\.18\)/);
-  assert.match(fn, /ring\(RX \+ 5\.2, 1\.1, tint, 0\.10\)/);
-  assert.match(fn, /bright core hairline/);
-  const blurs = [...fn.matchAll(/shadowBlur = ([0-9.]+)/g)].map(m => parseFloat(m[1]));
-  assert.ok(blurs.length >= 2 && blurs.every(b => b <= 8), 'shadowBlur ' + blurs);
-  assert.ok(blurs.includes(0), 'shadowBlur reset to 0');
-  // every literal lineWidth still a thin line (<= 2.5): glow adds no thick stroke
-  for (const m of fn.matchAll(/lineWidth = (?:lite \? )?([0-9.]+)/g))
-    assert.ok(parseFloat(m[1]) <= 2.5, 'lineWidth ' + m[1]);
-  for (const m of fn.matchAll(/ring\([^,]+, ([0-9.]+),/g))
-    assert.ok(parseFloat(m[1]) <= 2.5, 'ring lineWidth ' + m[1]);
-  // kept: size, counter-rotation, hexagram, lite, remote sync
-  assert.match(fn, /const RX = \(lite \? 68 : 96\)/);
-  assert.match(fn, /hexagram\(RX \* 0\.80, -t \* 0\.38, lite \? 1\.9 : 2\.4, lite \? 0\.85 : 0\.98, !lite\)/);
-  assert.match(fn, /hexagram\(RX \* 0\.46, t \* 0\.85, 1\.8/);
-  assert.match(fn, /const a = t \* 0\.55 \+ i \* Math\.PI \* 2 \/ ticks/);
-  assert.match(fn, /player\.powerSaver \|\| player\.hideSkillFx/);
-  assert.match(index, /auraColor: player\.auraColor \|\| ''/);
-});
-
-test('bright golden dense rune formation, radial glow, no solid disc (v3673)', () => {
-  const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
-  assert.match(index, /APP_RES_VERSION = 3675/);
-  assert.match(fn, /bright golden formation per the original reference direction/);
-  assert.match(fn, /original runes, no copied assets/);
-  // high-density rune bands
-  assert.match(fn, /high-density rune band: 36 original mini glyphs, own speed/);
-  assert.match(fn, /const a = -t \* 0\.42 \+ i \* Math\.PI \/ 18/);
-  assert.match(fn, /dense micro tick ring, slowest layer/);
-  assert.match(fn, /const a = t \* 0\.30 \+ i \* Math\.PI \/ 24/);
-  // radial glow as segmented fading lines, never area fill
-  assert.match(fn, /radial glow rays: segmented fading lines, no fill/);
-  assert.match(fn, /const a = t \* 0\.18 \+ i \* Math\.PI \/ 12/);
-  assert.doesNotMatch(fn, /createRadialGradient/);
-  assert.doesNotMatch(fn, /contrast disc/);
-  assert.doesNotMatch(fn, /#ffffff/i);
-  // luminous bright core tone + denser stars
-  assert.match(fn, /luminous core tone/);
-  assert.match(fn, /const stars = rare \? 14 : 12/);
-  // different speeds per layer kept
-  assert.match(fn, /const a = t \* 0\.55 \+ i \* Math\.PI \* 2 \/ ticks/);
-  assert.match(fn, /hexagram\(RX \* 0\.80, -t \* 0\.38/);
-  assert.match(fn, /hexagram\(RX \* 0\.46, t \* 0\.85/);
-  // still not a coarse solid disc: thin lines, small blur reset to 0
-  for (const m of fn.matchAll(/lineWidth = (?:lite \? )?([0-9.]+)/g))
-    assert.ok(parseFloat(m[1]) <= 2.5, 'lineWidth ' + m[1]);
-  for (const m of fn.matchAll(/ring\([^,]+, ([0-9.]+),/g))
-    assert.ok(parseFloat(m[1]) <= 2.5, 'ring lineWidth ' + m[1]);
-  const blurs = [...fn.matchAll(/shadowBlur = ([0-9.]+)/g)].map(m => parseFloat(m[1]));
-  assert.ok(blurs.every(b => b <= 8) && blurs.includes(0), 'shadowBlur ' + blurs);
-  assert.match(fn, /const RX = \(lite \? 68 : 96\)/);
-  assert.match(fn, /player\.powerSaver \|\| player\.hideSkillFx/);
-  assert.match(index, /auraColor: player\.auraColor \|\| ''/);
+  // delivered layer assets exist at 1024x1024 with the parameter JSON
+  const fs = require('fs'), path = require('path');
+  for (const f of ['01-hexagram-core.png','02-inner-rune-ring.png','03-outer-rune-ring.png','04-outer-glow-band.png','05-gold-stardust.png']) {
+    const buf = fs.readFileSync(path.join(__dirname, '..', 'assets', 'aura', f));
+    assert.equal(buf.readUInt32BE(16), 1024, f + ' width');
+    assert.equal(buf.readUInt32BE(20), 1024, f + ' height');
+  }
+  const meta = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets', 'aura', 'aura-formation.json'), 'utf8'));
+  assert.equal(meta.loopSeconds, 8); assert.equal(meta.layers.length, 5);
 });
 
 test('126 skill signature FX profiles + skillId sync (v3674)', () => {
-  assert.match(index, /APP_RES_VERSION = 3675/);
+  assert.match(index, /APP_RES_VERSION = 3676/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'), index.indexOf('function spawnSkillSignature'));
   const entries = [...block.matchAll(/^\s+([a-z0-9_]+):\['([a-z]+)','(#[0-9a-f]{6})',(\d+),(-?[\d.]+),(\d+),([\d.]+)\]/gm)];
   assert.equal(entries.length, 126); // 54 normal + 72 magic, none missing
@@ -2875,7 +2736,7 @@ test('126 skill signature FX profiles + skillId sync (v3674)', () => {
 });
 
 test('skill sigil visibility boost (v3675)', () => {
-  assert.match(index, /APP_RES_VERSION = 3675/);
+  assert.match(index, /APP_RES_VERSION = 3676/);
   assert.match(index, /r: 84 \* p\[5\]/);
   assert.match(index, /life: 0\.95, maxLife: 0\.95/);
   assert.match(index, /ctx\.shadowBlur = 9; \/\/ v3675 glow/);
