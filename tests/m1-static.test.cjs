@@ -3616,7 +3616,7 @@ test('trial opt-in overrides hair colour gate (v3717)', () => {
 });
 
 test('male240 trial opt-in syncs via presence (v3718)', () => {
-  assert.match(index, /APP_RES_VERSION = 3718/);
+  assert.ok(Number(index.match(/APP_RES_VERSION = (\d+)/)[1]) >= 3718);
   assert.equal((index.match(/male240: male240TrialOn\(\)/g) || []).length, 2); // join + move
   assert.match(index, /male240: !!data\.male240/);
   assert.match(index, /male240: !!rp\.male240/);
@@ -3626,6 +3626,16 @@ test('male240 trial opt-in syncs via presence (v3718)', () => {
   assert.match(srv, /male240: !!msg\.male240/);
   assert.match(srv, /typeof msg\.male240 === 'boolean'/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3718);
-  assert.equal(cl.entries[0].version, 3718);
+  assert.ok(cl.latestVersion >= 3718);
+  assert.ok(cl.entries[0].version >= 3718);
+});
+
+test('character/stats panels re-render on back navigation (v3719)', () => {
+  assert.match(index, /APP_RES_VERSION = 3719/);
+  assert.match(index, /\}, \(\) => openCharacterModal\(tab\)\); \/\/ v3719/);
+  assert.match(index, /\}, \(\) => openStatsModal\(\)\); \/\/ v3719/);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3719);
+  assert.equal(cl.entries[0].version, 3719);
+  assert.equal(cl.entries[0].category, '錯誤修復');
 });
