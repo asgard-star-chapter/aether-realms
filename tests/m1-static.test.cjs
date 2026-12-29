@@ -2688,3 +2688,15 @@ test('grand counter-rotating hexagram ground aura (v3665)', () => {
   assert.match(index, /auraColor: player\.auraColor \|\| ''/); // remote sync kept
   assert.match(index, /大面積六芒星法陣/);
 });
+
+test('aura white blocks gone + readable hexagram (v3667)', () => {
+  const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
+  assert.doesNotMatch(fn, /#ffffff/i); // no pure-white marks anywhere in the formation
+  assert.match(fn, /const dark =/); assert.match(fn, /const tint =/); // hue-derived outline/core
+  assert.match(fn, /shorter, thinner gold rune segments/);
+  assert.match(fn, /contrast disc under the formation/);
+  assert.match(fn, /hexagram\(RX \* 0\.90, -t \* 0\.38, lite \? 3 : 5\.4/); // thicker main star
+  assert.match(fn, /hexagram\(RX \* 0\.54, t \* 0\.85/); // inner counter-spin kept
+  assert.match(fn, /const RX = \(lite \? 68 : 96\)/); // size kept
+  assert.match(index, /APP_RES_VERSION = 3667/);
+});
