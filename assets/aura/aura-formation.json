@@ -1,0 +1,78 @@
+{
+  "name": "golden-hexagram-formation",
+  "version": 3676,
+  "canvas": {
+    "width": 1024,
+    "height": 1024,
+    "transparent": true,
+    "view": "top-down",
+    "sharedCenter": [
+      512,
+      512
+    ]
+  },
+  "loopSeconds": 8,
+  "squashY": 0.4,
+  "blend": {
+    "core": "normal",
+    "runeRings": "normal",
+    "glowBand": "lighter",
+    "stardust": "lighter"
+  },
+  "layers": [
+    {
+      "file": "01-hexagram-core.png",
+      "spinSecondsPerRev": -8,
+      "alpha": 1.0
+    },
+    {
+      "file": "02-inner-rune-ring.png",
+      "spinSecondsPerRev": -4,
+      "alpha": 0.95
+    },
+    {
+      "file": "03-outer-rune-ring.png",
+      "spinSecondsPerRev": 8,
+      "alpha": 0.95
+    },
+    {
+      "file": "04-outer-glow-band.png",
+      "spinSecondsPerRev": -8,
+      "alpha": 0.8,
+      "breatheSeconds": 2
+    },
+    {
+      "file": "05-gold-stardust.png",
+      "spinSecondsPerRev": 4,
+      "alpha": 0.9
+    }
+  ],
+  "quality": {
+    "high": {
+      "prerenderPx": 512,
+      "layers": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "medium": {
+      "prerenderPx": 384,
+      "layers": [
+        0,
+        1,
+        2
+      ]
+    },
+    "low": {
+      "prerenderPx": 256,
+      "layers": [
+        0,
+        2
+      ]
+    }
+  },
+  "binding": "aura (persistent, colour choice) + skill sigils by skillId profile colour and cast range scale; fades with skill life"
+}
