@@ -2674,7 +2674,7 @@ test('important-event immediate cloud save + disconnect flush (v3664)', () => {
 });
 
 test('layered golden hexagram formation (v3676 formal spec)', () => {
-  assert.match(index, /APP_RES_VERSION = 3687/);
+  assert.match(index, /APP_RES_VERSION = 3688/);
   const fn = index.slice(index.indexOf('const AURA_FORMATION'), index.indexOf('function drawChibi4Dir'));
   // five transparent layers, shared centre, delivered as PNG + JSON
   for (const f of ['01-hexagram-core.png','02-inner-rune-ring.png','03-outer-rune-ring.png','04-outer-glow-band.png','05-gold-stardust.png'])
@@ -2710,7 +2710,7 @@ test('layered golden hexagram formation (v3676 formal spec)', () => {
 });
 
 test('126 skill signature FX profiles + skillId sync (v3674)', () => {
-  assert.match(index, /APP_RES_VERSION = 3687/);
+  assert.match(index, /APP_RES_VERSION = 3688/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'), index.indexOf('function spawnSkillSignature'));
   const entries = [...block.matchAll(/^\s+([a-z0-9_]+):\['([a-z]+)','(#[0-9a-f]{6})',(\d+),(-?[\d.]+),(\d+),([\d.]+)\]/gm)];
   assert.equal(entries.length, 126); // 54 normal + 72 magic, none missing
@@ -2736,14 +2736,14 @@ test('126 skill signature FX profiles + skillId sync (v3674)', () => {
 });
 
 test('skill sigil visibility boost (v3675)', () => {
-  assert.match(index, /APP_RES_VERSION = 3687/);
+  assert.match(index, /APP_RES_VERSION = 3688/);
   assert.match(index, /84 \* e\.scale/);
   assert.match(index, /life: e\.duration, maxLife: e\.duration/);
   assert.match(index, /ctx\.shadowBlur = 9; \/\/ v3675 glow/);
 });
 
 test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)', () => {
-  assert.match(index, /APP_RES_VERSION = 3687/);
+  assert.match(index, /APP_RES_VERSION = 3688/);
   const block = index.slice(index.indexOf('const ATLAS_LAYOUTS'), index.indexOf('function classAtlasEnsure'));
   // extract and execute the pure layout helpers
   const { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor } = new Function(block + '; return { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor };')();
@@ -2797,7 +2797,7 @@ test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)
 });
 
 test('complete 126-skill VFX registry (v3679)', () => {
-  assert.match(index, /APP_RES_VERSION = 3687/);
+  assert.match(index, /APP_RES_VERSION = 3688/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'),
     index.indexOf('function spawnSkillSignature'));
   const { SKILL_FX_PROFILES, SKILL_VFX_REGISTRY, skillVfxEntry } =
@@ -2838,14 +2838,14 @@ test('complete 126-skill VFX registry (v3679)', () => {
 });
 
 test('vfx anchor position + representative layer visibility (v3680)', () => {
-  assert.match(index, /APP_RES_VERSION = 3687/);
+  assert.match(index, /APP_RES_VERSION = 3688/);
   assert.match(index, /_vfx\.anchor !== 'target'/);
   assert.match(index, /life: 0\.85, maxLife: 0\.85/);
   assert.match(index, /e\.representative \? 1\.18 : 1/);
 });
 
 test('pet deployment switch P0: full-roster replace, atomic, anti double-click (v3681)', () => {
-  assert.match(index, /APP_RES_VERSION = 3687/);
+  assert.match(index, /APP_RES_VERSION = 3688/);
   // full roster shows replace instead of dead-end summon (works even at GM limit 1)
   assert.match(index, /getActivePets\(\)\.length >= getPetLimit\(\) \? '替換出戰' : '召喚'/);
   assert.match(index, /if \(list\.length >= getPetLimit\(\)\) \{ openPetReplaceModal\(id\); return; \}/);
@@ -2873,18 +2873,18 @@ test('pet deployment switch P0: full-roster replace, atomic, anti double-click (
 });
 
 test('pet adopt when roster full: honest toast + save (v3682)', () => {
-  assert.match(index, /APP_RES_VERSION = 3687/);
+  assert.match(index, /APP_RES_VERSION = 3688/);
   assert.match(index, /const deployedNow = lp\.length < getPetLimit\(\)/);
   assert.match(index, /出戰已滿 \$\{lp\.length\}\/\$\{getPetLimit\(\)\}，可在其卡片按「替換出戰」換上/);
 });
 
 test('player changelog system: changelog.json + categories + unread + GM announcements (v3683)', () => {
-  assert.match(index, /APP_RES_VERSION = 3687/);
+  assert.match(index, /APP_RES_VERSION = 3688/);
   const fs = require('fs'), path = require('path');
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3687);
+  assert.equal(cl.latestVersion, 3688);
   assert.ok(cl.entries.length >= 300, 'history entries ' + cl.entries.length);
-  assert.equal(cl.entries[0].version, 3687);
+  assert.equal(cl.entries[0].version, 3688);
   for (const v of [3683, 3682, 3681, 3680, 3679, 3660]) assert.ok(cl.entries.some(e => e.version === v), 'v' + v);
   for (const e of cl.entries) { assert.ok(cl.categories.includes(e.category), e.label); assert.ok(e.items.length, e.label); }
   // client: dynamic log tab, category filter, search, unread dot, login + settings entry
@@ -2893,7 +2893,7 @@ test('player changelog system: changelog.json + categories + unread + GM announc
   assert.match(index, /id="changelogSearch"/);
   assert.match(index, /ar_changelog_seen/);
   assert.match(index, /arBtnTitleChangelog/);
-  assert.match(index, /entry\('changelog', '📰 更新紀錄'/);
+  assert.match(index, /data-set-changelog/); // v3688 tag beside 名單 tab
   assert.doesNotMatch(index, /card\('📰 v3682/); // hardcoded log replaced by single source
   // server + db + admin
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
@@ -2914,7 +2914,7 @@ test('changelog panel load-loop fix (v3684)', () => {
 });
 
 test('paladin paper-doll equipment layers (v3685)', () => {
-  assert.match(index, /APP_RES_VERSION = 3687/);
+  assert.match(index, /APP_RES_VERSION = 3688/);
   const fs = require('fs'), path = require('path');
   const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
   assert.equal(pd.version, 3687);
@@ -2941,12 +2941,12 @@ test('paladin paper-doll equipment layers (v3685)', () => {
   assert.equal(pd.camera.directions.length, 8);
   // changelog top entry
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.entries[0].version, 3687);
-  assert.equal(cl.entries[0].category, '美術');
+  assert.equal(cl.entries[0].version, 3688);
+  assert.equal(cl.entries[0].category, '錯誤修復'); // v3688 top entry
 });
 
 test('paladin idle/walk keyframe animation (v3686)', () => {
-  assert.match(index, /APP_RES_VERSION = 3687/);
+  assert.match(index, /APP_RES_VERSION = 3688/);
   const fs = require('fs'), path = require('path');
   const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
   assert.equal(pd.version, 3687);
@@ -2981,12 +2981,12 @@ test('paladin idle/walk keyframe animation (v3686)', () => {
   for (const s of ['paladin_idle', 'paladin_walk', 'armor_sabaton_R', 'keyframe_insert', 'WALK_MID']) assert.ok(script.includes(s), s);
   // changelog top entry
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.entries[0].version, 3687);
-  assert.equal(cl.entries[0].category, '美術');
+  assert.equal(cl.entries[0].version, 3688);
+  assert.equal(cl.entries[0].category, '錯誤修復'); // v3688 top entry
 });
 
 test('paladin attack/hurt/cast/death keyframe animation (v3687)', () => {
-  assert.match(index, /APP_RES_VERSION = 3687/);
+  assert.match(index, /APP_RES_VERSION = 3688/);
   const fs = require('fs'), path = require('path');
   const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
   assert.equal(pd.version, 3687);
@@ -3031,6 +3031,46 @@ test('paladin attack/hurt/cast/death keyframe animation (v3687)', () => {
                    'groundMode', 'bodyMinZ', 'paladin-anim-combat.png']) assert.ok(script.includes(s), s);
   // changelog top entry
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.entries[0].version, 3687);
-  assert.equal(cl.entries[0].category, '美術');
+  assert.equal(cl.entries[0].version, 3688);
+  assert.equal(cl.entries[0].category, '錯誤修復'); // v3688 top entry
+});
+
+test('changelog fixes: spec categories, range sort, settings tag, GM draft/preview/pin, sanitize (v3688)', () => {
+  assert.match(index, /APP_RES_VERSION = 3688/);
+  const fs = require('fs'), path = require('path');
+  const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
+  // categories aligned to spec, history fully mapped and kept
+  assert.deepEqual(cl.categories, ['新增功能', '遊戲優化', '錯誤修復', '職業平衡', '活動公告', '已知問題']);
+  assert.ok(cl.entries.length >= 320, 'history kept ' + cl.entries.length);
+  for (const e of cl.entries) assert.ok(cl.categories.includes(e.category), e.label + ' ' + e.category);
+  // range-version entries carry max version and whole list is sorted desc by version then date
+  const range = cl.entries.find(e => e.label.startsWith('v3633'));
+  assert.equal(range.version, 3635);
+  for (let i = 0; i + 1 < cl.entries.length; i++) {
+    const a = cl.entries[i], b = cl.entries[i + 1];
+    assert.ok(a.version > b.version || (a.version === b.version && String(a.date) >= String(b.date)),
+      'sort ' + a.label + ' before ' + b.label);
+  }
+  // public record: no default-login data or internal security implementation details
+  const blob = JSON.stringify(cl);
+  for (const bad of ['白名單', '注入', '尖括號', 'guest_pass', 'ALLOWED_ORIGINS', '權限分級', '審計', '伺服器驗證', '伺服器權威', '預設密碼', 'CORS'])
+    assert.ok(!blob.includes(bad), 'sanitized: ' + bad);
+  // client: spec category bar, range parse, pinned first, settings tag beside 名單
+  assert.match(index, /CHANGELOG_CATS = \['全部','新增功能','遊戲優化','錯誤修復','職業平衡','活動公告','已知問題'\]/);
+  assert.match(index, /function changelogEntryVersion/);
+  assert.match(index, /📌 置頂公告/);
+  assert.match(index, /data-set-changelog/);
+  assert.match(index, /openGuideModal\('log'\)/);
+  // server: public hides drafts + pinned first; admin create draft/pin/category + update endpoint
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(server, /a\.status !== 'draft'/);
+  assert.match(server, /reqUrl === '\/api\/admin\/changelog\/update'/);
+  assert.match(server, /status: body\.status === 'draft' \? 'draft' : 'published'/);
+  assert.match(server, /pinned: !!body\.pinned/);
+  // admin UI: draft / preview / pin controls
+  const admin = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  for (const id of ['btnClDraft', 'btnClPreview', 'clPin', 'clCat', 'clPreview', 'data-cl-pub', 'data-cl-pin'])
+    assert.ok(admin.includes(id), id);
+  assert.equal(cl.entries[0].version, 3688);
+  assert.equal(cl.entries[0].category, '錯誤修復');
 });
