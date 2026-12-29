@@ -654,7 +654,7 @@ function publicState(p) {
     partyId: p.partyId || null, guildName: p.guildName || null, hpPct: Number.isFinite(p.hpPct) ? p.hpPct : 100, // v3198/v3378
     riding: !!p.riding, mountId: p.mountId || '', festTitle: p.festTitle || '', // v3381
     petId: p.petId || '', petName: p.petName || '', // v3384
-    wingRarity: p.wingRarity || '', cloakRarity: p.cloakRarity || '', auraColor: p.auraColor || '', // v3387
+    wingRarity: p.wingRarity || '', cloakRarity: p.cloakRarity || '', auraColor: p.auraColor || '', guardian: p.guardian || 'none', // v3387/v3689
     armorRarity: p.armorRarity || '', eyeColor: p.eyeColor || '', // v3390
     gender: p.gender === 'f' ? 'f' : 'm', heightScale: p.heightScale || 1, widthScale: p.widthScale || 1, weaponType: p.weaponType || '', // v3630 appearance sync
     dead: !!(p.deadUntil && p.deadUntil > Date.now()), // v3645 late joiners see the tombstone too
@@ -2159,6 +2159,7 @@ wss.on('connection', (ws) => {
       if (typeof msg.petName === 'string') p.petName = cleanText(msg.petName, 12);
       if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.wingRarity)) p.wingRarity = msg.wingRarity; else if (msg.wingRarity === '') p.wingRarity = ''; // v3387
       if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.cloakRarity)) p.cloakRarity = msg.cloakRarity; else if (msg.cloakRarity === '') p.cloakRarity = '';
+      if (['none','helios','luna','thor','zephyr','gaia','freya','ignis','astra','nox'].includes(msg.guardian)) p.guardian = msg.guardian; // v3689 guardian formation sync whitelist
       if (msg.auraColor === '') p.auraColor = ''; else if (auraAllowed(msg.auraColor, p.diamondSpentTotal, p.grandfatherAura)) p.auraColor = String(msg.auraColor).toLowerCase(); else p.auraColor = ''; // v3603 five-color whitelist + spend gate, forged colors never broadcast
       if (['common','fine','rare','legend','mythic','epic','uncommon'].includes(msg.armorRarity)) p.armorRarity = msg.armorRarity; else if (msg.armorRarity === '') p.armorRarity = ''; // v3390
       if (/^#[0-9a-f]{6}$/i.test(msg.eyeColor || '')) p.eyeColor = msg.eyeColor; else if (msg.eyeColor === '') p.eyeColor = '';

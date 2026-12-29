@@ -6309,7 +6309,7 @@
       return;
     }
     const now = Date.now();
-    const _shortLandToast = window.innerWidth > window.innerHeight && window.innerHeight <= 450; // v3669
+    const _shortLandToast = window.innerWidth > window.innerHeight && window.innerHeight <= 560; // v3669
     const _toastImportant = /稀有|史詩|傳說|神話|更強|升級|任務完成|討伐|背包已滿|⚠|力竭|自動換上|自動換裝/.test(String(msg)); // v3669 keep important toasts
     if (_shortLandToast && !_toastImportant && wrap.children.length >= 1) { try { if (typeof window.__appendSysChat === 'function') window.__appendSysChat(msg, color); } catch (e) {} return; } // v3669 low-priority toast to chat log only while one is showing
     const prev = _toastSeen.get(_toastKey);
@@ -6321,7 +6321,7 @@
       prev.timer = setTimeout(() => { prev.el.style.opacity = '0'; setTimeout(() => prev.el.remove(), 360); }, _shortLandToast ? 1000 : 1600); // v3669
       return;
     }
-    const _toastMax = (window.innerWidth > window.innerHeight && window.innerHeight <= 450) ? 1 : ((window.innerHeight <= 600 && window.innerWidth > window.innerHeight) ? 2 : 3); // v3668 phone landscape single toast
+    const _toastMax = (window.innerWidth > window.innerHeight && window.innerHeight <= 560) ? 1 : ((window.innerHeight <= 600 && window.innerWidth > window.innerHeight) ? 2 : 3); // v3668 phone landscape single toast
     while (wrap.children.length >= _toastMax) wrap.firstElementChild?.remove();
     const el = document.createElement('div');
     el.className = 'toast-item';
@@ -6345,12 +6345,12 @@
     // v3668 phone landscape (real-device shot: crit numbers still big and
     // overlapping): smaller cap, wider/longer merge, fewer concurrent,
     // deterministic lane spread. Desktop parameters unchanged.
-    const _shortLand = window.innerWidth > window.innerHeight && window.innerHeight <= 450;
+    const _shortLand = window.innerWidth > window.innerHeight && window.innerHeight <= 560;
     const _maxSz = _shortLand ? 12.5 : 17; // v3669
     const sz = Math.max(9, Math.min(_maxSz, size === true ? 15 : (Number(size) || 15))); // v3663 true meant emphasised
     const _mergeWin = _shortLand ? 1.0 : 0.38; // v3669 wider merge window
-    const _mergeR = _shortLand ? 90 : 30; // v3669 wider merge radius
-    const _cap = _shortLand ? 9 : 36; // v3669 hard cap on phone landscape
+    const _mergeR = _shortLand ? 110 : 30; // v3669 wider merge radius
+    const _cap = _shortLand ? 7 : 36; // v3669 hard cap on phone landscape
     const _lanes = _shortLand ? 6 : 4;
     const _laneDx = _shortLand ? [-44, -26, -9, 9, 26, 44] : null;
     const m = String(text).match(/^(暴擊 )?(-)?([\d,]+)(!)?$/);
@@ -8503,6 +8503,30 @@
       player._f8ax = (player._f8ax || 0) + _pdx; player._f8ay = (player._f8ay || 0) + _pdy; player._f8at = (player._f8at || 0) + dt;
       if (player._f8at >= 0.22) { if (Math.hypot(player._f8ax, player._f8ay) > 0.15) /* v3449 tail step must not flip facing */ player.facing8 = getFacing8FromDelta(player._f8ax, player._f8ay); player._f8ax = 0; player._f8ay = 0; player._f8at = 0; } } // v3357/v3400 smoothed facing8
     globalTime += dt;
+    // v3689: decay transient fx first, before hitStop/dead early returns, so
+    // beams/floats can never freeze on screen for minutes; hard-cap lifetimes.
+    for (let i = effects.length - 1; i >= 0; i--) {
+      const ef = effects[i];
+      if (ef.maxLife > 0 && ef.life > ef.maxLife) ef.life = ef.maxLife;
+      if (ef.kind === 'pillar' && ef.life > 1.2) ef.life = 1.2;
+      ef.life -= dt;
+      if (ef.kind === 'telegraph' && ef.life <= 0 && !ef.trig) {
+        ef.trig = true; spawnBurst(ef.gx, ef.gy, '#ef4444', 20, 150); camera.shake = 8;
+        if (Math.hypot(player.gx - ef.gx, player.gy - ef.gy) < ef.r + 0.35) damagePlayer(ef.dmg);
+      }
+      if (ef.life <= 0) effects.splice(i, 1);
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+      if (pt.g) pt.vy += pt.g * dt;
+      pt.vx *= 0.93; pt.vy *= 0.94; pt.life -= dt;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+      const ft = floatTexts[i]; ft.y += ft.vy * dt; ft.vy *= 0.94; ft.life -= dt;
+      if (ft.life <= 0) floatTexts.splice(i, 1);
+    }
     if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - dt * 28);
     if (hitStopTimer > 0) {
       hitStopTimer = Math.max(0, hitStopTimer - dt);
@@ -9116,28 +9140,6 @@
         }
       }
       if (rem) projectiles.splice(i, 1);
-    }
-
-    // Effects
-    for (let i = effects.length - 1; i >= 0; i--) {
-      const ef = effects[i]; ef.life -= dt;
-      if (ef.kind === 'telegraph' && ef.life <= 0 && !ef.trig) {
-        ef.trig = true; spawnBurst(ef.gx, ef.gy, '#ef4444', 20, 150); camera.shake = 8;
-        if (Math.hypot(player.gx - ef.gx, player.gy - ef.gy) < ef.r + 0.35) damagePlayer(ef.dmg);
-      }
-      if (ef.life <= 0) effects.splice(i, 1);
-    }
-
-    for (let i = particles.length - 1; i >= 0; i--) {
-      const pt = particles[i];
-      pt.x += pt.vx * dt; pt.y += pt.vy * dt;
-      if (pt.g) pt.vy += pt.g * dt;
-      pt.vx *= 0.93; pt.vy *= 0.94; pt.life -= dt;
-      if (pt.life <= 0) particles.splice(i, 1);
-    }
-    for (let i = floatTexts.length - 1; i >= 0; i--) {
-      const ft = floatTexts[i]; ft.y += ft.vy * dt; ft.vy *= 0.94; ft.life -= dt;
-      if (ft.life <= 0) floatTexts.splice(i, 1);
     }
 
     const pIso = gridToIso(player.gx, player.gy);
@@ -9996,23 +9998,14 @@
     const _auraColor = (opts && opts.auraColor) || ((scale >= 1.2 && !(opts && opts.remote)) ? player.auraColor : ''); // v3570 aura on atlas/rig/hero alike
     if (_auraColor) drawAuraRing(c, _auraColor, globalTime);
 
-    // Guardian Aura: double rotating sigil + orbiting elemental motes
+    // Guardian Aura: full layered rotating hexagram formation in the guardian
+    // color (v3689; was only a small ellipse ring, so e.g. Helios faith showed
+    // a tiny orange ring instead of the formation). If a paid aura formation is
+    // already drawn it stays the single formation; motes still orbit.
     const aura = GUARDIANS[guardianId]?.aura;
+    if (aura && !_auraColor) drawAuraRing(c, aura, globalTime);
     if (aura) {
       c.save();
-      c.strokeStyle = aura;
-      c.lineWidth = 2.6;
-      c.globalAlpha = 0.62 + Math.sin(globalTime * 4) * 0.2;
-      c.beginPath();
-      c.ellipse(0, 4, 26 + Math.sin(globalTime * 3) * 2, 12, 0, 0, Math.PI * 2);
-      c.stroke();
-      c.setLineDash([6, 6]);
-      c.lineDashOffset = -globalTime * 28;
-      c.lineWidth = 1.6;
-      c.beginPath();
-      c.ellipse(0, 4, 31, 14.5, 0, 0, Math.PI * 2);
-      c.stroke();
-      c.setLineDash([]);
       // 3 orbiting guardian sparkles rising gently around torso/head
       const gLv = (typeof getGuardianLv === 'function' ? getGuardianLv(guardianId) : 1);
       const moteCount = Math.min(5, 2 + Math.floor(gLv / 3));
@@ -11412,7 +11405,7 @@
     // v3663 declutter: full plate only for boss, damaged, or near-player
     // monsters (far full-HP mobs keep HP bar only) so dense packs don't
     // stack unreadable plates in the centre of the screen.
-    const _plateDist = Math.hypot(m.gx - player.gx, m.gy - player.gy); const _shortLandPlate = window.innerWidth > window.innerHeight && window.innerHeight <= 450; const _showPlate = m.isBoss || (_shortLandPlate ? (String(player.targetId) === String(m.uid) || (m.hp < m.maxHp && _plateDist <= 4.5)) : (m.hp < m.maxHp || _plateDist <= 5.5)); // v3669 phone landscape: boss/target/hurt-near plates only
+    const _plateDist = Math.hypot(m.gx - player.gx, m.gy - player.gy); const _shortLandPlate = window.innerWidth > window.innerHeight && window.innerHeight <= 560; const _showPlate = m.isBoss || (_shortLandPlate ? (String(player.targetId) === String(m.uid) || (m.hp < m.maxHp && _plateDist <= 4.5)) : (m.hp < m.maxHp || _plateDist <= 5.5)); // v3669 phone landscape: boss/target/hurt-near plates only
     if (_showPlate) {
       c.save(); c.font = m.isBoss ? 'bold 11px "Microsoft JhengHei",sans-serif' : (_shortLandPlate ? 'bold 8px "Microsoft JhengHei",sans-serif' : 'bold 9.5px "Microsoft JhengHei",sans-serif');
       const _mld = getLevelDiffMeta(player.lv, m.lv);
@@ -12245,7 +12238,7 @@
     // Ground loot drops
     // v3669 phone landscape: rare+ always shown, other drop icons capped
     // to nearest 6 with a merged +N label (pickup unchanged).
-    const _dropShort = window.innerWidth > window.innerHeight && window.innerHeight <= 450;
+    const _dropShort = window.innerWidth > window.innerHeight && window.innerHeight <= 560;
     const _dropRank = dr => dr.kind === 'item' ? ({ mythic: 5, legend: 4, epic: 3, rare: 2, fine: 1, uncommon: 1, common: 0 }[dr.item.rarity] ?? 0) : 0;
     let _dropList = drops, _dropHidden = 0;
     if (_dropShort && !player.hideGroundDrops) {
@@ -12393,7 +12386,7 @@
             ctx.beginPath(); ctx.ellipse(p.x, p.y + 3, 15, 7, 0, 0, Math.PI * 2); ctx.fill();
             drawChibi4Dir(ctx, p.x, p.y, def.clsId, st.facing, st.walkAnim, st.swingAnim, 0, 0.88, 'none', 0, def.color);
             // Overhead compact 2000s MMO party nameplate
-            ctx.font = (window.innerWidth > window.innerHeight && window.innerHeight <= 450) ? '800 8.5px "PMingLiU", "Microsoft JhengHei", sans-serif' : '800 10px "PMingLiU", "Microsoft JhengHei", sans-serif'; // v3668
+            ctx.font = (window.innerWidth > window.innerHeight && window.innerHeight <= 560) ? '800 8.5px "PMingLiU", "Microsoft JhengHei", sans-serif' : '800 10px "PMingLiU", "Microsoft JhengHei", sans-serif'; // v3668
             ctx.textAlign = 'center';
             const _npY = p.y - 68 - (_pIdx % 3) * 13; // v3324 stagger party nameplates, no overlap when clustered
             const _npW = Math.max(48, ctx.measureText(def.name).width + 12);
@@ -19927,7 +19920,7 @@
       const qb = document.getElementById('questBox'), qbtn = document.getElementById('questMinBtn');
       if (!qb || !qbtn) return;
       const apply = (min) => { qb.classList.toggle('quest-min', min); qbtn.textContent = min ? '▸' : '▾'; };
-      const _isShortLand = () => window.innerWidth > window.innerHeight && window.innerHeight <= 450;
+      const _isShortLand = () => window.innerWidth > window.innerHeight && window.innerHeight <= 560;
       try { const _qm = __arStore.getItem('ar_quest_min'); apply(_isShortLand() ? true : (_qm != null ? _qm === '1' : false)); } catch (e) {} // v3668 phone landscape always starts collapsed (stored expand pref caused real-device crowding); tap ▸ to expand
       let _wasShortLand = _isShortLand();
       window.addEventListener('resize', () => { const now = _isShortLand(); if (now && !_wasShortLand) apply(true); _wasShortLand = now; }); // v3668 rotating into phone landscape collapses quest card
@@ -21399,7 +21392,7 @@ async function economyPreSave() {
         ex.hpPct = Number.isFinite(Number(data.hpPct)) ? Math.max(0, Math.min(100, Number(data.hpPct))) : (ex.hpPct ?? 100); // v3378
         ex.riding = !!data.riding; ex.mountId = data.mountId || ''; ex.festTitle = data.festTitle || ''; // v3381
         ex.petId = data.petId || ''; ex.petName = data.petName || ''; // v3384
-        ex.wingRarity = data.wingRarity || ''; ex.cloakRarity = data.cloakRarity || ''; ex.auraColor = /^#[0-9a-f]{6}$/i.test(data.auraColor || '') ? data.auraColor : ''; // v3387
+        ex.wingRarity = data.wingRarity || ''; ex.cloakRarity = data.cloakRarity || ''; ex.auraColor = /^#[0-9a-f]{6}$/i.test(data.auraColor || '') ? data.auraColor : ''; ex.guardian = GUARDIANS[data.guardian] ? data.guardian : 'none'; // v3387/v3689
         ex.armorRarity = data.armorRarity || ''; ex.eyeColor = /^#[0-9a-f]{6}$/i.test(data.eyeColor || '') ? data.eyeColor : ''; // v3390
         ex.deadTimer = data.dead ? Math.max(ex.deadTimer || 0, 1.2) : (ex.hpPct > 0 ? 0 : (ex.deadTimer || 0)); // v3645 snapshot dead state
         ex.gender = data.gender === 'f' ? 'f' : 'm'; ex.heightScale = Math.min(1.15, Math.max(0.85, Number(data.heightScale) || 1)); ex.widthScale = Math.min(1.2, Math.max(0.85, Number(data.widthScale) || 1)); ex.weaponType = String(data.weaponType || '').slice(0, 24); // v3630
@@ -21425,7 +21418,7 @@ async function economyPreSave() {
         guildName: data.guildName || '', emote: '', emoteTimer: 0, hpPct: Number.isFinite(Number(data.hpPct)) ? Math.max(0, Math.min(100, Number(data.hpPct))) : 100, // v3376/v3378
         riding: !!data.riding, mountId: data.mountId || '', festTitle: data.festTitle || '', // v3381
         petId: data.petId || '', petName: data.petName || '', petGx: Number(data.gx) || 8, petGy: Number(data.gy) || 8, // v3384
-        wingRarity: data.wingRarity || '', cloakRarity: data.cloakRarity || '', auraColor: /^#[0-9a-f]{6}$/i.test(data.auraColor || '') ? data.auraColor : '', // v3387
+        wingRarity: data.wingRarity || '', cloakRarity: data.cloakRarity || '', auraColor: /^#[0-9a-f]{6}$/i.test(data.auraColor || '') ? data.auraColor : '', guardian: GUARDIANS[data.guardian] ? data.guardian : 'none', // v3387/v3689
         armorRarity: data.armorRarity || '', eyeColor: /^#[0-9a-f]{6}$/i.test(data.eyeColor || '') ? data.eyeColor : '', // v3390
         gender: data.gender === 'f' ? 'f' : 'm', heightScale: Math.min(1.15, Math.max(0.85, Number(data.heightScale) || 1)), widthScale: Math.min(1.2, Math.max(0.85, Number(data.widthScale) || 1)), weaponType: String(data.weaponType || '').slice(0, 24), // v3630
         bubble: null
@@ -21481,7 +21474,7 @@ async function economyPreSave() {
         hpPct: player.maxHp > 0 ? Math.max(0, Math.min(100, Math.round(player.hp / player.maxHp * 100))) : 100, // v3378
         riding: !!player.riding, mountId: player.activeMount || '', festTitle: player.festTitle || '', // v3381
         petId: player.activePet || '', petName: (player.petCustomNames && player.petCustomNames[player.activePet]) || '', // v3384 remote pet sync
-        wingRarity: player.equip?.wing?.rarity || '', cloakRarity: player.equip?.cloak?.rarity || '', auraColor: player.auraColor || '', // v3387 remote wing/cloak/aura sync
+        wingRarity: player.equip?.wing?.rarity || '', cloakRarity: player.equip?.cloak?.rarity || '', auraColor: player.auraColor || '', guardian: player.guardian || 'none', // v3387/v3689 remote wing/cloak/aura/guardian sync
         armorRarity: player.equip?.armor?.rarity || '', eyeColor: player.eyeColor || '', // v3390 remote armor emblem/eyes sync
         gender: player.gender === 'f' ? 'f' : 'm', heightScale: Number(player.heightScale) || 1, widthScale: Number(player.widthScale) || 1, weaponType: player.equip?.weapon?.weaponType || '' // v3630
       });
@@ -21502,7 +21495,7 @@ async function economyPreSave() {
             if (rp.cloakRarity && typeof drawCloakLayer === 'function') drawCloakLayer(ctx, { rarity: rp.cloakRarity });
             ctx.restore();
           } catch (e) {}
-          drawChibi4Dir(ctx, pos.x, pos.y + (_rpMount ? -13 : 0), rp.cls || 'vanguard', rp.dir || 'down', rp.walkAnim || 0, rp.swingAnim || 0, rp.hurtAnim || 0, 0.96 * (rp.heightScale || 1), 'none', rp.castAnim || 0, rp.castColor || '#f5d68a', { remote: true, dir8: rp.dir8 || 's', hairStyle: rp.hairStyle, hairColor: rp.hairColor, eyeColor: rp.eyeColor, weaponRarity: rp.weaponRarity, hasWeapon: !!rp.weaponIcon, helmetRarity: rp.helmetRarity, armorRarity: rp.armorRarity, auraColor: rp.auraColor || '', gender: rp.gender || 'm', widthScale: rp.widthScale || 1, weaponType: rp.weaponType || '', dead: (rp.deadTimer || 0) > 0 }); // v3630/v3639 remote body/gender/weapon-type sync // v3430 v3570 remote aura same premium ring remote empty hand when unequipped remote vanguard rig + dir8
+          drawChibi4Dir(ctx, pos.x, pos.y + (_rpMount ? -13 : 0), rp.cls || 'vanguard', rp.dir || 'down', rp.walkAnim || 0, rp.swingAnim || 0, rp.hurtAnim || 0, 0.96 * (rp.heightScale || 1), rp.guardian || 'none', rp.castAnim || 0, rp.castColor || '#f5d68a', { remote: true, dir8: rp.dir8 || 's', hairStyle: rp.hairStyle, hairColor: rp.hairColor, eyeColor: rp.eyeColor, weaponRarity: rp.weaponRarity, hasWeapon: !!rp.weaponIcon, helmetRarity: rp.helmetRarity, armorRarity: rp.armorRarity, auraColor: rp.auraColor || '', gender: rp.gender || 'm', widthScale: rp.widthScale || 1, weaponType: rp.weaponType || '', dead: (rp.deadTimer || 0) > 0 }); // v3630/v3639 remote body/gender/weapon-type sync // v3430 v3570 remote aura same premium ring remote empty hand when unequipped remote vanguard rig + dir8
           // v3247 remote paper-doll: hair accessory + weapon icon + helmet tint
           try {
             const hc2 = /^#[0-9a-f]{6}$/i.test(rp.hairColor || '') ? rp.hairColor : '#f472b6';
@@ -23491,7 +23484,7 @@ async function economyPreSave() {
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3688; // v3688 changelog fixes: spec categories, range-version sort, settings tag beside list tab, GM draft/preview/pin, public sanitize // v3687 paladin attack/hurt/cast/death keyframe animation (six actions 30f/direction, render proof, manifest; 240 atlas pack pending) // v3686 paladin idle/walk keyframe animation (20-bone rig, render proof, manifest) // v3685 paladin paper-doll equipment layers (armor/helm/cape/weapon/shield, Blender pipeline + manifest) // v3684 changelog panel load-loop fix + title unread dot loader // v3683 player changelog system (changelog.json + categories/search + unread dot + login/settings entry + GM announcements) // v3682 pet adopt toast/save fix when roster full // v3681 pet deployment switch P0: full roster replace-in-place, atomic swap, anti double-click, server-validated broadcast // v3678 P0 integration baseline + 240-frame allocation corrected to spec (idle4/walk8/attack6/hurt3/cast3/death6) with 168 fallback + layered golden hexagram formation // v3673 bright golden dense rune formation, radial glow, original runes // v3672 aura rune detail + soft glow, still line-art // v3671 aura true redraw line-art no fill no bloom // v3670 aura filigree outer rune band // v3669 phone-landscape HUD hard throttle round 4 // v3668 phone-landscape HUD declutter round 3 // v3667 aura white-block fix + readable hexagram // v3666 very-short landscape HUD + toast/damage merge fixes // v3665 grand counter-rotating hexagram ground aura // v3664 important-event immediate cloud save + disconnect/freeze/online flush // v3663 readable night all maps + monster nameplate declutter + float size fix // v3662 landscape HUD declutter + damage number merge // v3661 salvage legend confirm in-game modal // v3660 bulk salvage rarity checkboxes (rare/legend opt-in, locked excluded) // v3659 waypoint string-pulling + replan budget + locked-portal toast cooldown // v3658 portal intent radius 1.2 + town A* budget 6000 // v3657 north planters solid + dest-aware portal avoidance + portal label aligned + merchant west of fountain // v3654-v3656 town hi-res collision mask 320x180 + air-wall circles removed + radius sampling/fine A* // v3651-v3653 boss summon guards local authority + empty snapshot ghost clear + world boss kill settlement test // v3636-v3644 cast visibility + hurt/death sync + art batch 10 // v3633-v3635 roster merge-protect same-account alts // // v3630-v3632 server-authoritative appearance sync + vanguard art bible/manifest // // v3627-v3629 session claim race self-kick fix // v3621-v3626 immutable characterId + dual-key session + WS roster gate // v3618-v3620 remote player nameplate pill // v3615-v3617 economy idempotency + monster nameplate pill // v3612-v3614 roster session gate anti-bypass // v3609-v3611 concept-scale aura formation // v3606-v3608 starter weapon one-time grant + npc marker/monster hurt ring // v3603-v3605 aura five-color server gate + grandfather retained + power-saver lite degrade // v3600-v3602 bard SE cast climax frame distinct (168 unique) + 80-client mixed load verified // v3597-v3599 unique character session anti double-open // v3591-v3596 art polish epic/mythic frames + monster hp bar // v3588-v3590 big rotating aura + diamond cumulative unlocks + patron title // v3587 deep blue night // v3586 stronger night // v3585 weather overlay above world // v3579-v3584 art polish ambience/rarity/ui/crit // v3576-v3578 art polish telegraph/projectile/pet ring // v3573-v3575 art polish monster ring/loot beam/npc ring // v3570-v3572 premium rotating aura ring // v3567-v3569 GM device ban + login throttle // v3558-v3566 menu moves2 + monthly title // v3554-v3556 guardian tiers + zodiac pass // v3549-v3553 menu moves pet/gear/system/guild/playground // v3546-v3548 economy rules // v3543-v3545 novice protection // v3540-v3542 lancer/berserker/bard/druid cast frames 168 (9/9) // v3537-v3539 ranger/cleric/assassin cast frames 168 (5/9) // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3689; // v3689 guardian faith formation + fx lifetime caps + landscape declutter threshold // v3688 changelog fixes: spec categories, range-version sort, settings tag beside list tab, GM draft/preview/pin, public sanitize // v3687 paladin attack/hurt/cast/death keyframe animation (six actions 30f/direction, render proof, manifest; 240 atlas pack pending) // v3686 paladin idle/walk keyframe animation (20-bone rig, render proof, manifest) // v3685 paladin paper-doll equipment layers (armor/helm/cape/weapon/shield, Blender pipeline + manifest) // v3684 changelog panel load-loop fix + title unread dot loader // v3683 player changelog system (changelog.json + categories/search + unread dot + login/settings entry + GM announcements) // v3682 pet adopt toast/save fix when roster full // v3681 pet deployment switch P0: full roster replace-in-place, atomic swap, anti double-click, server-validated broadcast // v3678 P0 integration baseline + 240-frame allocation corrected to spec (idle4/walk8/attack6/hurt3/cast3/death6) with 168 fallback + layered golden hexagram formation // v3673 bright golden dense rune formation, radial glow, original runes // v3672 aura rune detail + soft glow, still line-art // v3671 aura true redraw line-art no fill no bloom // v3670 aura filigree outer rune band // v3669 phone-landscape HUD hard throttle round 4 // v3668 phone-landscape HUD declutter round 3 // v3667 aura white-block fix + readable hexagram // v3666 very-short landscape HUD + toast/damage merge fixes // v3665 grand counter-rotating hexagram ground aura // v3664 important-event immediate cloud save + disconnect/freeze/online flush // v3663 readable night all maps + monster nameplate declutter + float size fix // v3662 landscape HUD declutter + damage number merge // v3661 salvage legend confirm in-game modal // v3660 bulk salvage rarity checkboxes (rare/legend opt-in, locked excluded) // v3659 waypoint string-pulling + replan budget + locked-portal toast cooldown // v3658 portal intent radius 1.2 + town A* budget 6000 // v3657 north planters solid + dest-aware portal avoidance + portal label aligned + merchant west of fountain // v3654-v3656 town hi-res collision mask 320x180 + air-wall circles removed + radius sampling/fine A* // v3651-v3653 boss summon guards local authority + empty snapshot ghost clear + world boss kill settlement test // v3636-v3644 cast visibility + hurt/death sync + art batch 10 // v3633-v3635 roster merge-protect same-account alts // // v3630-v3632 server-authoritative appearance sync + vanguard art bible/manifest // // v3627-v3629 session claim race self-kick fix // v3621-v3626 immutable characterId + dual-key session + WS roster gate // v3618-v3620 remote player nameplate pill // v3615-v3617 economy idempotency + monster nameplate pill // v3612-v3614 roster session gate anti-bypass // v3609-v3611 concept-scale aura formation // v3606-v3608 starter weapon one-time grant + npc marker/monster hurt ring // v3603-v3605 aura five-color server gate + grandfather retained + power-saver lite degrade // v3600-v3602 bard SE cast climax frame distinct (168 unique) + 80-client mixed load verified // v3597-v3599 unique character session anti double-open // v3591-v3596 art polish epic/mythic frames + monster hp bar // v3588-v3590 big rotating aura + diamond cumulative unlocks + patron title // v3587 deep blue night // v3586 stronger night // v3585 weather overlay above world // v3579-v3584 art polish ambience/rarity/ui/crit // v3576-v3578 art polish telegraph/projectile/pet ring // v3573-v3575 art polish monster ring/loot beam/npc ring // v3570-v3572 premium rotating aura ring // v3567-v3569 GM device ban + login throttle // v3558-v3566 menu moves2 + monthly title // v3554-v3556 guardian tiers + zodiac pass // v3549-v3553 menu moves pet/gear/system/guild/playground // v3546-v3548 economy rules // v3543-v3545 novice protection // v3540-v3542 lancer/berserker/bard/druid cast frames 168 (9/9) // v3537-v3539 ranger/cleric/assassin cast frames 168 (5/9) // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
