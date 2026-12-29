@@ -1242,8 +1242,12 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (reqUrl === '/api/changelog' && req.method === 'GET') { // v3683 GM-published changelog announcements (player-visible)
-    try { sendJson(res, 200, { ok: true, announcements: await db.getChangelogAnnouncements() }); }
-    catch (e) { sendJson(res, 200, { ok: true, announcements: [] }); }
+    try { // v3688 public: published only (drafts hidden), pinned first then newest
+      const all = await db.getChangelogAnnouncements();
+      const pub = all.filter(a => a && a.status !== 'draft')
+        .sort((x, y) => (y.pinned ? 1 : 0) - (x.pinned ? 1 : 0) || (Number(y.at) || 0) - (Number(x.at) || 0));
+      sendJson(res, 200, { ok: true, announcements: pub });
+    } catch (e) { sendJson(res, 200, { ok: true, announcements: [] }); }
     return;
   }
   if (reqUrl === '/api/server-rates' && req.method === 'GET') { // v3506 player-visible rates
@@ -1439,17 +1443,41 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 200, { ok: true, character: result.after, updatedAt: result.updatedAt });
           return;
         }
-        if (reqUrl === '/api/admin/changelog') { // v3683 publish player changelog announcement
+        if (reqUrl === '/api/admin/changelog') { // v3683 publish; v3688 draft/pin/category
           const title = cleanText(body.title || '', 60);
           const text = cleanText(body.body || '', 500);
           if (!title || !text) { sendJson(res, 400, { ok: false, error: '公告標題與內容不可空白' }); return; }
+          const cats = ['新增功能', '遊戲優化', '錯誤修復', '職業平衡', '活動公告', '已知問題'];
           const list = await db.getChangelogAnnouncements();
           const entry = { id: 'ann' + Date.now().toString(36), title, body: text, at: Date.now(),
-            date: new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10) };
+            date: new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10),
+            status: body.status === 'draft' ? 'draft' : 'published',
+            pinned: !!body.pinned,
+            category: cats.includes(body.category) ? body.category : '活動公告' };
           list.unshift(entry);
           await db.setChangelogAnnouncements(list.slice(0, 50));
-          await db.adminAudit('changelog_publish', '', { title });
+          await db.adminAudit(entry.status === 'draft' ? 'changelog_draft' : 'changelog_publish', '', { title });
           sendJson(res, 200, { ok: true, entry, announcements: list.slice(0, 50) });
+          return;
+        }
+        if (reqUrl === '/api/admin/changelog/update') { // v3688 draft->publish, pin toggle, edit
+          const id = String(body.id || '');
+          const cats = ['新增功能', '遊戲優化', '錯誤修復', '職業平衡', '活動公告', '已知問題'];
+          const list = await db.getChangelogAnnouncements();
+          const entry = list.find(a => a && a.id === id);
+          if (!entry) { sendJson(res, 404, { ok: false, error: '找不到公告' }); return; }
+          if (body.status === 'draft' || body.status === 'published') {
+            entry.status = body.status;
+            if (body.status === 'published') { entry.at = Date.now();
+              entry.date = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); }
+          }
+          if (typeof body.pinned === 'boolean') entry.pinned = body.pinned;
+          if (cats.includes(body.category)) entry.category = body.category;
+          if (body.title !== undefined) entry.title = cleanText(body.title || '', 60) || entry.title;
+          if (body.body !== undefined) entry.body = cleanText(body.body || '', 500) || entry.body;
+          await db.setChangelogAnnouncements(list);
+          await db.adminAudit('changelog_update', '', { id, status: entry.status, pinned: !!entry.pinned });
+          sendJson(res, 200, { ok: true, entry, announcements: list });
           return;
         }
         if (reqUrl === '/api/admin/changelog/delete') { // v3683

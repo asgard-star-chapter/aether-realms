@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1p
 #msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
 small{color:#c9b98a}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3687 · 測試站 m1-test</small></h1> <span id="role"></span>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3688 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -81,10 +81,13 @@ small{color:#c9b98a}
 <input id="annText" size="60" maxlength="200" placeholder="公告內容（送到全服系統頻道）">
 <button id="btnAnn">發送公告</button></div>
 <div class="card"><h2>📰 玩家更新紀錄公告管理</h2>
-<small>發布後玩家在「更新紀錄 → 公告」分類看到，未讀顯示紅點；版本更新條目維護於 repo 的 changelog.json。最多保留 50 則。</small><br>
-<input id="clTitle" size="40" maxlength="60" placeholder="公告標題"><br>
+<small>發布後玩家在更新紀錄看到（置頂在最上方），未讀顯示紅點；草稿不公開，可先預覽再發布。版本更新條目維護於 repo 的 changelog.json。最多保留 50 則。</small><br>
+<input id="clTitle" size="40" maxlength="60" placeholder="公告標題">
+<select id="clCat"><option>活動公告</option><option>已知問題</option><option>新增功能</option><option>遊戲優化</option><option>錯誤修復</option><option>職業平衡</option></select>
+<label><input type="checkbox" id="clPin"> 📌 置頂</label><br>
 <textarea id="clBody" rows="3" cols="60" maxlength="500" placeholder="公告內容"></textarea><br>
-<button id="btnClPublish">發布到更新紀錄</button> <button id="btnClLoad">重新載入列表</button>
+<button id="btnClPublish">發布到更新紀錄</button> <button id="btnClDraft">存草稿</button> <button id="btnClPreview">預覽玩家畫面</button> <button id="btnClLoad">重新載入列表</button>
+<div id="clPreview"></div>
 <div id="clList"></div></div>
 <div class="card"><h2>👥 玩家管理</h2>
 <input id="q" size="30" placeholder="搜尋帳號或角色名（空白=最近帳號）">
@@ -434,12 +437,28 @@ async function snapList(){
 $('btnSnapList').onclick=()=>snapList().catch(e=>msg(e.message,true));
 
 // v3683 changelog announcement management
+const clEsc=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function clPreviewHtml(x){return '<div style="border:1.5px solid #bfa065;border-radius:8px;background:#fffaf0;padding:8px;margin:6px 0;max-width:560px;">'
+ +'<b>📰 '+(x.pinned?'📌 置頂公告':'📢 公告')+'【'+clEsc(x.category||'活動公告')+'】'+clEsc(x.title)+'</b><br>・'+clEsc(x.body)+'</div>';}
 async function clLoad(){try{const d=await api('/api/admin/changelog');const el=$('clList');
- el.innerHTML=(d.announcements||[]).map(x=>'<div style="margin:4px 0;">📢 <b>'+x.title.replace(/</g,'&lt;')+'</b> <small>'+(x.date||'')+'</small> '+x.body.replace(/</g,'&lt;')+' <button data-cl-del="'+x.id+'">刪除</button></div>').join('')||'<small>尚無公告</small>';
+ el.innerHTML=(d.announcements||[]).map(x=>'<div style="margin:4px 0;">'+(x.pinned?'📌':'📢')+' <b>'+clEsc(x.title)+'</b> <small>'+(x.date||'')+'【'+clEsc(x.category||'活動公告')+'】'+(x.status==='draft'?'（草稿，未公開）':'')+'</small> '+clEsc(x.body)
+ +' <button data-cl-prev="'+x.id+'">預覽</button>'
+ +(x.status==='draft'?' <button data-cl-pub="'+x.id+'">發布</button>':' <button data-cl-unpub="'+x.id+'">下架為草稿</button>')
+ +' <button data-cl-pin="'+x.id+'" data-pinned="'+(x.pinned?1:0)+'">'+(x.pinned?'取消置頂':'置頂')+'</button>'
+ +' <button data-cl-del="'+x.id+'">刪除</button></div>').join('')||'<small>尚無公告</small>';
+ const byId=id=>(d.announcements||[]).find(x=>x.id===id);
+ el.querySelectorAll('[data-cl-prev]').forEach(b=>b.onclick=()=>{$('clPreview').innerHTML=clPreviewHtml(byId(b.dataset.clPrev));});
+ el.querySelectorAll('[data-cl-pub]').forEach(b=>b.onclick=async()=>{await api('/api/admin/changelog/update',{id:b.dataset.clPub,status:'published'});msg('✅ 草稿已發布');clLoad();});
+ el.querySelectorAll('[data-cl-unpub]').forEach(b=>b.onclick=async()=>{await api('/api/admin/changelog/update',{id:b.dataset.clUnpub,status:'draft'});msg('已下架為草稿');clLoad();});
+ el.querySelectorAll('[data-cl-pin]').forEach(b=>b.onclick=async()=>{await api('/api/admin/changelog/update',{id:b.dataset.clPin,pinned:b.dataset.pinned!=='1'});msg('✅ 置頂狀態已更新');clLoad();});
  el.querySelectorAll('[data-cl-del]').forEach(b=>b.onclick=async()=>{if(!confirm('刪除這則公告？'))return;await api('/api/admin/changelog/delete',{id:b.dataset.clDel});msg('✅ 已刪除公告');clLoad();});
 }catch(e){msg(e.message,true);}}
 if($('btnClLoad'))$('btnClLoad').onclick=clLoad;
-if($('btnClPublish'))$('btnClPublish').onclick=async()=>{const title=$('clTitle').value.trim(),body=$('clBody').value.trim();
+if($('btnClPreview'))$('btnClPreview').onclick=()=>{$('clPreview').innerHTML=clPreviewHtml({title:$('clTitle').value.trim()||'（標題）',body:$('clBody').value.trim()||'（內容）',category:$('clCat').value,pinned:$('clPin').checked});};
+async function clSubmit(status){const title=$('clTitle').value.trim(),body=$('clBody').value.trim();
  if(!title||!body){msg('標題與內容不可空白',true);return;}
- try{await api('/api/admin/changelog',{title,body});msg('✅ 已發布到玩家更新紀錄');$('clTitle').value='';$('clBody').value='';clLoad();}catch(e){msg(e.message,true);}};
+ try{await api('/api/admin/changelog',{title,body,status,category:$('clCat').value,pinned:$('clPin').checked});
+ msg(status==='draft'?'✅ 已存草稿（未公開）':'✅ 已發布到玩家更新紀錄');$('clTitle').value='';$('clBody').value='';$('clPin').checked=false;clLoad();}catch(e){msg(e.message,true);}}
+if($('btnClPublish'))$('btnClPublish').onclick=()=>clSubmit('published');
+if($('btnClDraft'))$('btnClDraft').onclick=()=>clSubmit('draft');
 </script></body></html>
