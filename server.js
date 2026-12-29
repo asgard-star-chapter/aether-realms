@@ -729,6 +729,7 @@ function publicState(p) {
     gender: p.gender === 'f' ? 'f' : 'm', heightScale: p.heightScale || 1, widthScale: p.widthScale || 1, weaponType: p.weaponType || '', // v3630 appearance sync
     dead: !!(p.deadUntil && p.deadUntil > Date.now()), // v3645 late joiners see the tombstone too
     pkMode: !!p.pkMode, // v3698 opt-in wild PK flag
+    male240: !!p.male240, // v3718 trial opt-in presence sync
   };
 }
 function publicMob(m) {
@@ -1916,7 +1917,7 @@ wss.on('connection', (ws) => {
         heightScale: Math.min(1.15, Math.max(0.85, Number(msg.heightScale) || 1)),
         widthScale: Math.min(1.2, Math.max(0.85, Number(msg.widthScale) || 1)),
         weaponType: cleanText(msg.weaponType || '', 24),
-        partyId: null, lastChatAt: 0, pkMode: !!msg.pkMode, // v3698
+        partyId: null, lastChatAt: 0, pkMode: !!msg.pkMode, male240: !!msg.male240, // v3698/v3718
       };
       const _sameWs = players.get(id);
       if (_sameWs) removePlayer(_sameWs); // v3597 re-join on one socket (channel/character switch) leaves no ghost
@@ -2230,6 +2231,7 @@ wss.on('connection', (ws) => {
       if (['e','se','s','sw','w','nw','n','ne'].includes(msg.dir8)) p.dir8 = msg.dir8; // v3357
       p.isMoving = !!msg.isMoving; p.isRunning = !!msg.isRunning;
       if (typeof msg.pkMode === 'boolean') p.pkMode = msg.pkMode; // v3698 PK opt-in sync
+      if (typeof msg.male240 === 'boolean') p.male240 = msg.male240; // v3718 trial opt-in sync
       if (msg.lv !== undefined && Number.isFinite(Number(msg.lv))) p.lv = Math.max(0, Math.min(Number.isFinite(Number(p.verifiedLv)) ? Number(p.verifiedLv) : 250, Number(msg.lv))); // v3293+v3705 display lv 0..verified
       if (Number.isFinite(Number(msg.power))) p.power = Math.max(0, Math.round(Number(msg.power)));
       if (Number.isFinite(Number(msg.gold))) p.gold = Math.max(0, Math.round(Number(msg.gold)));
