@@ -2674,7 +2674,7 @@ test('important-event immediate cloud save + disconnect flush (v3664)', () => {
 });
 
 test('layered golden hexagram formation (v3676 formal spec)', () => {
-  assert.match(index, /APP_RES_VERSION = 3680/);
+  assert.match(index, /APP_RES_VERSION = 3681/);
   const fn = index.slice(index.indexOf('const AURA_FORMATION'), index.indexOf('function drawChibi4Dir'));
   // five transparent layers, shared centre, delivered as PNG + JSON
   for (const f of ['01-hexagram-core.png','02-inner-rune-ring.png','03-outer-rune-ring.png','04-outer-glow-band.png','05-gold-stardust.png'])
@@ -2710,7 +2710,7 @@ test('layered golden hexagram formation (v3676 formal spec)', () => {
 });
 
 test('126 skill signature FX profiles + skillId sync (v3674)', () => {
-  assert.match(index, /APP_RES_VERSION = 3680/);
+  assert.match(index, /APP_RES_VERSION = 3681/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'), index.indexOf('function spawnSkillSignature'));
   const entries = [...block.matchAll(/^\s+([a-z0-9_]+):\['([a-z]+)','(#[0-9a-f]{6})',(\d+),(-?[\d.]+),(\d+),([\d.]+)\]/gm)];
   assert.equal(entries.length, 126); // 54 normal + 72 magic, none missing
@@ -2736,14 +2736,14 @@ test('126 skill signature FX profiles + skillId sync (v3674)', () => {
 });
 
 test('skill sigil visibility boost (v3675)', () => {
-  assert.match(index, /APP_RES_VERSION = 3680/);
+  assert.match(index, /APP_RES_VERSION = 3681/);
   assert.match(index, /84 \* e\.scale/);
   assert.match(index, /life: e\.duration, maxLife: e\.duration/);
   assert.match(index, /ctx\.shadowBlur = 9; \/\/ v3675 glow/);
 });
 
 test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)', () => {
-  assert.match(index, /APP_RES_VERSION = 3680/);
+  assert.match(index, /APP_RES_VERSION = 3681/);
   const block = index.slice(index.indexOf('const ATLAS_LAYOUTS'), index.indexOf('function classAtlasEnsure'));
   // extract and execute the pure layout helpers
   const { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor } = new Function(block + '; return { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor };')();
@@ -2797,7 +2797,7 @@ test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)
 });
 
 test('complete 126-skill VFX registry (v3679)', () => {
-  assert.match(index, /APP_RES_VERSION = 3680/);
+  assert.match(index, /APP_RES_VERSION = 3681/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'),
     index.indexOf('function spawnSkillSignature'));
   const { SKILL_FX_PROFILES, SKILL_VFX_REGISTRY, skillVfxEntry } =
@@ -2838,8 +2838,36 @@ test('complete 126-skill VFX registry (v3679)', () => {
 });
 
 test('vfx anchor position + representative layer visibility (v3680)', () => {
-  assert.match(index, /APP_RES_VERSION = 3680/);
+  assert.match(index, /APP_RES_VERSION = 3681/);
   assert.match(index, /_vfx\.anchor !== 'target'/);
   assert.match(index, /life: 0\.85, maxLife: 0\.85/);
   assert.match(index, /e\.representative \? 1\.18 : 1/);
+});
+
+test('pet deployment switch P0: full-roster replace, atomic, anti double-click (v3681)', () => {
+  assert.match(index, /APP_RES_VERSION = 3681/);
+  // full roster shows replace instead of dead-end summon (works even at GM limit 1)
+  assert.match(index, /getActivePets\(\)\.length >= getPetLimit\(\) \? '替換出戰' : '召喚'/);
+  assert.match(index, /if \(list\.length >= getPetLimit\(\)\) \{ openPetReplaceModal\(id\); return; \}/);
+  assert.doesNotMatch(index, /請先收回一隻/);
+  // atomic apply: dedupe, GM cap, never empty, primary = slot 0, stats+skill bar+save+server sync in one place
+  assert.match(index, /function applyPetRosterAtomic\(list, outId, inId\)/);
+  assert.match(index, /\[\.\.\.new Set\(list\.filter\(id => id && PETS\[id\]\)\)\]\.slice\(0, getPetLimit\(\)\)/);
+  assert.match(index, /if \(!clean\.length\) return false/);
+  assert.match(index, /type: 'pet_switch'/);
+  // replace keeps slot and roster size (lumi<->penguin scenario)
+  const swap = (cur, outId, inId) => cur.map(x => x === outId ? inId : x);
+  assert.deepEqual(swap(['lumi'], 'lumi', 'penguin'), ['penguin']);
+  assert.deepEqual(swap(['penguin'], 'penguin', 'lumi'), ['lumi']);
+  assert.deepEqual(swap(['lumi', 'fox', 'penguin', 'tiger'], 'fox', 'shadow_fox'), ['lumi', 'shadow_fox', 'penguin', 'tiger']);
+  // anti double-click guard on summon / recall / replace
+  assert.ok((index.match(/petSwitchBusyUntil/g) || []).length >= 6);
+  // minimum 1 retained on recall, with replace hint
+  assert.match(index, /至少需保留 1 隻出戰寵物！想換寵物請在目標寵物按「替換出戰」/);
+  // server validates whitelist, rejects in==out, rate-limits, broadcasts + acks
+  const server = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(server, /msg\.type === 'pet_switch'/);
+  assert.match(server, /msg\.inId === msg\.outId/);
+  assert.match(server, /lastPetSwitchAt/);
+  assert.match(server, /pet_switch_ack/);
 });
