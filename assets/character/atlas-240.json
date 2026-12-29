@@ -1,5 +1,5 @@
 {
-  "version": 3677,
+  "version": 3678,
   "cellPx": 160,
   "directions": [
     "s",
@@ -57,27 +57,27 @@
       "actions": {
         "idle": [
           0,
-          6
+          4
         ],
         "walk": [
-          6,
+          4,
           8
         ],
         "attack": [
-          14,
-          8
+          12,
+          6
         ],
         "hurt": [
-          22,
-          2
+          18,
+          3
         ],
         "cast": [
-          24,
-          4
+          21,
+          3
         ],
         "death": [
-          28,
-          2
+          24,
+          6
         ]
       }
     }
@@ -98,5 +98,5 @@
     "no duplicate frames",
     "original art only"
   ],
-  "currentAtlases": "9 classes at 168 (3360x1280, 168 unique cells each, verified 2026-12-29); 240 art pending Blender pipeline"
+  "currentAtlases": "9 classes at 168 (3360x1280, 168 unique cells each, verified 2026-12-29); 240 art pending Blender pipeline; 240 allocation idle4/walk8/attack6/hurt3/cast3/death6 (v3678)"
 }
