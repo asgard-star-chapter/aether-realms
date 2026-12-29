@@ -2320,7 +2320,7 @@ test('stronger night tint (v3586)', () => { assert.match(index,/stronger night t
 
 test('big rotating aura + diamond cumulative unlocks + patron title (v3588-v3590)', () => {
   assert.match(index,/BIG \+ THICK, whole formation rotates/);
-  assert.match(index,/const RX = \(lite \? 62 : 76\) \* breathe/); // v3609 concept-scale
+  assert.match(index,/const RX = \(lite \? 68 : 96\) \* breathe/); // v3609 concept-scale
   assert.match(index,/c\.lineWidth = 5;/); // thick outer ring
   assert.match(index,/rune diamond glyph riding the ring/);
   assert.match(index,/sigil visibly rotates/);
@@ -2415,7 +2415,7 @@ test('starter weapon one-time grant, empty hand persists (v3606-v3608)', () => {
 
 test('concept-scale aura formation v3609-v3611', () => {
   const index = read('index.html');
-  assert.match(index,/rotating hexagram sigil/);
+  assert.match(index,/grand hexagram/); // v3665 supersedes v3609 sigil
   assert.match(index,/const ticks = lite \? 12 : 32/);
   assert.match(index,/v3609–v3611/);
 });
@@ -2650,7 +2650,7 @@ test('readable night + monster nameplate declutter (v3663)', () => {
 });
 
 test('important-event immediate cloud save + disconnect flush (v3664)', () => {
-  assert.match(index, /APP_RES_VERSION = 3664/);
+  assert.match(index, /APP_RES_VERSION = 366\d/);
   assert.match(index, /function importantEventSave\(reason\)/);
   assert.match(index, /const wait = 2500 - \(now - _importantSaveAt\)/); // coalesced, no spam
   for (const r of ['quest-complete','boss-kill','level-up','rare-loot','salvage','enhance','back-online']) {
@@ -2662,4 +2662,18 @@ test('important-event immediate cloud save + disconnect flush (v3664)', () => {
   assert.match(index, /wasOnline && gameStarted && currentAccount && !window\.__sessionReplaced/);
   // trade completion already saved immediately; keep it that way
   assert.match(index, /交易完成！[\s\S]{0,400}cloudSaveNow\(true\)/);
+});
+
+test('grand counter-rotating hexagram ground aura (v3665)', () => {
+  assert.match(index, /APP_RES_VERSION = 3665/);
+  assert.match(index, /const RX = \(lite \? 68 : 96\)/); // larger formation
+  assert.match(index, /hexagram\(RX \* 0\.90, -t \* 0\.38/); // main hexagram counter-rotates
+  assert.match(index, /hexagram\(RX \* 0\.54, t \* 0\.85/); // inner hexagram opposite spin
+  assert.match(index, /const a = t \* 0\.55 \+ i \* Math\.PI \* 2 \/ ticks/); // outer rune ring other way
+  assert.match(index, /c\.lineDashOffset = t \* 46/); // concentric rune ring flow
+  assert.match(index, /c\.lineDashOffset = -t \* 64/); // inner ring counter-flow
+  assert.match(index, /star motes rising off the formation/);
+  assert.match(index, /player\.powerSaver \|\| player\.hideSkillFx/); // lite degrade kept
+  assert.match(index, /auraColor: player\.auraColor \|\| ''/); // remote sync kept
+  assert.match(index, /大面積六芒星法陣/);
 });
