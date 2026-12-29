@@ -3576,7 +3576,7 @@ test('GPT male paladin 240 trial fitting opt-in QA (v3715)', () => {
   assert.match(index, /MALE240_TRIAL = \{ src: 'male-paladin-atlas240-192\.webp\?v=3715', cell: 192, anchorX: 96, anchorY: 167, draw: 95 \}/);
   assert.match(index, /aetherMale240Trial/); // per-device opt-in, default off
   assert.match(index, /ccMale240OnBtn/); // appearance panel toggle
-  assert.match(index, /male240TrialOn\(\) && clsId === 'vanguard' && _trialGender !== 'f' && _hasW && _defaultLook/);
+  assert.match(index, /\(male240TrialOn\(\) \|\| _o\.male240\) && clsId === 'vanguard' && _trialGender !== 'f' && _hasW && _defaultLook/);
   assert.match(index, /vanguard: \{ src: 'vanguard-atlas\.webp\?v=3697'/); // female 168 unchanged
   const fs = require('fs'), path = require('path');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
@@ -3601,16 +3601,31 @@ test('trial toggle in appearance panel + gate fix (v3716)', () => {
   const btnAt = index.indexOf('id="ccMale240OnBtn"');
   assert.ok(btnAt > index.indexOf('function openAppearanceModal')); // in appearance modal, not auction
   assert.ok(btnAt < index.indexOf('id="ccSaveBtn"'));
-  assert.match(index, /if \(male240TrialOn\(\) && clsId === 'vanguard'/); // flag parsed first
+  assert.match(index, /if \(\(male240TrialOn\(\) \|\| _o\.male240\) && clsId === 'vanguard'/); // v3718 wearer opt-in sync
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3716);
   assert.equal(cl.entries.find((e) => e.version === 3716).category, '錯誤修復');
 });
 
 test('trial opt-in overrides hair colour gate (v3717)', () => {
-  assert.match(index, /APP_RES_VERSION = 3717/);
+  assert.match(index, /APP_RES_VERSION = 371\d/);
   assert.match(index, /const _defaultLook = !_hairStyle \|\| _hairStyle === 'bow' \|\| _hairStyle === 'short';/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3717);
-  assert.equal(cl.entries[0].version, 3717);
+  assert.ok(cl.latestVersion >= 3717);
+  assert.ok(cl.entries[0].version >= 3717);
+});
+
+test('male240 trial opt-in syncs via presence (v3718)', () => {
+  assert.match(index, /APP_RES_VERSION = 3718/);
+  assert.equal((index.match(/male240: male240TrialOn\(\)/g) || []).length, 2); // join + move
+  assert.match(index, /male240: !!data\.male240/);
+  assert.match(index, /male240: !!rp\.male240/);
+  assert.match(index, /opts && opts\.male240/); // remote death frames
+  const srv = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(srv, /male240: !!p\.male240/);
+  assert.match(srv, /male240: !!msg\.male240/);
+  assert.match(srv, /typeof msg\.male240 === 'boolean'/);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3718);
+  assert.equal(cl.entries[0].version, 3718);
 });
