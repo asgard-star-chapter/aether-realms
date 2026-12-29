@@ -2674,7 +2674,7 @@ test('important-event immediate cloud save + disconnect flush (v3664)', () => {
 });
 
 test('layered golden hexagram formation (v3676 formal spec)', () => {
-  assert.match(index, /APP_RES_VERSION = 3678/);
+  assert.match(index, /APP_RES_VERSION = 3679/);
   const fn = index.slice(index.indexOf('const AURA_FORMATION'), index.indexOf('function drawChibi4Dir'));
   // five transparent layers, shared centre, delivered as PNG + JSON
   for (const f of ['01-hexagram-core.png','02-inner-rune-ring.png','03-outer-rune-ring.png','04-outer-glow-band.png','05-gold-stardust.png'])
@@ -2710,7 +2710,7 @@ test('layered golden hexagram formation (v3676 formal spec)', () => {
 });
 
 test('126 skill signature FX profiles + skillId sync (v3674)', () => {
-  assert.match(index, /APP_RES_VERSION = 3678/);
+  assert.match(index, /APP_RES_VERSION = 3679/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'), index.indexOf('function spawnSkillSignature'));
   const entries = [...block.matchAll(/^\s+([a-z0-9_]+):\['([a-z]+)','(#[0-9a-f]{6})',(\d+),(-?[\d.]+),(\d+),([\d.]+)\]/gm)];
   assert.equal(entries.length, 126); // 54 normal + 72 magic, none missing
@@ -2736,14 +2736,14 @@ test('126 skill signature FX profiles + skillId sync (v3674)', () => {
 });
 
 test('skill sigil visibility boost (v3675)', () => {
-  assert.match(index, /APP_RES_VERSION = 3678/);
-  assert.match(index, /r: 84 \* p\[5\]/);
-  assert.match(index, /life: 0\.95, maxLife: 0\.95/);
+  assert.match(index, /APP_RES_VERSION = 3679/);
+  assert.match(index, /84 \* e\.scale/);
+  assert.match(index, /life: e\.duration, maxLife: e\.duration/);
   assert.match(index, /ctx\.shadowBlur = 9; \/\/ v3675 glow/);
 });
 
 test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)', () => {
-  assert.match(index, /APP_RES_VERSION = 3678/);
+  assert.match(index, /APP_RES_VERSION = 3679/);
   const block = index.slice(index.indexOf('const ATLAS_LAYOUTS'), index.indexOf('function classAtlasEnsure'));
   // extract and execute the pure layout helpers
   const { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor } = new Function(block + '; return { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor };')();
@@ -2794,4 +2794,45 @@ test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)
   assert.match(baseline, /待機 4／移動 8／普攻 6／受傷 3／施法 3／死亡 6/);
   assert.match(baseline, /240 素材尚未產出/);
   assert.match(baseline, /VFX Registry 尚未/);
+});
+
+test('complete 126-skill VFX registry (v3679)', () => {
+  assert.match(index, /APP_RES_VERSION = 3679/);
+  const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'),
+    index.indexOf('function spawnSkillSignature'));
+  const { SKILL_FX_PROFILES, SKILL_VFX_REGISTRY, skillVfxEntry } =
+    new Function(block + '; return { SKILL_FX_PROFILES, SKILL_VFX_REGISTRY, skillVfxEntry };')();
+  const ids = Object.keys(SKILL_VFX_REGISTRY);
+  assert.equal(ids.length, 126);
+  assert.deepEqual(ids.sort(), Object.keys(SKILL_FX_PROFILES).sort());
+  const classes = ['vanguard','mage','ranger','cleric','assassin','lancer','berserker','bard','druid'];
+  for (const id of ids) {
+    const e = skillVfxEntry(id);
+    assert.ok(classes.includes(e.classId), id);
+    assert.ok(['normal','magic'].includes(e.kind), id);
+    assert.ok(['self','target','area'].includes(e.anchor), id);
+    assert.ok(e.duration >= 0.95 && e.duration <= 1.25, id);
+    assert.equal(e.layers[0], 'sigil', id);
+    assert.ok(e.layers.every(l => ['sigil','ring','shockwave','pillar'].includes(l)), id);
+    assert.equal(e.quality.low, 1, id);
+    assert.equal(e.quality.high, e.layers.length, id);
+  }
+  assert.equal(ids.filter(id => SKILL_VFX_REGISTRY[id].kind === 'normal').length, 54);
+  assert.equal(ids.filter(id => SKILL_VFX_REGISTRY[id].kind === 'magic').length, 72);
+  for (const c of classes)
+    assert.equal(ids.filter(id => SKILL_VFX_REGISTRY[id].classId === c).length, 14, c);
+  // representative: paladin/mage/ranger x2 with richer layers
+  const reps = ids.filter(id => SKILL_VFX_REGISTRY[id].representative);
+  assert.deepEqual(reps.sort(), ['bolt','cleave','frost','multi','pierce','whirl']);
+  for (const id of reps) assert.ok(SKILL_VFX_REGISTRY[id].layers.length >= 3, id);
+  assert.deepEqual(['cleave','whirl'].map(id => SKILL_VFX_REGISTRY[id].classId), ['vanguard','vanguard']);
+  assert.deepEqual(['bolt','frost'].map(id => SKILL_VFX_REGISTRY[id].classId), ['mage','mage']);
+  assert.deepEqual(['multi','pierce'].map(id => SKILL_VFX_REGISTRY[id].classId), ['ranger','ranger']);
+  // spawn goes through the registry with quality tiers
+  assert.match(index, /const e = skillVfxEntry\(skillId\)/);
+  assert.match(index, /player\.powerSaver \? e\.quality\.low : e\.quality\.high/);
+  // docs catalogue lists every skill id
+  const doc = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs', 'skill-vfx-registry.md'), 'utf8');
+  for (const id of ids) assert.ok(doc.includes('| ' + id + ' |'), id);
+  assert.match(doc, /九職代表對照/);
 });
