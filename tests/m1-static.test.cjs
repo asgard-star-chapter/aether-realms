@@ -2674,7 +2674,7 @@ test('important-event immediate cloud save + disconnect flush (v3664)', () => {
 });
 
 test('layered golden hexagram formation (v3676 formal spec)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   const fn = index.slice(index.indexOf('const AURA_FORMATION'), index.indexOf('function drawChibi4Dir'));
   // five transparent layers, shared centre, delivered as PNG + JSON
   for (const f of ['01-hexagram-core.png','02-inner-rune-ring.png','03-outer-rune-ring.png','04-outer-glow-band.png','05-gold-stardust.png'])
@@ -2710,7 +2710,7 @@ test('layered golden hexagram formation (v3676 formal spec)', () => {
 });
 
 test('126 skill signature FX profiles + skillId sync (v3674)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'), index.indexOf('function spawnSkillSignature'));
   const entries = [...block.matchAll(/^\s+([a-z0-9_]+):\['([a-z]+)','(#[0-9a-f]{6})',(\d+),(-?[\d.]+),(\d+),([\d.]+)\]/gm)];
   assert.equal(entries.length, 126); // 54 normal + 72 magic, none missing
@@ -2736,14 +2736,14 @@ test('126 skill signature FX profiles + skillId sync (v3674)', () => {
 });
 
 test('skill sigil visibility boost (v3675)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   assert.match(index, /84 \* e\.scale/);
   assert.match(index, /life: e\.duration, maxLife: e\.duration/);
   assert.match(index, /ctx\.shadowBlur = 9; \/\/ v3675 glow/);
 });
 
 test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   const block = index.slice(index.indexOf('const ATLAS_LAYOUTS'), index.indexOf('function classAtlasEnsure'));
   // extract and execute the pure layout helpers
   const { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor } = new Function(block + '; return { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor };')();
@@ -2797,7 +2797,7 @@ test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)
 });
 
 test('complete 126-skill VFX registry (v3679)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'),
     index.indexOf('function spawnSkillSignature'));
   const { SKILL_FX_PROFILES, SKILL_VFX_REGISTRY, skillVfxEntry } =
@@ -2838,14 +2838,14 @@ test('complete 126-skill VFX registry (v3679)', () => {
 });
 
 test('vfx anchor position + representative layer visibility (v3680)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   assert.match(index, /_vfx\.anchor !== 'target'/);
   assert.match(index, /life: 0\.85, maxLife: 0\.85/);
   assert.match(index, /e\.representative \? 1\.18 : 1/);
 });
 
 test('pet deployment switch P0: full-roster replace, atomic, anti double-click (v3681)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   // full roster shows replace instead of dead-end summon (works even at GM limit 1)
   assert.match(index, /getActivePets\(\)\.length >= getPetLimit\(\) \? '替換出戰' : '召喚'/);
   assert.match(index, /if \(list\.length >= getPetLimit\(\)\) \{ openPetReplaceModal\(id\); return; \}/);
@@ -2873,13 +2873,13 @@ test('pet deployment switch P0: full-roster replace, atomic, anti double-click (
 });
 
 test('pet adopt when roster full: honest toast + save (v3682)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   assert.match(index, /const deployedNow = lp\.length < getPetLimit\(\)/);
   assert.match(index, /出戰已滿 \$\{lp\.length\}\/\$\{getPetLimit\(\)\}，可在其卡片按「替換出戰」換上/);
 });
 
 test('player changelog system: changelog.json + categories + unread + GM announcements (v3683)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   const fs = require('fs'), path = require('path');
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3700);
@@ -2914,7 +2914,7 @@ test('changelog panel load-loop fix (v3684)', () => {
 });
 
 test('paladin paper-doll equipment layers (v3685)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   const fs = require('fs'), path = require('path');
   const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
   assert.equal(pd.version, 3687);
@@ -2946,7 +2946,7 @@ test('paladin paper-doll equipment layers (v3685)', () => {
 });
 
 test('paladin idle/walk keyframe animation (v3686)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   const fs = require('fs'), path = require('path');
   const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
   assert.equal(pd.version, 3687);
@@ -2986,7 +2986,7 @@ test('paladin idle/walk keyframe animation (v3686)', () => {
 });
 
 test('paladin attack/hurt/cast/death keyframe animation (v3687)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   const fs = require('fs'), path = require('path');
   const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
   assert.equal(pd.version, 3687);
@@ -3035,7 +3035,7 @@ test('paladin attack/hurt/cast/death keyframe animation (v3687)', () => {
 });
 
 test('changelog fixes: spec categories, range sort, settings tag, GM draft/preview/pin, sanitize (v3688)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   const fs = require('fs'), path = require('path');
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
   // categories aligned to spec, history fully mapped and kept
@@ -3146,7 +3146,7 @@ test('vfx sheets visible on bright grass (v3693)', () => {
 });
 
 test('hit feel: flinch recoil, normal impact, kill confirm (v3695)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   // directional recoil is visual-only: flinch fields set, gx/gy untouched by it
   assert.match(index, /const _flinchMag = \(isCrit \? 15 : isSkill \? 11 : 7.5\) \* \(m\.isBoss \? 0\.35 : 1\) \* \(player\.powerSaver \? 0\.5 : 1\);/);
   assert.match(index, /m\.flinchT = 0.2;/);
@@ -3167,7 +3167,7 @@ test('hit feel: flinch recoil, normal impact, kill confirm (v3695)', () => {
 
 test('paladin art regression rollback to original 168 (v3697)', () => {
   const fs = require('fs'), path = require('path');
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   // in-game paladin uses the original detailed 168 atlas again
   assert.match(index, /vanguard: \{ src: 'vanguard-atlas\.webp\?v=3697'/);
   assert.ok(!index.includes("src: 'vanguard-atlas-240.webp"), '240 atlas not wired in game');
@@ -3192,7 +3192,7 @@ test('paladin art regression rollback to original 168 (v3697)', () => {
 });
 
 test('opt-in wild PK both-sides, safe maps, party protected (v3698)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   // default off, toggle chip, combat lock, death auto-off
   assert.match(index, /window\.__pkMode = false;/);
   assert.match(index, /id="btnPk"/);
@@ -3219,7 +3219,7 @@ test('opt-in wild PK both-sides, safe maps, party protected (v3698)', () => {
 });
 
 test('PK toggle reachable via More menu (v3699)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   assert.match(index, /data-mm="pk"/);
   assert.match(index, /野外 PK 開關（和平／PK）/);
   assert.match(index, /pk: \(\) => document\.getElementById\('btnPk'\)\?\.click\(\)/);
@@ -3229,7 +3229,7 @@ test('PK toggle reachable via More menu (v3699)', () => {
 });
 
 test('hi-res collision template expansion yggdrasil + meadow (v3700)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   assert.match(index, /HI_MASKS = \{ town: TOWN_HI_MASK_RLE, yggdrasil: YGGDRASIL_HI_MASK_RLE, meadow: MEADOW_HI_MASK_RLE \}/);
   assert.match(index, /meadow: \[\],/); // air-wall circles removed
   assert.match(index, /yggdrasil: \[\]/);
@@ -3272,7 +3272,7 @@ test('hi-res collision template expansion yggdrasil + meadow (v3700)', () => {
 });
 
 test('frostlamp corridor real dungeon (v3701)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   // hidden instanced map, 3 stages, boss on stage 3
   assert.match(index, /frostlamp: \{[\s\S]{0,300}hidden: true/);
   assert.match(index, /const FROST_STAGES = \[/);
@@ -3293,7 +3293,7 @@ test('frostlamp corridor real dungeon (v3701)', () => {
   assert.match(index, /m\._frost = true; m\._localOnly = true;/);
   const fs = require('fs'), path = require('path');
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3704);
+  assert.ok(cl.latestVersion >= 3704);
   assert.equal(cl.entries.find((e) => e.version === 3701).category, '新增功能');
   assert.match(index, /bossHp: 4200, bossAtk: 46, bossDef: 16/); // v3702 balance
 });
@@ -3320,7 +3320,7 @@ test('pg load test + leaderboard summary projection (v3703)', () => {
 });
 
 test('move-speed display split + leaderboard first-open fetch (v3704)', () => {
-  assert.match(index, /APP_RES_VERSION = 3704/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   // breakdown mirrors the speed formula sources
   assert.match(index, /const moveBreakdown = \{/);
   assert.match(index, /guardian: g\.spdPct \|\| 0, mount: mb\.spdAdd \|\| 0, passive: pb\.spdPct \|\| 0/);
@@ -3336,11 +3336,39 @@ test('move-speed display split + leaderboard first-open fetch (v3704)', () => {
   assert.match(index, /Date\.now\(\) - _lbLastReqAt > 3000/);
   const fs = require('fs'), path = require('path');
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3704);
-  assert.equal(cl.entries[0].version, 3704);
-  assert.equal(cl.entries[0].category, '錯誤修復');
+  assert.ok(cl.latestVersion >= 3704);
+  assert.ok(cl.entries[0].version >= 3704);
+  assert.equal(cl.entries.find((e) => e.version === 3704).category, '錯誤修復');
   // arithmetic: additive sources + gale/patron multipliers
   const base = 3.2, add = 0.22 + 0.40 + 0.06 + 0.10;
   const speed = base * (1 + add) * 1.32 * 1.5;
   assert.ok(Math.abs((speed / base - 1) - 2.5244) < 1e-9);
+});
+
+test('rebirth resets lv/exp to true Lv.0 (v3705)', () => {
+  assert.match(index, /APP_RES_VERSION = 3705/);
+  // atomic client transition + immediate save
+  assert.match(index, /player\.lv = 0; player\.exp = 0; player\.nextExp = calcNextExp\(0\);/);
+  assert.match(index, /importantEventSave\('rebirth'\)/);
+  assert.match(index, /等級歸 0/);
+  assert.doesNotMatch(index, /轉生不重置等級/);
+  // Lv.0 chain: exp curve, save load, starter maps, no || 1 coercion
+  assert.match(index, /const L = Math\.max\(0, Math\.min\(250, Math\.floor\(Number\(lv\) \|\| 0\)\)\); \/\/ v3705/);
+  assert.match(index, /player\.lv = data\.lv === undefined/);
+  assert.match(index, /player\.nextExp = player\.lv === 0 \? calcNextExp\(0\)/);
+  assert.match(index, /mapId === 'meadow'\) return 0; \/\/ v3705/);
+  assert.doesNotMatch(index, /player\.lv \|\| 1/);
+  // calcNextExp(0) = 180, Lv.0 -> Lv.1 in one checkLevelUp step
+  const calcNextExp = (lv) => { const L = Math.max(0, Math.min(250, Math.floor(Number(lv) || 0))); return Math.round(180 + L * 260 + L * L * 65 + Math.pow(L, 2.35) * 14); };
+  assert.equal(calcNextExp(0), 180);
+  const fs = require('fs'), path = require('path');
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const sp = fs.readFileSync(path.join(__dirname, '..', 'save-protection.js'), 'utf8');
+  assert.match(sp, /Invalid rebirth transition/);
+  assert.match(server, /verified Lv\.0 after rebirth/);
+  assert.match(server, /rebirth save drops verified lv to 0/);
+  const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3705);
+  assert.equal(cl.entries[0].version, 3705);
+  assert.equal(cl.entries[0].category, '新增功能');
 });

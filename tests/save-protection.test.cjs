@@ -81,3 +81,30 @@ test('null gold (NaN serialized) never overwrites + price normalized (v3426)', (
   assert.equal(legacy.characters[0].inventory[0].price, 44);
   assert.equal(legacy.characters[0].equip.weapon.price, 44);
 });
+
+test('rebirth resets to true Lv.0, server-validated anti re-claim (v3705)', () => {
+  const mk = (lv, rebirth, exp = 0, faithPts = 1000) => {
+    const char = { name: '銀月奧丁', classId: 'vanguard', lv, gold: 612, rebirth, exp, faithPts };
+    return { __isRoster: true, characters: [char], activeCharSlot: 0, save: char };
+  };
+  // legit first rebirth: Lv.100 -> Lv.0 exp 0 count 1
+  assert.doesNotThrow(() => assertSafeWrite({ data: mk(100, 0, 500), updatedAt: 5 }, mk(0, 1, 0, 500), 5));
+  // second rebirth needs Lv.115
+  assert.doesNotThrow(() => assertSafeWrite({ data: mk(115, 1, 0), updatedAt: 5 }, mk(0, 2, 0, 0), 5));
+  assert.throws(() => assertSafeWrite({ data: mk(114, 1, 0), updatedAt: 5 }, mk(0, 2, 0, 0), 5), { code: 'SAVE_CONFLICT' });
+  // cannot re-claim from Lv.0 without re-levelling
+  assert.throws(() => assertSafeWrite({ data: mk(0, 1, 0), updatedAt: 5 }, mk(0, 2, 0, 0), 5), { code: 'SAVE_CONFLICT' });
+  // count +1 without the lv/exp reset is rejected
+  assert.throws(() => assertSafeWrite({ data: mk(100, 0, 0), updatedAt: 5 }, mk(100, 1, 0, 500), 5), { code: 'SAVE_CONFLICT' });
+  assert.throws(() => assertSafeWrite({ data: mk(100, 0, 0), updatedAt: 5 }, mk(0, 1, 50, 500), 5), { code: 'SAVE_CONFLICT' });
+  // count jump >1 / decrease rejected
+  assert.throws(() => assertSafeWrite({ data: mk(250, 0, 0), updatedAt: 5 }, mk(0, 2, 0, 0), 5), { code: 'SAVE_CONFLICT' });
+  assert.throws(() => assertSafeWrite({ data: mk(50, 2, 0), updatedAt: 5 }, mk(50, 1, 0), 5), { code: 'SAVE_CONFLICT' });
+  // plain level regression still rejected; Lv.0 without rebirth invalid even on first save
+  assert.throws(() => assertSafeWrite({ data: mk(50, 1, 0), updatedAt: 5 }, mk(0, 1, 0), 5), { code: 'SAVE_CONFLICT' });
+  assert.throws(() => assertSafeWrite(null, mk(0, 0, 0), null), { code: 'SAVE_CONFLICT' });
+  assert.doesNotThrow(() => assertSafeWrite(null, mk(0, 1, 0), null));
+  // levelling back up from Lv.0 is normal progress
+  assert.doesNotThrow(() => assertSafeWrite({ data: mk(0, 1, 0), updatedAt: 5 }, mk(1, 1, 20), 5));
+  assert.doesNotThrow(() => assertSafeWrite({ data: mk(0, 1, 100), updatedAt: 5 }, mk(0, 1, 150), 5));
+});
