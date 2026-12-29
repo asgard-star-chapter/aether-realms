@@ -1841,7 +1841,7 @@ test('attack 48 poses + unequip empty hand + nameplate (v3429-v3430)', () => {
   const seg = index.slice(index.indexOf('const VG_FRAMES'), index.indexOf('function vgPose'));
   const atk = seg.slice(seg.indexOf('attack:'), seg.indexOf('hurt:'));
   assert.equal((atk.match(/swordA:/g) || []).length, 6, '6 attack frames x 8 dirs = 48');
-  assert.match(index, /Math\.min\(7, Math\.floor\(\(1 - Math\.min\(1, swingAnim \/ 0\.24\)\) \* 8\)\)/);
+  assert.match(index, /Math\.min\(5, Math\.floor\(\(1 - Math\.min\(1, swingAnim \/ 0\.24\)\) \* 6\)\)/); // v3678 6 attack phases
   assert.match(index, /const _hasWeapon = o\.hasWeapon !== false; \/\/ v3430/);
   assert.match(index, /hasWeapon: !!rp\.weaponIcon/);
   assert.match(index, /const by = p\.y - 104; \/\/ v3430/);
@@ -2187,7 +2187,7 @@ test('GM anomaly scan (v3522-v3524)', () => {
 
 test('GM login logs (v3525-v3527)', () => { const db=fs.readFileSync(path.join(root,'db.js'),'utf8'); const srv=fs.readFileSync(path.join(root,'server.js'),'utf8'); const adm=fs.readFileSync(path.join(root,'admin.html'),'utf8'); assert.match(db,/login_logs/); assert.match(db,/recordLoginLog/); assert.match(db,/adminListLoginLogs/); assert.match(srv,/\/api\/admin\/login-logs/); assert.match(srv,/bad_password/); assert.match(adm,/btnLoginLogs/); assert.match(index,/v3525–v3527/); assert.match(index,/APP_RES_VERSION = 367\d/); });
 
-test('vanguard cast frames 168 (v3528-v3530)', () => { assert.match(index,/vanguard-atlas\.webp\?v=3529/); assert.match(index,/cast: \[18, 3\]/); assert.match(index,/castAnim > 0\.58 \? 0 : castAnim > 0\.40/); const fs2=require('node:fs'); const buf=fs2.readFileSync(path.join(root,'vanguard-atlas.webp')); assert.ok(buf.length>100000); assert.match(index,/v3528–v3530/); assert.match(index,/APP_RES_VERSION = 367\d/); });
+test('vanguard cast frames 168 (v3528-v3530)', () => { assert.match(index,/vanguard-atlas\.webp\?v=3529/); assert.match(index,/cast: \[18, 3\]/); assert.match(index,/castAnim > 0\.52 \? 0 : castAnim > 0\.27/); const fs2=require('node:fs'); const buf=fs2.readFileSync(path.join(root,'vanguard-atlas.webp')); assert.ok(buf.length>100000); assert.match(index,/v3528–v3530/); assert.match(index,/APP_RES_VERSION = 367\d/); });
 
 test('mage cast frames 168 (v3531-v3533)', () => { assert.match(index,/mage-atlas\.webp\?v=3532/); assert.match(index,/v3531–v3533/); assert.match(index,/APP_RES_VERSION = 367\d/); });
 
@@ -2486,7 +2486,7 @@ test('roster merge-protect same-account alts v3633-v3635', () => {
 test('cast visibility + hurt/death sync + art batch 10 v3636-v3644', () => {
   const index = read('index.html'); const server = read('server.js');
   assert.match(index,/cast outranks swing/);
-  assert.match(index,/castAnim > 0\.58 \? 0 : castAnim > 0\.40/);
+  assert.match(index,/castAnim > 0\.52 \? 0 : castAnim > 0\.27/);
   assert.match(index,/shared cast ground circle for atlas\/rig\/hero/);
   assert.match(index,/player\.castAnim = 0\.78/);
   assert.match(index,/sendPlayerAction\('hurt'\)/);
@@ -2674,7 +2674,7 @@ test('important-event immediate cloud save + disconnect flush (v3664)', () => {
 });
 
 test('layered golden hexagram formation (v3676 formal spec)', () => {
-  assert.match(index, /APP_RES_VERSION = 3677/);
+  assert.match(index, /APP_RES_VERSION = 3678/);
   const fn = index.slice(index.indexOf('const AURA_FORMATION'), index.indexOf('function drawChibi4Dir'));
   // five transparent layers, shared centre, delivered as PNG + JSON
   for (const f of ['01-hexagram-core.png','02-inner-rune-ring.png','03-outer-rune-ring.png','04-outer-glow-band.png','05-gold-stardust.png'])
@@ -2710,7 +2710,7 @@ test('layered golden hexagram formation (v3676 formal spec)', () => {
 });
 
 test('126 skill signature FX profiles + skillId sync (v3674)', () => {
-  assert.match(index, /APP_RES_VERSION = 3677/);
+  assert.match(index, /APP_RES_VERSION = 3678/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'), index.indexOf('function spawnSkillSignature'));
   const entries = [...block.matchAll(/^\s+([a-z0-9_]+):\['([a-z]+)','(#[0-9a-f]{6})',(\d+),(-?[\d.]+),(\d+),([\d.]+)\]/gm)];
   assert.equal(entries.length, 126); // 54 normal + 72 magic, none missing
@@ -2736,14 +2736,14 @@ test('126 skill signature FX profiles + skillId sync (v3674)', () => {
 });
 
 test('skill sigil visibility boost (v3675)', () => {
-  assert.match(index, /APP_RES_VERSION = 3677/);
+  assert.match(index, /APP_RES_VERSION = 3678/);
   assert.match(index, /r: 84 \* p\[5\]/);
   assert.match(index, /life: 0\.95, maxLife: 0\.95/);
   assert.match(index, /ctx\.shadowBlur = 9; \/\/ v3675 glow/);
 });
 
-test('240-frame character atlas layout with 168 fallback (v3677)', () => {
-  assert.match(index, /APP_RES_VERSION = 3677/);
+test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)', () => {
+  assert.match(index, /APP_RES_VERSION = 3678/);
   const block = index.slice(index.indexOf('const ATLAS_LAYOUTS'), index.indexOf('function classAtlasEnsure'));
   // extract and execute the pure layout helpers
   const { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor } = new Function(block + '; return { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor };')();
@@ -2751,20 +2751,47 @@ test('240-frame character atlas layout with 168 fallback (v3677)', () => {
   assert.equal(ATLAS_LAYOUTS[168].cols * 8, 168);
   assert.equal(atlasLayoutFor(4800), ATLAS_LAYOUTS[240]);
   assert.equal(atlasLayoutFor(3360), ATLAS_LAYOUTS[168]);
-  // 240 mapping: idle6 walk8 attack8 hurt2 cast4 death2, contiguous 0..29
+  // v3678 spec allocation: idle4 walk8 attack6 hurt3 cast3 death6 = 30 cols, contiguous 0..29
+  assert.deepEqual(
+    ['idle','walk','attack','hurt','cast','death'].map(a => ATLAS_LAYOUTS[240][a]),
+    [[0,4],[4,8],[12,6],[18,3],[21,3],[24,6]]);
+  assert.equal(['idle','walk','attack','hurt','cast','death']
+    .reduce((n, a) => n + ATLAS_LAYOUTS[240][a][1], 0), 30);
   const cols240 = ['idle','walk','attack','hurt','cast','death'].flatMap(a =>
     Array.from({length: ATLAS_LAYOUTS[240][a][1]}, (_, f) => atlasColFor(ATLAS_LAYOUTS[240], a, f)));
   assert.deepEqual(cols240, Array.from({length: 30}, (_, i) => i));
-  // 168 fallback folds richer phases without leaving the sheet
-  for (const [a, f] of [['idle',5],['walk',7],['attack',7],['cast',3],['death',1]])
+  // segment start/end columns
+  assert.equal(atlasColFor(ATLAS_LAYOUTS[240], 'idle', 3), 3);
+  assert.equal(atlasColFor(ATLAS_LAYOUTS[240], 'walk', 7), 11);
+  assert.equal(atlasColFor(ATLAS_LAYOUTS[240], 'attack', 5), 17);
+  assert.equal(atlasColFor(ATLAS_LAYOUTS[240], 'hurt', 2), 20);
+  assert.equal(atlasColFor(ATLAS_LAYOUTS[240], 'cast', 2), 23);
+  assert.equal(atlasColFor(ATLAS_LAYOUTS[240], 'death', 5), 29);
+  // 168 fallback unchanged and folds richer phases without leaving the sheet
+  assert.deepEqual(
+    ['idle','walk','attack','hurt','cast','death'].map(a => ATLAS_LAYOUTS[168][a]),
+    [[0,4],[4,6],[10,6],[16,2],[18,3],[16,2]]);
+  for (const [a, f] of [['idle',3],['walk',7],['attack',5],['hurt',2],['cast',2],['death',5]])
     assert.ok(atlasColFor(ATLAS_LAYOUTS[168], a, f) < 21, a);
-  assert.equal(atlasColFor(ATLAS_LAYOUTS[168], 'cast', 3), 20);
-  // richer caller phases
-  assert.match(index, /Math\.min\(7, Math\.floor\(\(1 - Math\.min\(1, swingAnim \/ 0\.24\)\) \* 8\)\)/);
+  assert.equal(atlasColFor(ATLAS_LAYOUTS[168], 'hurt', 2), 17);
+  assert.equal(atlasColFor(ATLAS_LAYOUTS[168], 'cast', 2), 20);
+  // caller phases match the spec: attack6 / hurt3 / cast3 / walk8 / idle4
+  assert.match(index, /Math\.min\(5, Math\.floor\(\(1 - Math\.min\(1, swingAnim \/ 0\.24\)\) \* 6\)\)/);
+  assert.match(index, /hurtAnim > 0\.19 \? 0 : hurtAnim > 0\.09 \? 1 : 2/);
+  assert.match(index, /castAnim > 0\.52 \? 0 : castAnim > 0\.27 \? 1 : 2/);
   assert.match(index, /Math\.floor\(walkAnim \* 1\.2\) % 8/);
+  assert.match(index, /Math\.floor\(globalTime \* 2\.2\) % 4/);
   // delivered spec JSON agrees with the engine table
   const spec = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'assets', 'character', 'atlas-240.json'), 'utf8'));
+  assert.equal(spec.version, 3678);
   assert.equal(spec.layouts['240'].width, 4800);
-  assert.deepEqual(spec.layouts['240'].actions.attack, [14, 8]);
+  assert.deepEqual(spec.layouts['240'].actions,
+    { idle: [0,4], walk: [4,8], attack: [12,6], hurt: [18,3], cast: [21,3], death: [24,6] });
   assert.deepEqual(spec.directions, ['s','sw','w','nw','n','ne','e','se']);
+  // P0 integration baseline doc is present and does not claim 240 art / VFX done
+  const baseline = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs', 'p0-integration-baseline.md'), 'utf8');
+  assert.match(baseline, /v3678/);
+  assert.match(baseline, /待機 4／移動 8／普攻 6／受傷 3／施法 3／死亡 6/);
+  assert.match(baseline, /240 素材尚未產出/);
+  assert.match(baseline, /VFX Registry 尚未/);
 });
