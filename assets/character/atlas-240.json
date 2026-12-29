@@ -1,0 +1,102 @@
+{
+  "version": 3677,
+  "cellPx": 160,
+  "directions": [
+    "s",
+    "sw",
+    "w",
+    "nw",
+    "n",
+    "ne",
+    "e",
+    "se"
+  ],
+  "anchor": {
+    "footX": 80,
+    "footY": 146,
+    "note": "cell-local foot anchor; renderer draws 160px cell into 78x78 at (-39,-71)"
+  },
+  "layouts": {
+    "168": {
+      "cols": 21,
+      "rows": 8,
+      "width": 3360,
+      "height": 1280,
+      "actions": {
+        "idle": [
+          0,
+          4
+        ],
+        "walk": [
+          4,
+          6
+        ],
+        "attack": [
+          10,
+          6
+        ],
+        "hurt": [
+          16,
+          2
+        ],
+        "cast": [
+          18,
+          3
+        ],
+        "death": [
+          16,
+          2
+        ]
+      }
+    },
+    "240": {
+      "cols": 30,
+      "rows": 8,
+      "width": 4800,
+      "height": 1280,
+      "actions": {
+        "idle": [
+          0,
+          6
+        ],
+        "walk": [
+          6,
+          8
+        ],
+        "attack": [
+          14,
+          8
+        ],
+        "hurt": [
+          22,
+          2
+        ],
+        "cast": [
+          24,
+          4
+        ],
+        "death": [
+          28,
+          2
+        ]
+      }
+    }
+  },
+  "paperDollLayers": [
+    "body",
+    "face",
+    "hair",
+    "helm",
+    "armor",
+    "cape",
+    "weapon",
+    "shield"
+  ],
+  "rules": [
+    "same skeleton/anchors/timeline per class",
+    "transparent background",
+    "no duplicate frames",
+    "original art only"
+  ],
+  "currentAtlases": "9 classes at 168 (3360x1280, 168 unique cells each, verified 2026-12-29); 240 art pending Blender pipeline"
+}
