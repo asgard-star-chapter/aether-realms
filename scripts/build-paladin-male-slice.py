@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# 《星界紀元》聖盾男角垂直切片迭代2 (v3710, 雕刻髮片/臉部貼圖大眼/甲紋材質)
+# 《星界紀元》聖盾男角垂直切片迭代3 (v3713, 髮片薄化/頭比例/後腦柔化)
 # 基準: 男角設計圖 (銀藍短髮/金翼冠飾/琥珀眼/毛領/銀甲藍披風/大星紋塔盾/星紋長劍)。
 # 在 paladin-paperdoll.blend (含六 action) 上: 隱藏 PD_helm (無髮銀盔 = v3691 240 退步主因),
 # 新增 PD_male 分層 (髮束/翼冠/毛領/腰布/盾星紋), 放大塔盾, 渲染正(S)/側(E)/背(N)
@@ -14,11 +14,11 @@ import os, sys, math, json, hashlib
 
 OUT = os.environ.get("PD_OUT", os.path.expanduser("~/workspace/aether-realms/assets/paladin-model"))
 REPO = os.environ.get("PD_REPO", os.path.expanduser("~/workspace/aether-realms/repo"))
-FRAMES = os.path.join(OUT, "male-slice2-frames")
+FRAMES = os.path.join(OUT, "male-slice3-frames")
 RES = (384, 512)
 CAM_ELEV_DEG = 32.0
-CAM_ORTHO_SCALE = 2.55
-CAM_TARGET = (0, 0, 0.84)
+CAM_ORTHO_SCALE = 2.62
+CAM_TARGET = (0, 0, 0.88)
 # (label, azimuth, action, frame)
 SHOTS = [("S-idle", (0, -1), "paladin_idle", 1), ("E-idle", (1, 0), "paladin_idle", 1),
          ("N-idle", (0, 1), "paladin_idle", 1), ("SE-idle", (0.7071, -0.7071), "paladin_idle", 1),
@@ -53,17 +53,17 @@ def compose():
         at = Image.open(os.path.join(REPO, fname)).convert("RGBA")
         cell = at.crop((col * 160, row * 160, col * 160 + 160, row * 160 + 160))
         return cell.resize((384, 384), Image.LANCZOS)
-    prev = Image.open(os.path.join(OUT, "male-slice-frames", "S-idle.png")).convert("RGBA")
+    prev = Image.open(os.path.join(OUT, "male-slice2-frames", "S-idle.png")).convert("RGBA")
     prev = prev.resize((288, 384), Image.LANCZOS)
     prev_cell = Image.new("RGBA", (384, 384), (0, 0, 0, 0)); prev_cell.alpha_composite(prev, (48, 0))
     ab = [("168 女角 S待機 (在用基準)", atlas_cell("vanguard-atlas.webp")),
-          ("v3707 男切片 S待機 (迭代1)", prev_cell),
+          ("v3710 男切片 S待機 (迭代2)", prev_cell),
           ("舊240 S待機 (已回復未用)", atlas_cell("vanguard-atlas-240.webp"))]
     cw, ch, bar, head = RES[0], RES[1], 40, 56
     cols, rows = 4, 2
     sheet = Image.new("RGBA", (cols * cw, head + rows * (ch + bar) + 384 + bar), BG)
     d = ImageDraw.Draw(sheet)
-    d.text((16, 12), "聖盾男角切片迭代2 v3710 (分層髮片/臉部貼圖大眼/甲紋金飾, 斜俯視真渲染, 未啟用)",
+    d.text((16, 12), "聖盾男角切片迭代3 v3713 (髮片薄化/頭比例/後腦柔化, 斜俯視真渲染, 未啟用)",
            font=font(26), fill=(240, 220, 160, 255))
     for i, (label, img) in enumerate(cells):
         x, y = (i % cols) * cw, head + (i // cols) * (ch + bar)
@@ -80,9 +80,9 @@ def compose():
            font=font(24), fill=(240, 220, 160, 255))
     d.text((3 * cw + 14, y0 + 90), "未達 168 門檻不啟用: 女角維持 168, 男角維持 rig",
            font=font(24), fill=(230, 236, 248, 255))
-    out = os.path.join(OUT, "paladin-male-slice-v3710.png")
+    out = os.path.join(OUT, "paladin-male-slice-v3713.png")
     sheet.save(out)
-    with open(os.path.join(OUT, "male-slice2-report.json"), "w") as f:
+    with open(os.path.join(OUT, "male-slice3-report.json"), "w") as f:
         json.dump(report, f, ensure_ascii=False, indent=1)
     print("SHEET", out, sheet.size)
     print(json.dumps(report, ensure_ascii=False))
@@ -123,7 +123,7 @@ def mat(name, color, rough=0.5, metal=0.0):
 
 HAIR = mat("male_hair", (0.16, 0.30, 0.72), 0.5)
 HAIR_D = mat("male_hair_shadow", (0.07, 0.16, 0.48), 0.55)
-HAIR_L = mat("male_hair_light", (0.32, 0.48, 0.88), 0.45)
+HAIR_L = mat("male_hair_light", (0.23, 0.39, 0.79), 0.45)
 ENAMEL = mat("male_enamel", (0.05, 0.20, 0.62), 0.25, 0.15)  # 甲紋藍琺瑯
 SILVER_D = mat("male_silver_dark", (0.45, 0.50, 0.58), 0.35, 0.85)
 GOLD = mat("pd_gold", (0.95, 0.70, 0.24), 0.3, 0.9)
@@ -183,17 +183,19 @@ def torus(name, loc, major, minor, bone, material, scale=(1, 1, 1), rot=(0, 0, 0
     for p in ob.data.polygons: p.use_smooth = True
     return finish(ob, bone, material)
 
-def plate(name, loc, length, width, bone, material, rot=(0, 0, 0), bend=0.05, thick=0.016):
+def plate(name, loc, length, width, bone, material, rot=(0, 0, 0), bend=0.05, thick=0.008, soft=False):
     """雕刻髮片: 彎曲葉形薄片 (根窄/中寬/尖端收尖, 中央隆起), 取代 v3707 錐體髮束。
     局部座標: 長度沿 -Z 下垂, 寬沿 X, 前面朝 -Y, bend 使尖端向後 (+Y) 彎。"""
-    rows, cols = 8, 5
+    rows, cols = 10, 7
     verts, faces = [], []
     for i in range(rows):
         t = i / (rows - 1)
         prof = (1 - t) ** 0.65 * (0.45 + 0.55 * math.sin(math.pi * min(1.0, t * 1.15)))
+        if soft:  # 圓鈍髮尖: 尖端保留寬度, 後腦下緣不再齒狀
+            prof = 0.46 + 0.54 * prof
         for j in range(cols):
             u = j / (cols - 1) * 2 - 1
-            verts.append((u * width * prof, bend * t * t - 0.018 * (1 - u * u), -t * length))
+            verts.append((u * width * prof, bend * t * t - 0.009 * (1 - u * u), -t * length))
     for i in range(rows - 1):
         for j in range(cols - 1):
             a = i * cols + j
@@ -231,19 +233,19 @@ def face_texture():
             ellipse(cx + rx * math.cos(a), cy + ry * math.sin(a), thick, thick, rgba)
     # 注意: Blender 影像原點在左下, v 向上; 眼睛中心 v=0.50
     for s in (-1, 1):
-        cx, cy = 256 + s * 92, 256          # 眼中心
-        ellipse(cx, cy, 46, 58, (1, 1, 1, 1))                    # 眼白
-        for y in range(cy - 52, cy + 53):                        # 琥珀虹膜漸層
-            for x in range(cx - 38, cx + 39):
-                d = ((x - cx) / 38) ** 2 + ((y - cy) / 52) ** 2
+        cx, cy = 256 + s * 96, 252          # 眼中心
+        ellipse(cx, cy, 52, 66, (1, 1, 1, 1))                    # 眼白
+        for y in range(cy - 60, cy + 61):                        # 琥珀虹膜漸層
+            for x in range(cx - 44, cx + 45):
+                d = ((x - cx) / 44) ** 2 + ((y - cy) / 60) ** 2
                 if d <= 1:
-                    t = (y - (cy - 52)) / 104                    # 下亮上深
+                    t = (y - (cy - 60)) / 120                    # 下亮上深
                     put(x, y, (0.55 + 0.45 * t, 0.28 + 0.38 * t, 0.05 + 0.10 * t, 1))
-        ellipse(cx, cy - 4, 17, 26, (0.08, 0.04, 0.02, 1))       # 瞳孔
+        ellipse(cx, cy - 4, 19, 30, (0.08, 0.04, 0.02, 1))       # 瞳孔
         ellipse(cx - 13, cy + 22, 11, 14, (1, 1, 1, 1))          # 大高光
         ellipse(cx + 14, cy - 20, 6, 8, (1, 0.95, 0.85, 0.9))    # 小高光
-        arc(cx, cy + 6, 47, 57, math.radians(8), math.radians(172), 7, (0.16, 0.10, 0.08, 1))  # 上睫毛
-        arc(cx, cy + 2, 45, 55, math.radians(205), math.radians(335), 3, (0.35, 0.20, 0.14, 0.8))  # 下眼線
+        arc(cx, cy + 6, 53, 65, math.radians(8), math.radians(172), 7, (0.16, 0.10, 0.08, 1))  # 上睫毛
+        arc(cx, cy + 2, 51, 63, math.radians(205), math.radians(335), 3, (0.35, 0.20, 0.14, 0.8))  # 下眼線
         arc(cx, cy + 92, 44, 26, math.radians(15), math.radians(165), 6, (0.30, 0.42, 0.72, 1))  # 眉 (銀藍)
         ellipse(cx + s * 34, cy - 78, 34, 16, (0.98, 0.55, 0.55, 0.35))  # 腮紅
     arc(256, 128, 20, 13, math.radians(200), math.radians(340), 4, (0.72, 0.32, 0.30, 1))  # 小嘴
@@ -290,39 +292,44 @@ def face_decal():
 
 R = math.radians
 
-# ---------- 頭髮: 銀藍短髮分層髮片 (迭代2 取代錐體; 底層深色/上層亮色交疊) ----------
-ellipsoid("male_hair_cap", (0, 0.035, 1.545), (0.29, 0.26, 0.265), "head", HAIR)
-ellipsoid("male_hair_back", (0, 0.145, 1.40), (0.265, 0.155, 0.235), "head", HAIR_D)  # 背面有髮
-# 前額瀏海: 後排深色長片 + 前排亮色短片交錯 (尖端朝下, 微向前)
-for i, x in enumerate((-0.20, -0.10, 0.0, 0.10, 0.20)):
-    plate(f"male_fringe_back_{i}", (x, -0.185, 1.70), 0.23, 0.068, "head", HAIR_D,
+# ---------- 頭髮: 銀藍短髮薄髮片 (迭代3 薄化加密; 深色底層透出髮絲層次) ----------
+ellipsoid("male_hair_cap", (0, 0.035, 1.545), (0.27, 0.24, 0.25), "head", HAIR)
+ellipsoid("male_hair_back", (0, 0.145, 1.40), (0.25, 0.145, 0.22), "head", HAIR_D)  # 背面有髮
+# 前額瀏海: 後排深色長片 + 前排亮色短片交錯 (加密變窄, 前排上提露眼)
+for i, x in enumerate((-0.21, -0.14, -0.07, 0.0, 0.07, 0.14, 0.21)):
+    plate(f"male_fringe_back_{i}", (x, -0.185, 1.70), 0.19, 0.058, "head", HAIR_D,
           rot=(R(-14), 0, R(x * -55)), bend=0.03)
-for i, x in enumerate((-0.155, -0.052, 0.052, 0.155)):
-    plate(f"male_fringe_front_{i}", (x, -0.215, 1.72), 0.19, 0.062, "head",
+for i, x in enumerate((-0.175, -0.105, -0.035, 0.035, 0.105, 0.175)):
+    plate(f"male_fringe_front_{i}", (x, -0.215, 1.74), 0.15, 0.055, "head",
           HAIR_L if i % 2 else HAIR, rot=(R(-18), 0, R(x * -60)), bend=0.025)
-# 頭頂掃向髮片 (由頭頂向前下掃, 蓋住髮團接縫)
-for i, x in enumerate((-0.14, -0.05, 0.05, 0.14)):
-    plate(f"male_crown_{i}", (x, 0.12, 1.81), 0.28, 0.080, "head",
+# 頭頂掃向髮片 (加密, 蓋住髮團接縫)
+for i, x in enumerate((-0.175, -0.105, -0.035, 0.035, 0.105, 0.175)):
+    plate(f"male_crown_{i}", (x, 0.12, 1.81), 0.23, 0.070, "head",
           HAIR_L if i % 2 else HAIR, rot=(R(-72), 0, R(x * -40)), bend=0.10)
-# 側面髮片: 鬢角長片 + 耳後短片 (兩層)
+# 側面髮片: 鬢角雙層細片 + 耳後短片
 for s, side in ((-1, 'R'), (1, 'L')):
-    plate(f"male_sideburn_{side}", (s * 0.255, -0.10, 1.64), 0.30, 0.060, "head", HAIR,
+    plate(f"male_sideburn_{side}", (s * 0.255, -0.10, 1.64), 0.29, 0.042, "head", HAIR,
           rot=(R(-8), R(s * 18), R(s * 12)), bend=0.04)
-    plate(f"male_side_lock_{side}", (s * 0.275, 0.03, 1.68), 0.26, 0.070, "head", HAIR_D,
-          rot=(R(4), R(s * 30), R(s * 18)), bend=0.05)
-    plate(f"male_side_top_{side}", (s * 0.20, -0.02, 1.78), 0.22, 0.075, "head", HAIR_L,
+    plate(f"male_sideburn2_{side}", (s * 0.265, -0.04, 1.66), 0.26, 0.040, "head", HAIR_L,
+          rot=(R(-4), R(s * 24), R(s * 15)), bend=0.045)
+    plate(f"male_side_lock_{side}", (s * 0.275, 0.03, 1.68), 0.25, 0.048, "head", HAIR_D,
+          rot=(R(4), R(s * 30), R(s * 18)), bend=0.05, soft=True)
+    plate(f"male_side_top_{side}", (s * 0.20, -0.02, 1.78), 0.21, 0.052, "head", HAIR_L,
           rot=(R(-30), R(s * 25), R(s * 38)), bend=0.06)
-# 後腦分層髮片: 上排亮/下排深, 背面輪廓有層次 (不再是光滑髮團)
-for i, x in enumerate((-0.18, -0.06, 0.06, 0.18)):
-    plate(f"male_back_top_{i}", (x, 0.20, 1.70), 0.30, 0.095, "head",
-          HAIR if i % 2 else HAIR_L, rot=(R(20), 0, R(x * 45)), bend=0.06)
-for i, x in enumerate((-0.15, -0.05, 0.05, 0.15)):
-    plate(f"male_back_low_{i}", (x, 0.235, 1.46), 0.24, 0.090, "head", HAIR_D,
-          rot=(R(14), 0, R(x * 50)), bend=0.05)
-# 頭頂翹束 (呆毛髮片)
-plate("male_ahoge", (0.03, -0.02, 1.82), 0.15, 0.040, "head", HAIR_L,
+# 後腦分層髮片 (迭代3 柔化: 加密變窄 + soft 圓鈍尖 + 下排內彎貼頸, 不再齒狀)
+for i, x in enumerate((-0.20, -0.12, -0.04, 0.04, 0.12, 0.20)):
+    plate(f"male_back_top_{i}", (x, 0.20, 1.70), 0.26 + 0.03 * (i % 2), 0.078, "head",
+          HAIR if i % 2 else HAIR_L, rot=(R(20), 0, R(x * 45)), bend=0.06, soft=True)
+for i, x in enumerate((-0.18, -0.11, -0.04, 0.04, 0.11, 0.18)):
+    plate(f"male_back_mid_{i}", (x, 0.225, 1.56), 0.26 + 0.03 * ((i + 1) % 2), 0.075, "head",
+          HAIR_L if i % 2 else HAIR, rot=(R(16), 0, R(x * 48)), bend=0.07, soft=True)
+for i, x in enumerate((-0.16, -0.10, -0.03, 0.03, 0.10, 0.16)):
+    plate(f"male_back_low_{i}", (x, 0.235, 1.44), 0.24 + 0.025 * (i % 2), 0.072, "head", HAIR,
+          rot=(R(8), 0, R(x * 50)), bend=0.09, soft=True)
+# 頭頂翹束 (呆毛細片)
+plate("male_ahoge", (0.03, -0.02, 1.82), 0.15, 0.030, "head", HAIR_L,
       rot=(R(-150), 0, R(-24)), bend=0.09)
-plate("male_ahoge_2", (-0.05, 0.04, 1.81), 0.15, 0.038, "head", HAIR,
+plate("male_ahoge_2", (-0.05, 0.04, 1.81), 0.15, 0.028, "head", HAIR,
       rot=(R(-158), 0, R(20)), bend=0.07)
 
 # ---------- 臉: 程序化貼圖大眼 (迭代2 取代小瞳孔/眉物件) ----------
@@ -417,6 +424,39 @@ box("male_cape_trim", (0, 0.305, 0.36), (0.29, 0.016, 0.028), "chest", GOLD)
 box("male_cape_star_v", (0, 0.315, 0.72), (0.022, 0.014, 0.11), "chest", GOLD)
 box("male_cape_star_h", (0, 0.315, 0.72), (0.11, 0.014, 0.022), "chest", GOLD)
 
+# ---------- 頭部比例 (迭代3): 繞頸根放大頭部往 168 Q 版靠 ----------
+HEAD_PIVOT = Vector((0, 0, 1.30))
+HEAD_SCALE = (1.16, 1.10, 1.10)
+head_m = (Matrix.Translation(HEAD_PIVOT)
+          @ Matrix.Diagonal((*HEAD_SCALE, 1.0)) @ Matrix.Translation(-HEAD_PIVOT))
+for ob in list(male.objects):
+    if ob.get("anchor_bone") == "head":
+        ob.matrix_world = head_m @ ob.matrix_world
+body = bpy.data.objects.get("paladin_base_body")
+if body:
+    head_gi = body.vertex_groups["head"].index
+    for v in body.data.vertices:
+        w = 0.0
+        for g in v.groups:
+            if g.group == head_gi:
+                w = g.weight
+        if w > 0:
+            f = [1 + (HEAD_SCALE[k] - 1) * w for k in range(3)]
+            v.co = HEAD_PIVOT + Vector(((v.co[k] - HEAD_PIVOT[k]) * f[k] for k in range(3)))
+    body.data.update()
+# 量測: 頭寬/總高 (QA 頭身比證據)
+bpy.context.view_layer.update()
+head_xs, top_z = [], 0.0
+for ob in list(male.objects) + ([body] if body else []):
+    if ob.get("anchor_bone") == "head" or ob is body:
+        for c in ob.bound_box:
+            wc = ob.matrix_world @ Vector(c)
+            top_z = max(top_z, wc.z)
+            if ob.name == "male_hair_cap":
+                head_xs.append(wc.x)
+print(f"HEAD_METRICS headW={max(head_xs)-min(head_xs):.3f} topZ={top_z:.3f} "
+      f"headHeads={(top_z)/((max(head_xs)-min(head_xs))):.2f} scale={HEAD_SCALE}")
+
 # ---------- 燈光/鏡頭/渲染 ----------
 cam = bpy.data.objects.get("cam")
 scene.camera = cam
@@ -441,6 +481,6 @@ for label, az, act_name, frame in SHOTS:
 
 arm.animation_data.action = bpy.data.actions["paladin_idle"]
 scene.frame_set(1)
-scene["male_slice"] = "paladin male v3710 iter2: layered hair plates/face texture big eyes/armor enamel-gold ornament, helm hidden, NOT enabled in game"
+scene["male_slice"] = "paladin male v3713 iter3: thinned dense hair plates/head scaled to 168 Q proportion/softened back hair, helm hidden, NOT enabled in game"
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "paladin-male-slice.blend"))
 print(f"MALE_SLICE_DONE objects={len(male.objects)}")
