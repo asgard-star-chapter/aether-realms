@@ -3572,11 +3572,11 @@ test('paladin male slice iteration 4: hair strand flow/face shading, not enabled
 });
 
 test('GPT male paladin 240 trial fitting opt-in QA (v3715)', () => {
-  assert.match(index, /APP_RES_VERSION = 3715/);
+  assert.ok(Number(index.match(/APP_RES_VERSION = (\d+)/)[1]) >= 3715);
   assert.match(index, /MALE240_TRIAL = \{ src: 'male-paladin-atlas240-192\.webp\?v=3715', cell: 192, anchorX: 96, anchorY: 167, draw: 95 \}/);
   assert.match(index, /aetherMale240Trial/); // per-device opt-in, default off
   assert.match(index, /ccMale240OnBtn/); // appearance panel toggle
-  assert.match(index, /clsId === 'vanguard' && _trialGender !== 'f' && _hasW && _defaultLook && male240TrialOn\(\)/);
+  assert.match(index, /male240TrialOn\(\) && clsId === 'vanguard' && _trialGender !== 'f' && _hasW && _defaultLook/);
   assert.match(index, /vanguard: \{ src: 'vanguard-atlas\.webp\?v=3697'/); // female 168 unchanged
   const fs = require('fs'), path = require('path');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
@@ -3585,13 +3585,25 @@ test('GPT male paladin 240 trial fitting opt-in QA (v3715)', () => {
   assert.equal(atlas.toString('ascii', 0, 4), 'RIFF');
   assert.ok(atlas.length > 4000000);
   const man = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
-  assert.equal(man.gpt240Trial.version, 3715);
+  assert.ok(man.gpt240Trial.version >= 3715);
   assert.equal(man.gpt240Trial.inUse, 'opt-in-only');
   assert.equal(man.maleSlice.inUse, false); // self-made slice stopped, not enabled
   const audit = fs.readFileSync(path.join(__dirname, '..', 'docs/paladin-240-remake-audit.md'), 'utf8');
   assert.match(audit, /GPT 240 幀 192 版試裝 QA（v3715/);
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3715);
-  assert.equal(cl.entries[0].version, 3715);
-  assert.equal(cl.entries[0].category, '遊戲優化');
+  assert.ok(cl.latestVersion >= 3715);
+  assert.equal(cl.entries.find((e) => e.version === 3715).category, '遊戲優化');
+});
+
+test('trial toggle in appearance panel + gate fix (v3716)', () => {
+  assert.match(index, /APP_RES_VERSION = 3716/);
+  assert.equal((index.match(/ccMale240OnBtn/g) || []).length, 2); // button + listener only
+  const btnAt = index.indexOf('id="ccMale240OnBtn"');
+  assert.ok(btnAt > index.indexOf('function openAppearanceModal')); // in appearance modal, not auction
+  assert.ok(btnAt < index.indexOf('id="ccSaveBtn"'));
+  assert.match(index, /if \(male240TrialOn\(\) && clsId === 'vanguard'/); // flag parsed first
+  assert.match(index, /'#b8d4f0', '#e2e8f0', '#cbd5e1'/); // silver-blue default look
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3716);
+  assert.equal(cl.entries[0].category, '錯誤修復');
 });
