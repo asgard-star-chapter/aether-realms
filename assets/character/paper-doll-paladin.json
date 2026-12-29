@@ -311,14 +311,14 @@
   "status": "all six actions (idle/walk/attack/hurt/cast/death, 30 frames/direction) keyframed and render-verified; 240-frame atlas render/pack still pending"
  },
  "atlas240": {
-  "pending": [
-   "render 240 unique frames (30 per direction) with the fixed oblique ortho camera (south 30 keyframes done v3686 idle/walk + v3687 attack/hurt/cast/death)",
-   "pack atlas + wire class atlas loading to the 240 layout",
-   "cape secondary motion and hair variants per paper-doll layer",
-   "repeat paper-doll layers + animation for the other 8 classes"
-  ],
-  "spec": "assets/character/atlas-240.json (30 cols x 8 rows, 4800x1280, idle4/walk8/attack6/hurt3/cast3/death6)",
-  "status": "pending"
+  "file": "vanguard-atlas-240.webp",
+  "frames": "idle4/walk8/attack6/hurt3/cast3/death6 per direction = 240",
+  "layout": "30 cols x 8 rows, 160px cells, rows s/sw/w/nw/n/ne/e/se",
+  "note": "fixed 32deg ortho camera per direction, true render per direction (no flip/rotate), foot anchor cell (80,138)",
+  "pipeline": "scripts/build-paladin-atlas240.py render <dirIdx...> + pack",
+  "size": "4800x1280",
+  "status": "done",
+  "version": 3691
  },
  "baseModel": {
   "anchors": [
