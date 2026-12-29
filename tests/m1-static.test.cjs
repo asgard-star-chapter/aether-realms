@@ -2917,7 +2917,7 @@ test('paladin paper-doll equipment layers (v3685)', () => {
   assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   const fs = require('fs'), path = require('path');
   const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
-  assert.equal(pd.version, 3687);
+  assert.ok(pd.version >= 3687); // manifest version advances with slices (v3707 male)
   assert.equal(pd.class, 'paladin');
   // all 8 paper-doll layers present, equipment layers done with collections + anchor bones
   assert.deepEqual(pd.layers.map(l => l.id), ['body', 'face', 'hair', 'helm', 'armor', 'cape', 'weapon', 'shield']);
@@ -2949,7 +2949,7 @@ test('paladin idle/walk keyframe animation (v3686)', () => {
   assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   const fs = require('fs'), path = require('path');
   const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
-  assert.equal(pd.version, 3687);
+  assert.ok(pd.version >= 3687); // manifest version advances with slices (v3707 male)
   const anim = pd.animation;
   assert.equal(anim.script, 'scripts/build-paladin-animation.py');
   // idle 4 + walk 8 done with named Blender actions; combat actions done in v3687
@@ -2989,7 +2989,7 @@ test('paladin attack/hurt/cast/death keyframe animation (v3687)', () => {
   assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
   const fs = require('fs'), path = require('path');
   const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
-  assert.equal(pd.version, 3687);
+  assert.ok(pd.version >= 3687); // manifest version advances with slices (v3707 male)
   const anim = pd.animation;
   // all six actions done with named Blender actions, allocation sums to 30/direction
   const spec = [['idle', 4], ['walk', 8], ['attack', 6], ['hurt', 3], ['cast', 3], ['death', 6]];
@@ -3374,7 +3374,7 @@ test('rebirth resets lv/exp to true Lv.0 (v3705)', () => {
 });
 
 test('gender-aware atlas routing: male not pink female atlas (v3706)', () => {
-  assert.match(index, /APP_RES_VERSION = 3706/);
+  assert.match(index, /APP_RES_VERSION = 370[67]/);
   // atlas gated to female; gender resolved local + remote
   assert.match(index, /const _gender = _o\.gender \|\| \(_local \? player\.gender : 'm'\);/);
   assert.match(index, /const _isMale = _gender !== 'f';/);
@@ -3392,7 +3392,27 @@ test('gender-aware atlas routing: male not pink female atlas (v3706)', () => {
   assert.match(index, /vanguard: \{ src: 'vanguard-atlas\.webp\?v=3697'/);
   const fs = require('fs'), path = require('path');
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3706);
-  assert.equal(cl.entries[0].version, 3706);
-  assert.equal(cl.entries[0].category, '錯誤修復');
+  assert.ok(cl.latestVersion >= 3706);
+  assert.ok(cl.entries[0].version >= 3706);
+  assert.equal(cl.entries.find((e) => e.version === 3706).category, '錯誤修復');
+});
+
+test('paladin male vertical slice proof, not enabled (v3707)', () => {
+  assert.match(index, /APP_RES_VERSION = 3707/);
+  const fs = require('fs'), path = require('path');
+  const man = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
+  assert.equal(man.maleSlice.version, 3707);
+  assert.equal(man.maleSlice.inUse, false);
+  assert.match(man.maleSlice.qa, /below 168/);
+  assert.equal(man.atlas240.inUse, false); // 240 still retained, not wired
+  assert.match(index, /vanguard: \{ src: 'vanguard-atlas\.webp\?v=3697'/); // female 168 unchanged
+  const audit = fs.readFileSync(path.join(__dirname, '..', 'docs/paladin-240-remake-audit.md'), 'utf8');
+  assert.match(audit, /男角垂直切片（v3707/);
+  assert.match(audit, /不啟用於遊戲/);
+  const script = fs.readFileSync(path.join(__dirname, '..', 'scripts/build-paladin-male-slice.py'), 'utf8');
+  assert.match(script, /PD_male/);
+  assert.match(script, /hide_render = True/); // helm hidden for male
+  const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3707);
+  assert.equal(cl.entries[0].version, 3707);
 });
