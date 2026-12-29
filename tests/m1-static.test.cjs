@@ -1253,7 +1253,7 @@ test('paper-doll hair all styles + remaining slots (v3293)', () => {
     assert.ok(index.includes(`hs === '${st}'`), st);
   }
   assert.match(index, /hair visible in hero-art mode too/);
-  assert.match(index, /remote all styles/);
+  assert.match(index, /v3706 remote hair\/eyes are drawn inside/); // v3706 overlay removed
   assert.match(index, /equip\.undershirt/);
   assert.match(index, /equip\.pants && !equip\.greaves/);
   assert.match(index, /equip\.earring/);
@@ -1696,7 +1696,7 @@ test('remote armor emblem/eyes sync (v3390-v3392)', () => {
   assert.match(index, /armorRarity: player\.equip\?\.armor\?\.rarity/);
   assert.match(index, /ex\.armorRarity = data\.armorRarity/);
   assert.match(index, /remote armor emblem/);
-  assert.match(index, /remote eyes/);
+  assert.doesNotMatch(index, /v3391 remote eyes/); // v3706 overlay removed, eyes inside rig
   assert.match(index, /v3390–v3392/);
   const server = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(server, /armorRarity: p\.armorRarity/);
@@ -3346,7 +3346,7 @@ test('move-speed display split + leaderboard first-open fetch (v3704)', () => {
 });
 
 test('rebirth resets lv/exp to true Lv.0 (v3705)', () => {
-  assert.match(index, /APP_RES_VERSION = 3705/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3705
   // atomic client transition + immediate save
   assert.match(index, /player\.lv = 0; player\.exp = 0; player\.nextExp = calcNextExp\(0\);/);
   assert.match(index, /importantEventSave\('rebirth'\)/);
@@ -3368,7 +3368,31 @@ test('rebirth resets lv/exp to true Lv.0 (v3705)', () => {
   assert.match(server, /verified Lv\.0 after rebirth/);
   assert.match(server, /rebirth save drops verified lv to 0/);
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3705);
-  assert.equal(cl.entries[0].version, 3705);
-  assert.equal(cl.entries[0].category, '新增功能');
+  assert.ok(cl.latestVersion >= 3705);
+  assert.ok(cl.entries[0].version >= 3705);
+  assert.equal(cl.entries.find((e) => e.version === 3705).category, '新增功能');
+});
+
+test('gender-aware atlas routing: male not pink female atlas (v3706)', () => {
+  assert.match(index, /APP_RES_VERSION = 3706/);
+  // atlas gated to female; gender resolved local + remote
+  assert.match(index, /const _gender = _o\.gender \|\| \(_local \? player\.gender : 'm'\);/);
+  assert.match(index, /const _isMale = _gender !== 'f';/);
+  assert.match(index, /const _atlasOk = !!_atlasDef && !_isMale && _hasW/);
+  // untouched male default combo (pink + bow) renders class short hair
+  assert.match(index, /_hairStyle === 'bow'\) && \(!_hair \|\| String\(_hair\)\.toLowerCase\(\) === '#f472b6'\)/);
+  assert.match(index, /_hairStyle = 'short';/);
+  assert.match(index, /vanguard: '#b8d4f0'/);
+  // rig receives resolved style/color, explicit choices preserved
+  assert.match(index, /hairStyle: _hairStyle,\n        hairColor: _hairColor,/);
+  // remote hair/eye overlay removed (drawn inside drawChibi4Dir)
+  assert.doesNotMatch(index, /v3293\/v3394 remote all styles/);
+  assert.doesNotMatch(index, /v3391 remote eyes/);
+  // 168 atlas still the in-use female atlas, 240 retained not wired
+  assert.match(index, /vanguard: \{ src: 'vanguard-atlas\.webp\?v=3697'/);
+  const fs = require('fs'), path = require('path');
+  const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3706);
+  assert.equal(cl.entries[0].version, 3706);
+  assert.equal(cl.entries[0].category, '錯誤修復');
 });
