@@ -23,6 +23,18 @@ function pickChar(data, name) {
   }
   return data;
 }
+// v3703 PG load test finding: the leaderboard pulled 150 full rosters
+// (~44KB each) per request with no cache. Project only the summary fields
+// the board needs, in SQL for PG and in JS for the JSON fallback.
+function leaderboardSummary(data) {
+  const c = pickChar(data) || {};
+  const kills = c.kills && typeof c.kills === 'object'
+    ? Object.values(c.kills).reduce((s, n) => s + (Number(n) || 0), 0) : 0;
+  return {
+    name: c.name || '', classId: c.classId || '', lv: Number(c.lv) || 1,
+    gearScore: Number(c.gearScore) || 0, gold: Number(c.gold) || 0, killsTotal: kills,
+  };
+}
 function syncMirror(data, char) {
   if (data && Array.isArray(data.characters) && data.save && char && data.save.name === char.name) data.save = char;
 }
@@ -301,6 +313,8 @@ function createStore(dataDir) {
           );
           CREATE INDEX IF NOT EXISTS character_save_history_user_idx
             ON character_save_history (user_id, id DESC);
+          CREATE INDEX IF NOT EXISTS characters_updated_idx
+            ON characters (updated_at DESC); -- v3703 leaderboard ordering
           CREATE TABLE IF NOT EXISTS trade_logs (
             id BIGSERIAL PRIMARY KEY,
             from_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
@@ -598,7 +612,27 @@ function createStore(dataDir) {
       },
       async deleteGuild(name) { await pool.query('DELETE FROM guilds WHERE name=$1', [name]); },
       async getLeaderboardCharacters(limit = 100) {
-        const { rows } = await pool.query('SELECT user_id, data, updated_at FROM characters ORDER BY updated_at DESC LIMIT $1', [limit]);
+        // v3703: summary projection only — never ship full rosters to the board.
+        const { rows } = await pool.query(
+          `SELECT user_id, updated_at, jsonb_build_object(
+             'name', COALESCE(c->>'name', ''),
+             'classId', COALESCE(c->>'classId', ''),
+             'lv', COALESCE((c->>'lv')::numeric, 1),
+             'gearScore', COALESCE((c->>'gearScore')::numeric, 0),
+             'gold', COALESCE((c->>'gold')::numeric, 0),
+             'killsTotal', COALESCE((SELECT SUM(value::numeric) FROM jsonb_each_text(
+                CASE WHEN jsonb_typeof(c->'kills') = 'object' THEN c->'kills' ELSE '{}'::jsonb END)
+                WHERE value ~ '^-?[0-9]+(\\.[0-9]+)?$'), 0)
+           ) AS data
+           FROM (SELECT user_id, data, updated_at FROM characters
+                 ORDER BY updated_at DESC LIMIT $1) top,
+           LATERAL (SELECT CASE
+             WHEN jsonb_typeof(top.data->'characters') = 'array'
+               THEN top.data->'characters'->GREATEST(0, LEAST(
+                 COALESCE(NULLIF(top.data->>'activeCharSlot', '')::int, 0),
+                 GREATEST(jsonb_array_length(top.data->'characters') - 1, 0)))
+             ELSE top.data END AS c) picked
+           ORDER BY updated_at DESC`, [limit]);
         return rows.map(r => ({ userId: r.user_id, data: r.data, updatedAt: Number(r.updated_at) }));
       },
       async isCharacterNameTaken(nameKey, excludeUserId) {
@@ -1104,7 +1138,7 @@ function createStore(dataDir) {
     async deleteGuild(name) { writeJsonAtomic(GUILDS_FILE, readJson(GUILDS_FILE, []).filter(x => x.name !== name)); },
     async getLeaderboardCharacters(limit = 100) {
       return Object.entries(characters)
-        .map(([userId, rec]) => ({ userId, data: rec.data, updatedAt: rec.updatedAt || 0 }))
+        .map(([userId, rec]) => ({ userId, data: leaderboardSummary(rec.data), updatedAt: rec.updatedAt || 0 }))
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .slice(0, limit);
     },

@@ -1080,16 +1080,29 @@ const worldBossTimer = setInterval(() => {
   }
 }, 5000);
 
+// v3703 PG load test: saved-board rows are cached 15s single-flight; the
+// live-player overlay below still runs per request so online state is fresh.
+let savedBoardCache = { at: 0, rows: null, pending: null };
+async function savedLeaderboardRows() {
+  const now = Date.now();
+  if (savedBoardCache.rows && now - savedBoardCache.at < 15000) return savedBoardCache.rows;
+  if (!savedBoardCache.pending) {
+    savedBoardCache.pending = db.getLeaderboardCharacters(150)
+      .then(rows => { savedBoardCache = { at: Date.now(), rows, pending: null }; return rows; })
+      .catch(err => { savedBoardCache.pending = null; throw err; });
+  }
+  return savedBoardCache.pending;
+}
 async function buildLeaderboard() {
   const byKey = new Map();
   try {
-    const saved = await db.getLeaderboardCharacters(150);
+    const saved = await savedLeaderboardRows();
     for (const row of saved) {
       const d = row.data || {};
       const name = cleanText(d.name || '星辰旅人', 18) || '星辰旅人';
-      const totalKills = d.kills && typeof d.kills === 'object'
+      const totalKills = Number(d.killsTotal) || (d.kills && typeof d.kills === 'object'
         ? Object.values(d.kills).reduce((s, n) => s + (Number(n) || 0), 0)
-        : 0;
+        : 0);
       byKey.set(row.userId, {
         name,
         cls: cleanText(d.classId || 'vanguard', 18) || 'vanguard',
