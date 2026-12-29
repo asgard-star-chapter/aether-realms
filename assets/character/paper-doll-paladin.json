@@ -1,0 +1,145 @@
+{
+ "atlas240": {
+  "pending": [
+   "keyframe animation for idle/walk/attack/hurt/cast/death on the 20-bone rig",
+   "render 240 unique frames (30 per direction) with the fixed oblique ortho camera",
+   "pack atlas + wire class atlas loading to the 240 layout",
+   "cape secondary motion and hair variants per paper-doll layer",
+   "repeat paper-doll layers for the other 8 classes"
+  ],
+  "spec": "assets/character/atlas-240.json (30 cols x 8 rows, 4800x1280, idle4/walk8/attack6/hurt3/cast3/death6)",
+  "status": "pending"
+ },
+ "baseModel": {
+  "anchors": [
+   "weapon_r (hand.R)",
+   "shield_l (hand.L)",
+   "foot_origin (root)"
+  ],
+  "blend": "paladin-base.blend",
+  "bones": 20,
+  "paperDollBlend": "paladin-paperdoll.blend",
+  "proportions": "3.34 heads, height 1.67 units, facing -Y (south), foot origin z=0",
+  "source": "Blender 4.2.9 procedural base (build_paladin_base.py, kept with model assets outside repo)"
+ },
+ "camera": {
+  "directions": [
+   "s",
+   "sw",
+   "w",
+   "nw",
+   "n",
+   "ne",
+   "e",
+   "se"
+  ],
+  "elevationDeg": 32,
+  "framePx": [
+   384,
+   512
+  ],
+  "note": "8 directions rendered by rotating camera around the same pose; no image flip/rotation tricks",
+  "orthoScale": 2.3,
+  "target": [
+   0,
+   0,
+   0.84
+  ],
+  "transparent": true,
+  "type": "orthographic"
+ },
+ "class": "paladin",
+ "classZh": "聖盾",
+ "layers": [
+  {
+   "collection": null,
+   "id": "body",
+   "note": "paladin_base_body, smooth top-2 bone weights",
+   "status": "done"
+  },
+  {
+   "collection": null,
+   "id": "face",
+   "note": "amber eyes part of base body",
+   "status": "done"
+  },
+  {
+   "collection": null,
+   "id": "hair",
+   "note": "pale-blue hair mass part of base body; separate hair variants pending",
+   "status": "done"
+  },
+  {
+   "anchorBones": [
+    "head"
+   ],
+   "collection": "PD_helm",
+   "id": "helm",
+   "note": "silver dome with face opening, gold circlet+wings, blue plume, nasal, cheek guards",
+   "objects": 11,
+   "status": "done"
+  },
+  {
+   "anchorBones": [
+    "chest",
+    "hips",
+    "shoulder.R/L",
+    "upper_arm.R/L",
+    "forearm.R/L",
+    "hand.R/L",
+    "shin.R/L",
+    "foot.R/L"
+   ],
+   "collection": "PD_armor",
+   "id": "armor",
+   "note": "cuirass+chestplate+gold cross, pauldrons, fauld+tassets, arm/leg plate, gauntlets, sabatons; rigid 100% single-bone weights",
+   "objects": 28,
+   "status": "done"
+  },
+  {
+   "anchorBones": [
+    "chest"
+   ],
+   "collection": "PD_cape",
+   "id": "cape",
+   "note": "blue wavy-grid cape + gold clasps; rigid chest weight, cloth/secondary motion pending",
+   "objects": 3,
+   "status": "done"
+  },
+  {
+   "anchorBones": [
+    "hand.R"
+   ],
+   "collection": "PD_weapon",
+   "id": "weapon",
+   "note": "longsword: blade/tip/gold guard/blue grip/pommel/gem, rest pose tip down-out",
+   "objects": 6,
+   "status": "done"
+  },
+  {
+   "anchorBones": [
+    "hand.L"
+   ],
+   "collection": "PD_shield",
+   "id": "shield",
+   "note": "heater shield: blue field, silver rim, gold cross, gem boss",
+   "objects": 5,
+   "status": "done"
+  }
+ ],
+ "palette": {
+  "blue": "#1a42ad",
+  "blueLight": "#4d85f2",
+  "gold": "#f2b33d",
+  "silver": "#d1dbe8"
+ },
+ "renderCommand": "blender-softwaregl -b --python scripts/build-paladin-paperdoll.py -- render && python3 scripts/build-paladin-paperdoll.py compose",
+ "renderScript": "scripts/build-paladin-paperdoll.py",
+ "status": "paper-doll equipment layers built and render-verified; 240-frame animation atlas NOT done yet",
+ "verification": {
+  "eightDirectionSheet": "paladin-paperdoll-8dir.png (1536x1160, full equipment, camera azimuth labelled)",
+  "layerSheet": "paladin-paperdoll-layers.png (1536x608, base / +armor+cape / +helm / +sword+shield)",
+  "visuallyChecked": "2026-12-29: character readable in all 8 directions, equipment in correct positions, layers toggle independently"
+ },
+ "version": 3685
+}
