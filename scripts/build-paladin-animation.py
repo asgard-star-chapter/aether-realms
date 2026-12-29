@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
-# 《星界紀元》聖盾動畫 keyframe 管線 (v3686)
+# 《星界紀元》聖盾動畫 keyframe 管線 (v3686 idle/walk, v3687 attack/hurt/cast/death)
 # 在紙娃娃分層模型 (paladin-paperdoll.blend, 20 骨 rig + PD_armor/helm/cape/weapon/shield)
-# 上以程式化 keyframe 建立 idle 4 幀 + walk 8 幀兩個 action (240 幀分配
+# 上以程式化 keyframe 建立六個 action 共 30 幀/方向 (240 幀分配
 # idle4/walk8/attack6/hurt3/cast3/death6, 見 assets/character/atlas-240.json)。
-# attack/hurt/cast/death 與 240 圖集打包仍 pending, 本管線不冒充完成。
+# 240 圖集渲染/打包仍 pending, 本管線不冒充完成; 遊戲仍用現行 168 幀圖集。
 #
 # 姿勢規格以「世界軸角度」描述 (角色面向 -Y 為南/前):
 #   pitch 前傾/前擺為正 (繞世界 X 軸負角), yaw 繞世界 Z 軸, roll 繞世界 Y 軸。
 #   每骨的 basis 四元數由 rest matrix_local 換算: q = R^-1 * q_world * R,
 #   父骨同軸旋轉不影響子骨相對角 (pitch 軸不變), 故相對角可直接疊加。
-# 每幀以鞋甲 (armor_sabaton_R/L) 評估後頂點最低 z 做腳底接地校正:
-#   hips 垂直位移 -= min_foot_z, 使最低腳底恰在 z=0 (不穿地、不漂移;
-#   walk 的身體起伏由此自然產生: 接觸幀雙腿張開 hips 低、通過幀支撐腿直立 hips 高)。
+# 每幀接地校正: hips 垂直位移 -= 接地最低 z, 使其恰在 z=0 (不穿地、不漂移)。
+#   站立幀 (idle/walk/attack/hurt/cast 與 death 前兩幀) 以鞋甲 (armor_sabaton_R/L)
+#   最低頂點接地 (walk 身體起伏由此自然產生); death 跪倒/倒地後腳底不再是最低點,
+#   改以全身 (含裝備/武器/披風) 所有 mesh 評估頂點最低 z 接地。
+#   pose-report 逐幀記錄 groundMode / bodyMinZ / footMinZ / swordTipMinZ。
 #
 # 用法:
 #   blender-softwaregl -b --python scripts/build-paladin-animation.py -- render
 #   python3 scripts/build-paladin-animation.py compose
 # 環境變數: PD_OUT (模型/輸出目錄), PD_BLEND (紙娃娃 .blend 路徑)
 # 預設輸出: ~/workspace/aether-realms/assets/paladin-model/
-#   anim-frames/idle-1..4.png, walk-1..8.png (南向), walk-mid-<DIR>.png (八方向)
-#   paladin-anim-idle-walk.png / paladin-anim-walk-8dir.png (compose 合成)
+#   anim-frames/idle-1..4/walk-1..8/attack-1..6/hurt-1..3/cast-1..3/death-1..6.png
+#     (南向共 30 幀), walk-mid-<DIR>.png (八方向)
+#   paladin-anim-idle-walk.png / paladin-anim-walk-8dir.png / paladin-anim-combat.png
 #   animation-proof.json (逐幀雜湊/腳底 z/hips 位移, compose 寫入)
 import os, sys, math, json, hashlib
 
@@ -33,11 +36,18 @@ CAM_ORTHO_SCALE = 2.3
 CAM_TARGET = (0, 0, 0.84)
 RES = (384, 512)
 IDLE_FRAMES, WALK_FRAMES = 4, 8
+ATTACK_FRAMES, HURT_FRAMES, CAST_FRAMES, DEATH_FRAMES = 6, 3, 3, 6
+SOUTH_FRAMES = ([f"idle-{i + 1}" for i in range(IDLE_FRAMES)] +
+                [f"walk-{i + 1}" for i in range(WALK_FRAMES)] +
+                [f"attack-{i + 1}" for i in range(ATTACK_FRAMES)] +
+                [f"hurt-{i + 1}" for i in range(HURT_FRAMES)] +
+                [f"cast-{i + 1}" for i in range(CAST_FRAMES)] +
+                [f"death-{i + 1}" for i in range(DEATH_FRAMES)])  # 30 幀/方向
 WALK_MID = 2                 # 八方向 proof 用通過幀 (index 2, 第 3 幀)
 
 
 def compose():
-    """合成 contact sheet + 驗證 12 幀逐格雜湊唯一/無空幀 (一般 python3)。"""
+    """合成 contact sheet + 驗證 30 幀逐格雜湊唯一/無空幀/接地 (一般 python3)。"""
     from PIL import Image, ImageDraw, ImageFont
     font_path = "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc"
     def font(size):
@@ -68,6 +78,12 @@ def compose():
     sheet([(f"{n} 方向 walk {WALK_MID + 1}/8", f"walk-mid-{n}.png") for n, _ in DIRECTIONS], 4,
           "聖盾移動 walk 通過幀 八方向 (斜俯視正交鏡頭旋轉實拍, 非翻轉圖片)",
           "paladin-anim-walk-8dir.png")
+    sheet([(f"攻擊 attack {i + 1}/6", f"attack-{i + 1}.png") for i in range(ATTACK_FRAMES)] +
+          [(f"受傷 hurt {i + 1}/3", f"hurt-{i + 1}.png") for i in range(HURT_FRAMES)] +
+          [(f"施法 cast {i + 1}/3", f"cast-{i + 1}.png") for i in range(CAST_FRAMES)] +
+          [(f"死亡 death {i + 1}/6", f"death-{i + 1}.png") for i in range(DEATH_FRAMES)], 6,
+          "聖盾戰鬥動畫 keyframe 南向 proof (attack 6 + hurt 3 + cast 3 + death 6, 全裝備跟隨)",
+          "paladin-anim-combat.png")
     # 逐幀驗證: 雜湊唯一 + 非空 (alpha bbox 與不透明像素數)
     proof = {"frames": {}, "uniqueHashes": 0, "totalFrames": 0, "allNonEmpty": True}
     pose_report = {}
@@ -75,8 +91,7 @@ def compose():
     if os.path.exists(pr_path):
         pose_report = json.load(open(pr_path, encoding="utf-8"))
     hashes = set()
-    for name in [f"idle-{i + 1}" for i in range(IDLE_FRAMES)] + \
-                [f"walk-{i + 1}" for i in range(WALK_FRAMES)]:
+    for name in SOUTH_FRAMES:
         p = os.path.join(FRAMES, name + ".png")
         raw = open(p, "rb").read()
         h = hashlib.sha256(raw).hexdigest()
@@ -92,14 +107,30 @@ def compose():
         if not bbox or opaque < 5000:
             proof["allNonEmpty"] = False
     proof["uniqueHashes"] = len(hashes)
-    proof["totalFrames"] = IDLE_FRAMES + WALK_FRAMES
+    proof["totalFrames"] = len(SOUTH_FRAMES)
     proof["walkMidDirectionFrames"] = [f"walk-mid-{n}.png" for n, _ in DIRECTIONS]
     out = os.path.join(OUT, "animation-proof.json")
     json.dump(proof, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("PROOF", out, "unique", proof["uniqueHashes"], "/", proof["totalFrames"],
           "nonEmpty", proof["allNonEmpty"])
-    assert proof["uniqueHashes"] == proof["totalFrames"], "duplicate frames!"
+    assert proof["uniqueHashes"] == proof["totalFrames"] == 30, "duplicate frames!"
     assert proof["allNonEmpty"], "empty frame!"
+    # 接地斷言 (pose-report): 全身不穿地; 接地錨點 (腳底或全身最低點) 恰在 z=0
+    for name in SOUTH_FRAMES:
+        r = pose_report[name]
+        assert r["bodyMinZ"] >= -0.001, (name, r)                 # 任何部位不穿地
+        assert abs(r["groundAnchorZ"]) <= 0.001, (name, r)        # 接地錨點 z=0
+    for i in range(ATTACK_FRAMES):                                # 攻擊劍尖不砍入地
+        assert pose_report[f"attack-{i + 1}"]["swordTipMinZ"] > 0, pose_report[f"attack-{i + 1}"]
+    for name in SOUTH_FRAMES:
+        bb = proof["frames"][name]["alphaBBox"]
+        if bb[0] <= 0 or bb[2] >= RES[0]:
+            print("CLIP_WARN side", name, bb)
+        if name.split("-")[0] in ("attack", "hurt", "cast", "death"):
+            assert bb[1] > 0 and bb[3] < RES[1], (name, bb)       # 戰鬥幀不出上下框
+    print("GROUNDING_OK attack swordTipMinZ range",
+          min(pose_report[f"attack-{i + 1}"]["swordTipMinZ"] for i in range(ATTACK_FRAMES)),
+          max(pose_report[f"attack-{i + 1}"]["swordTipMinZ"] for i in range(ATTACK_FRAMES)))
 
 
 try:
@@ -172,6 +203,175 @@ def walk_pose(i):
     rot["foot.L"] = [("P", -(thigh_l - bend_l) * 0.85 - 18.0 * max(0.0, c))]
     return rot, -0.025 * s                       # 重心移向支撐側
 
+
+def _legs(thigh_r, shin_r, thigh_l, shin_l, foot_factor=0.85):
+    """雙腿 pitch + 腳掌平貼補償 (death 躺地時 foot_factor 調小使腳掌自然垂放)。"""
+    return {
+        "thigh.R": [("P", thigh_r)], "shin.R": [("P", shin_r)],
+        "foot.R": [("P", -(thigh_r + shin_r) * foot_factor)],
+        "thigh.L": [("P", thigh_l)], "shin.L": [("P", shin_l)],
+        "foot.L": [("P", -(thigh_l + shin_l) * foot_factor)],
+    }
+
+# 戰鬥姿勢回傳 (rot, hips_dx, hips_dy, ground): hips_dy 為世界 Y 位移 (正=後退 +Y),
+# ground='foot' 鞋甲接地 / 'body' 全身最低點接地 (death 跪倒後)。
+# 注意 pitch 符號: 下垂肢體 P 正=前擺/上舉; 軀幹 P 正=後仰、P 負=前傾。
+
+def attack_pose(i):
+    # 蓄力舉劍 -> 頭頂蓄勢 -> 下劈啟動 -> 命中 (第 4 幀, 劍前下斜劈+弓步) -> 跟隨 -> 回復
+    frames = [
+        ({"hips": [("Y", -8)], "spine": [("P", -2), ("Y", -6)],
+          "chest": [("P", 4), ("Y", -16)], "neck": [("P", -2)], "head": [("P", -4), ("Y", 10)],
+          "shoulder.R": [("R", 6)], "upper_arm.R": [("P", 108), ("R", 26)],
+          "forearm.R": [("P", 32)], "hand.R": [("P", -10)],
+          "shoulder.L": [("R", -2)], "upper_arm.L": [("P", 38)], "forearm.L": [("P", 34)],
+          "hand.L": [("P", -8)], **_legs(-16, -22, 20, -26)}, 0.02, 0.03),
+        ({"hips": [("Y", -10)], "spine": [("P", 6), ("Y", -8)],
+          "chest": [("P", 10), ("Y", -20)], "neck": [("P", 2)], "head": [("P", 4), ("Y", 14)],
+          "shoulder.R": [("R", 8)], "upper_arm.R": [("P", 116), ("R", 44)],
+          "forearm.R": [("P", 34)], "hand.R": [("P", -6)],
+          "shoulder.L": [("R", -2)], "upper_arm.L": [("P", 30)], "forearm.L": [("P", 40)],
+          "hand.L": [("P", -8)], **_legs(-20, -14, 24, -18)}, 0.02, 0.02),
+        ({"hips": [("Y", -2)], "spine": [("P", -4), ("Y", -2)],
+          "chest": [("P", -6), ("Y", -6)], "neck": [("P", -2)], "head": [("P", -6), ("Y", 6)],
+          "shoulder.R": [("R", 4)], "upper_arm.R": [("P", 118), ("R", 14), ("Y", 14)],
+          "forearm.R": [("P", 14)], "hand.R": [("P", -4)],
+          "shoulder.L": [("R", -2)], "upper_arm.L": [("P", 34)], "forearm.L": [("P", 36)],
+          "hand.L": [("P", -8)], **_legs(-18, -20, 28, -24)}, 0.0, -0.02),
+        ({"hips": [("Y", 10)], "spine": [("P", -8), ("Y", 6)],
+          "chest": [("P", -12), ("Y", 16)], "neck": [("P", -4)], "head": [("P", -10), ("Y", -8)],
+          "shoulder.R": [("R", 2)], "upper_arm.R": [("P", 90), ("R", -4), ("Y", 18)],
+          "forearm.R": [("P", 8)], "hand.R": [("P", 0)],
+          "shoulder.L": [("R", -4)], "upper_arm.L": [("P", 16), ("R", -6)],
+          "forearm.L": [("P", 26)], "hand.L": [("P", -6)], **_legs(-26, -12, 40, -34)},
+         -0.01, -0.09),
+        ({"hips": [("Y", 14)], "spine": [("P", -10), ("Y", 8)],
+          "chest": [("P", -16), ("Y", 22)], "neck": [("P", -4)], "head": [("P", -12), ("Y", -10)],
+          "shoulder.R": [("R", 0)], "upper_arm.R": [("P", 58), ("R", -6), ("Y", 10)],
+          "forearm.R": [("P", 14)], "hand.R": [("P", 4)],
+          "shoulder.L": [("R", -4)], "upper_arm.L": [("P", 6), ("R", -8)],
+          "forearm.L": [("P", 20)], "hand.L": [("P", -6)], **_legs(-30, -16, 44, -38)},
+         -0.01, -0.11),
+        ({"hips": [("Y", 4)], "spine": [("P", -2), ("Y", 2)],
+          "chest": [("P", -6), ("Y", 6)], "neck": [("P", -2)], "head": [("P", -4), ("Y", -2)],
+          "shoulder.R": [("R", 2)], "upper_arm.R": [("P", 30)], "forearm.R": [("P", 16)],
+          "hand.R": [("P", -4)],
+          "shoulder.L": [("R", -2)], "upper_arm.L": [("P", 24)], "forearm.L": [("P", 28)],
+          "hand.L": [("P", -6)], **_legs(-10, -16, 14, -20)}, 0.0, -0.04),
+    ]
+    rot, dx, dy = frames[i]
+    return rot, dx, dy, "foot"
+
+def hurt_pose(i):
+    # 後仰受擊 (雙臂外張) -> 舉盾護身蹲低 -> 回復站姿
+    frames = [
+        ({"hips": [("Y", -6)], "spine": [("P", 10), ("Y", -4)],
+          "chest": [("P", 16), ("Y", -10), ("R", 4)], "neck": [("P", 6)],
+          "head": [("P", 14), ("Y", 8)],
+          "shoulder.R": [("R", 8)], "upper_arm.R": [("P", 34), ("R", 4), ("Y", 30)],
+          "forearm.R": [("P", 12)], "hand.R": [("P", -8)],
+          "shoulder.L": [("R", -8)], "upper_arm.L": [("P", 20), ("R", -24)],
+          "forearm.L": [("P", 18)], "hand.L": [("P", -6)], **_legs(-22, -18, 8, -24)},
+         0.02, 0.06),
+        ({"hips": [("Y", 6)], "spine": [("P", -6), ("Y", 4)],
+          "chest": [("P", -10), ("Y", 12)], "neck": [("P", -4)], "head": [("P", -6), ("Y", -6)],
+          "shoulder.R": [("R", 2)], "upper_arm.R": [("P", -8), ("R", 4)],
+          "forearm.R": [("P", 22)], "hand.R": [("P", -6)],
+          "shoulder.L": [("R", -4)], "upper_arm.L": [("P", 20), ("R", -6), ("Y", -92)],
+          "forearm.L": [("P", 88)], "hand.L": [("P", -18)], **_legs(-18, -28, 26, -36)},
+         0.0, 0.02),
+        ({"hips": [("Y", 2)], "spine": [("P", 2)], "chest": [("P", 4), ("Y", -4)],
+          "neck": [("P", 0)], "head": [("P", 2), ("Y", 2)],
+          "shoulder.R": [("R", 3)], "upper_arm.R": [("P", 18), ("R", -6)], "forearm.R": [("P", 18)],
+          "hand.R": [("P", -5)],
+          "shoulder.L": [("R", -3)], "upper_arm.L": [("P", 30)], "forearm.L": [("P", 30)],
+          "hand.L": [("P", -6)], **_legs(-8, -18, 12, -22)}, 0.0, 0.01),
+    ]
+    rot, dx, dy = frames[i]
+    return rot, dx, dy, "foot"
+
+def cast_pose(i):
+    # 舉劍引光 -> 蓄力 (深蹲站姿/仰頭/盾臂外張) -> 前刺釋放 (弓步)
+    frames = [
+        ({"hips": [("Y", -6)], "spine": [("P", 4), ("Y", -4)],
+          "chest": [("P", 8), ("Y", -8)], "neck": [("P", 4)], "head": [("P", 12), ("Y", 6)],
+          "shoulder.R": [("R", 6)], "upper_arm.R": [("P", 122), ("R", 42)],
+          "forearm.R": [("P", 30)], "hand.R": [("P", -4)],
+          "shoulder.L": [("R", -6)], "upper_arm.L": [("P", 10), ("R", -30)],
+          "forearm.L": [("P", 10)], "hand.L": [("P", -4)], **_legs(-12, -16, 16, -20)},
+         0.01, 0.0),
+        ({"hips": [("Y", -8)], "spine": [("P", 4), ("Y", -6)],
+          "chest": [("P", 8), ("Y", -12), ("R", -4)], "neck": [("P", 6)],
+          "head": [("P", 18), ("Y", 8)],
+          "shoulder.R": [("R", 8)], "upper_arm.R": [("P", 120), ("R", 48)],
+          "forearm.R": [("P", 34)], "hand.R": [("P", -2)],
+          "shoulder.L": [("R", -8)], "upper_arm.L": [("P", 26), ("R", -38)],
+          "forearm.L": [("P", 24)], "hand.L": [("P", -4)], **_legs(-16, -22, 22, -28)},
+         0.01, 0.02),
+        ({"hips": [("Y", 12)], "spine": [("P", -8), ("Y", 6)],
+          "chest": [("P", -10), ("Y", 14)], "neck": [("P", -4)], "head": [("P", -8), ("Y", -6)],
+          "shoulder.R": [("R", 2)], "upper_arm.R": [("P", 98), ("R", -2), ("Y", 16)],
+          "forearm.R": [("P", 4)], "hand.R": [("P", 0)],
+          "shoulder.L": [("R", -4)], "upper_arm.L": [("P", -18), ("R", -14)],
+          "forearm.L": [("P", 14)], "hand.L": [("P", -4)], **_legs(-28, -14, 42, -36)},
+         -0.01, -0.10),
+    ]
+    rot, dx, dy = frames[i]
+    return rot, dx, dy, "foot"
+
+def death_pose(i):
+    # 受擊踉蹌 -> 膝軟 -> 右膝跪倒垂首 -> 向後崩倒 -> 近躺 -> 躺地靜止 (仰躺, 頭朝 +Y)
+    # 第 1-2 幀鞋甲接地; 跪倒後改全身最低點接地 (膝/軀幹/裝備不穿地)。
+    frames = [
+        ({"hips": [("Y", -6)], "spine": [("P", 12), ("Y", -6)],
+          "chest": [("P", 18), ("Y", -12), ("R", 6)], "neck": [("P", 6)],
+          "head": [("P", 16), ("Y", 8)],
+          "shoulder.R": [("R", 8)], "upper_arm.R": [("P", 64), ("R", 30)],
+          "forearm.R": [("P", 26)], "hand.R": [("P", -8)],
+          "shoulder.L": [("R", -8)], "upper_arm.L": [("P", 34), ("R", -28)],
+          "forearm.L": [("P", 20)], "hand.L": [("P", -6)], **_legs(-24, -20, 6, -30)},
+         0.02, 0.05, "foot"),
+        ({"hips": [("Y", -4)], "spine": [("P", 16), ("Y", -4)],
+          "chest": [("P", 24), ("Y", -8), ("R", 8)], "neck": [("P", 8)],
+          "head": [("P", 22), ("Y", 6)],
+          "shoulder.R": [("R", 8)], "upper_arm.R": [("P", 38), ("R", 8), ("Y", 28)],
+          "forearm.R": [("P", 12)], "hand.R": [("P", -6)],
+          "shoulder.L": [("R", -8)], "upper_arm.L": [("P", 18), ("R", -24)],
+          "forearm.L": [("P", 12)], "hand.L": [("P", -4)], **_legs(-14, -44, 18, -52)},
+         0.02, 0.07, "foot"),
+        ({"hips": [("Y", 8)], "spine": [("P", -6), ("Y", 4)],
+          "chest": [("P", -18), ("Y", 8), ("R", -4)], "neck": [("P", -8)],
+          "head": [("P", -28), ("Y", -4)],
+          "shoulder.R": [("R", 4)], "upper_arm.R": [("P", 42), ("R", 16)],
+          "forearm.R": [("P", 20)], "hand.R": [("P", -4)],
+          "shoulder.L": [("R", -4)], "upper_arm.L": [("P", 26), ("R", 8)],
+          "forearm.L": [("P", 16)], "hand.L": [("P", -4)], **_legs(-25, -65, 80, -88)},
+         0.0, 0.04, "body"),
+        ({"hips": [("P", 42), ("Y", 6), ("R", 4)], "spine": [("P", 10)],
+          "chest": [("P", 16), ("R", 6)], "neck": [("P", 6)], "head": [("P", 20), ("Y", 6)],
+          "shoulder.R": [("R", 8)], "upper_arm.R": [("P", 30), ("R", 20)],
+          "forearm.R": [("P", 40)], "hand.R": [("P", -6)],
+          "shoulder.L": [("R", -8)], "upper_arm.L": [("P", 24), ("R", -20)],
+          "forearm.L": [("P", 36)], "hand.L": [("P", -4)],
+          **_legs(-20, -60, 34, -40, foot_factor=0.5)}, -0.02, 0.10, "body"),
+        ({"hips": [("P", 68), ("Y", 4), ("R", 3)], "spine": [("P", 8)],
+          "chest": [("P", 12), ("R", 4)], "neck": [("P", 4)], "head": [("P", 16), ("Y", 8)],
+          "shoulder.R": [("R", 8)], "upper_arm.R": [("P", 20), ("R", 22), ("Y", 24)],
+          "forearm.R": [("P", 38)], "hand.R": [("P", -4)],
+          "shoulder.L": [("R", -8)], "upper_arm.L": [("P", 16), ("R", -22)],
+          "forearm.L": [("P", 34)], "hand.L": [("P", -4)],
+          **_legs(-8, -34, 12, -26, foot_factor=0.4)}, -0.02, 0.12, "body"),
+        ({"hips": [("P", 82), ("Y", 2), ("R", 2)], "spine": [("P", 2)],
+          "chest": [("P", 2), ("R", 3)], "neck": [("P", -2), ("Y", 6)],
+          "head": [("P", -6), ("Y", 24)],
+          "shoulder.R": [("R", 8)], "upper_arm.R": [("P", 12), ("R", 22), ("Y", 24)],
+          "forearm.R": [("P", 36)], "hand.R": [("P", -2)],
+          "shoulder.L": [("R", -8)], "upper_arm.L": [("P", 8), ("R", -20)],
+          "forearm.L": [("P", 32)], "hand.L": [("P", -2)],
+          **_legs(0, -6, -2, -10, foot_factor=0.3)}, -0.01, 0.12, "body"),
+    ]
+    return frames[i]
+
 # ---------------- Blender 建 action + 渲染 ----------------
 os.makedirs(FRAMES, exist_ok=True)
 bpy.ops.wm.open_mainfile(filepath=BLEND)
@@ -189,7 +389,17 @@ def reset_pose():
         pb.location = (0, 0, 0)
         pb.scale = (1, 1, 1)
 
-def apply_pose(rot, hips_dx):
+def _min_z(objects, dg):
+    best, who = None, None
+    for ob in objects:
+        ev = ob.evaluated_get(dg)
+        for v in ev.to_mesh().vertices:
+            z = (ev.matrix_world @ v.co).z
+            if best is None or z < best:
+                best, who = z, ob.name
+    return best, who
+
+def apply_pose(rot, hips_dx, hips_dy=0.0, ground="foot"):
     reset_pose()
     for bone, parts in rot.items():
         q_world = Quaternion((1, 0, 0, 0))
@@ -205,24 +415,37 @@ def apply_pose(rot, hips_dx):
         arm.pose.bones[bone].rotation_quaternion = \
             (rest.inverted() @ q_world.to_matrix() @ rest).to_quaternion()
     # hips location 本地軸: x=世界 X, y=世界 Z(上), z=世界 -Y
-    arm.pose.bones["hips"].location = (hips_dx, 0, 0)
+    arm.pose.bones["hips"].location = (hips_dx, 0, -hips_dy)
     bpy.context.view_layer.update()
-    # 腳底接地校正: 鞋甲評估頂點最低 z -> hips 垂直位移使其恰為 0
+    # 接地校正: 'foot' 鞋甲最低頂點 / 'body' 全身 (含裝備) 最低頂點 -> hips 垂直位移使其恰為 0
     dg = bpy.context.evaluated_depsgraph_get()
-    min_z = min((ob.matrix_world @ v.co).z
-                for name in ("armor_sabaton_R", "armor_sabaton_L")
-                for ob in [bpy.data.objects[name].evaluated_get(dg)]
-                for v in ob.to_mesh().vertices)
+    if ground == "body":
+        snap_objs = [ob for ob in bpy.data.objects if ob.type == 'MESH' and not ob.hide_render]
+    else:  # 鞋甲 + 素體腳掌 (素體腳掌在傾斜姿勢可比鞋甲低 <=2.5mm, 一併納入避免穿地)
+        snap_objs = [bpy.data.objects[n] for n in
+                     ("armor_sabaton_R", "armor_sabaton_L", "paladin_base_body")]
+    min_z, _ = _min_z(snap_objs, dg)
     arm.pose.bones["hips"].location.y -= min_z
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
     foot_z = {}
     for side in ("R", "L"):
-        ob = bpy.data.objects[f"armor_sabaton_{side}"].evaluated_get(dg)
-        foot_z[side] = round(min((ob.matrix_world @ v.co).z for v in ob.to_mesh().vertices), 4)
-    tip = bpy.data.objects["weapon_tip"].evaluated_get(dg)
-    tip_z = round(min((tip.matrix_world @ v.co).z for v in tip.to_mesh().vertices), 4)
-    return {"hipsDz": round(arm.pose.bones["hips"].location.y, 4),
+        foot_z[side] = round(_min_z([bpy.data.objects[f"armor_sabaton_{side}"]], dg)[0], 4)
+    tip_z = round(_min_z([bpy.data.objects["weapon_tip"]], dg)[0], 4)
+    meshes = [ob for ob in bpy.data.objects if ob.type == 'MESH' and not ob.hide_render]
+    body_z, body_who = _min_z(meshes, dg)
+    anchor_z = round(_min_z(snap_objs, dg)[0], 4)
+    def _centroid(name):
+        ev = bpy.data.objects[name].evaluated_get(dg)
+        vs = [ev.matrix_world @ v.co for v in ev.to_mesh().vertices]
+        return sum(vs, Vector((0, 0, 0))) / len(vs)
+    tip_pos, shield_pos = _centroid("weapon_tip"), _centroid("shield_boss")
+    return {"swordTipPos": [round(v, 3) for v in tip_pos],
+            "shieldPos": [round(v, 3) for v in shield_pos],
+            "hipsDz": round(arm.pose.bones["hips"].location.y, 4),
+            "hipsDx": round(hips_dx, 4), "hipsDy": round(hips_dy, 4),
+            "groundMode": ground, "groundAnchorZ": anchor_z,
+            "bodyMinZ": round(body_z, 4), "bodyMinObject": body_who,
             "footMinZ_R": foot_z["R"], "footMinZ_L": foot_z["L"], "swordTipMinZ": tip_z}
 
 def build_action(name, pose_fn, n_frames):
@@ -236,8 +459,11 @@ def build_action(name, pose_fn, n_frames):
     arm.animation_data.action = act
     report = {}
     for i in range(n_frames):
-        rot, dx = pose_fn(i)
-        report[i] = apply_pose(rot, dx)
+        pose = pose_fn(i)
+        rot, dx = pose[0], pose[1]
+        dy = pose[2] if len(pose) > 2 else 0.0
+        ground = pose[3] if len(pose) > 3 else "foot"
+        report[i] = apply_pose(rot, dx, dy, ground)
         for pb in arm.pose.bones:
             pb.keyframe_insert("rotation_quaternion", frame=i + 1)
         arm.pose.bones["hips"].keyframe_insert("location", frame=i + 1)
@@ -247,15 +473,28 @@ def build_action(name, pose_fn, n_frames):
             kp.interpolation = 'LINEAR'
     return act, report
 
-idle_act, idle_rep = build_action("paladin_idle", idle_pose, IDLE_FRAMES)
-walk_act, walk_rep = build_action("paladin_walk", walk_pose, WALK_FRAMES)
-pose_report = {**{f"idle-{i + 1}": idle_rep[i] for i in range(IDLE_FRAMES)},
-               **{f"walk-{i + 1}": walk_rep[i] for i in range(WALK_FRAMES)}}
+ACTIONS = [("paladin_idle", idle_pose, IDLE_FRAMES, "idle"),
+           ("paladin_walk", walk_pose, WALK_FRAMES, "walk"),
+           ("paladin_attack", attack_pose, ATTACK_FRAMES, "attack"),
+           ("paladin_hurt", hurt_pose, HURT_FRAMES, "hurt"),
+           ("paladin_cast", cast_pose, CAST_FRAMES, "cast"),
+           ("paladin_death", death_pose, DEATH_FRAMES, "death")]
+built, pose_report = {}, {}
+for act_name, pose_fn, n_frames, label in ACTIONS:
+    built[label], rep_i = build_action(act_name, pose_fn, n_frames)
+    pose_report.update({f"{label}-{i + 1}": rep_i[i] for i in range(n_frames)})
+idle_act, walk_act = built["idle"], built["walk"]
 json.dump(pose_report, open(os.path.join(FRAMES, "pose-report.json"), "w", encoding="utf-8"),
           ensure_ascii=False, indent=1)
 for name, r in pose_report.items():
-    assert min(r["footMinZ_R"], r["footMinZ_L"]) >= -0.001, (name, r)   # 不穿地
-    assert abs(min(r["footMinZ_R"], r["footMinZ_L"])) <= 0.001, (name, r)  # 腳底錨點接地
+    assert r["bodyMinZ"] >= -0.001, (name, r)                    # 全身任何部位不穿地
+    assert abs(r["groundAnchorZ"]) <= 0.001, (name, r)           # 接地錨點恰在 z=0
+for i in range(ATTACK_FRAMES):
+    assert pose_report[f"attack-{i + 1}"]["swordTipMinZ"] > 0, pose_report[f"attack-{i + 1}"]
+
+if os.environ.get("PD_POSE_ONLY"):   # 只建 action + 姿勢報告, 不渲染 (快速調姿)
+    print("POSE_ONLY_DONE")
+    sys.exit(0)
 
 # 鏡頭/渲染設定與 v3685 相同
 cam = bpy.data.objects["cam"]
@@ -278,7 +517,8 @@ def render_at(name, azimuth):
     bpy.ops.render.render(write_still=True)
     print("RENDERED", scene.render.filepath)
 
-for act, label, n in ((idle_act, "idle", IDLE_FRAMES), (walk_act, "walk", WALK_FRAMES)):
+for _act_name, _pose_fn, n, label in ACTIONS:
+    act = built[label]
     arm.animation_data.action = act
     for i in range(n):
         scene.frame_set(i + 1)
@@ -288,12 +528,13 @@ scene.frame_set(WALK_MID + 1)
 for dir_name, az in DIRECTIONS:
     render_at(f"walk-mid-{dir_name}.png", az)
 
-# 存檔: 停在 idle 第 1 幀, 兩個 action 以 fake user 保留
+# 存檔: 停在 idle 第 1 幀, 六個 action 以 fake user 保留
 arm.animation_data.action = idle_act
 scene.frame_set(1)
-scene["animation"] = ("paladin v3686: paladin_idle 4f + paladin_walk 8f keyframed on 20-bone rig, "
-                      "full PD layers follow, foot-ground snap z=0; attack/hurt/cast/death + "
-                      "240 atlas pack still pending")
+scene["animation"] = ("paladin v3687: paladin_idle 4f + paladin_walk 8f + paladin_attack 6f + "
+                      "paladin_hurt 3f + paladin_cast 3f + paladin_death 6f keyframed on 20-bone "
+                      "rig, full PD layers follow, ground snap z=0 (foot; death kneel/fall = "
+                      "whole-body min); 240 atlas render/pack still pending")
 bpy.ops.wm.save_as_mainfile(filepath=BLEND)
 try:
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "paladin-paperdoll.glb"),
