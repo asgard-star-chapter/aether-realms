@@ -6308,13 +6308,16 @@
       return;
     }
     const now = Date.now();
+    const _shortLandToast = window.innerWidth > window.innerHeight && window.innerHeight <= 450; // v3669
+    const _toastImportant = /稀有|史詩|傳說|神話|更強|升級|任務完成|討伐|背包已滿|⚠|力竭|自動換上|自動換裝/.test(String(msg)); // v3669 keep important toasts
+    if (_shortLandToast && !_toastImportant && wrap.children.length >= 1) { try { if (typeof window.__appendSysChat === 'function') window.__appendSysChat(msg, color); } catch (e) {} return; } // v3669 low-priority toast to chat log only while one is showing
     const prev = _toastSeen.get(_toastKey);
-    if (prev && now - prev.at < 4000 && prev.el.isConnected) {
+    if (prev && now - prev.at < (_shortLandToast ? 6000 : 4000) && prev.el.isConnected) { // v3669 wider merge window on phone landscape
       prev.count++; prev.at = now;
       prev.el.textContent = `${msg} ×${prev.count}`;
       prev.el.style.opacity = '1'; // v3666 merged toast extends dwell
       clearTimeout(prev.timer);
-      prev.timer = setTimeout(() => { prev.el.style.opacity = '0'; setTimeout(() => prev.el.remove(), 360); }, 1600);
+      prev.timer = setTimeout(() => { prev.el.style.opacity = '0'; setTimeout(() => prev.el.remove(), 360); }, _shortLandToast ? 1000 : 1600); // v3669
       return;
     }
     const _toastMax = (window.innerWidth > window.innerHeight && window.innerHeight <= 450) ? 1 : ((window.innerHeight <= 600 && window.innerWidth > window.innerHeight) ? 2 : 3); // v3668 phone landscape single toast
@@ -6326,7 +6329,7 @@
     wrap.appendChild(el);
     _toastSeen.set(_toastKey, { at: now, count: 1, el }); // v3310 grouped key
     if (_toastSeen.size > 60) { for (const [k, v] of _toastSeen) { if (now - v.at > 4000 || !v.el.isConnected) _toastSeen.delete(k); if (_toastSeen.size <= 40) break; } } // v3304 prune toast dedupe map on long sessions
-    const _toastTimer = setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 360); }, _toastMax === 1 ? 1300 : 1600); // v3668 shorter dwell on phone landscape
+    const _toastTimer = setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 360); }, _toastMax === 1 ? 1000 : 1600); // v3669 shorter dwell on phone landscape
     const _toastEntry = _toastSeen.get(_toastKey); if (_toastEntry) _toastEntry.timer = _toastTimer; // v3666 merge can extend
     try {
       if (typeof window.__appendSysChat === 'function') window.__appendSysChat(msg, color);
@@ -6342,11 +6345,11 @@
     // overlapping): smaller cap, wider/longer merge, fewer concurrent,
     // deterministic lane spread. Desktop parameters unchanged.
     const _shortLand = window.innerWidth > window.innerHeight && window.innerHeight <= 450;
-    const _maxSz = _shortLand ? 13 : 17;
+    const _maxSz = _shortLand ? 12.5 : 17; // v3669
     const sz = Math.max(9, Math.min(_maxSz, size === true ? 15 : (Number(size) || 15))); // v3663 true meant emphasised
-    const _mergeWin = _shortLand ? 0.62 : 0.38;
-    const _mergeR = _shortLand ? 58 : 30;
-    const _cap = _shortLand ? 18 : 36;
+    const _mergeWin = _shortLand ? 1.0 : 0.38; // v3669 wider merge window
+    const _mergeR = _shortLand ? 90 : 30; // v3669 wider merge radius
+    const _cap = _shortLand ? 9 : 36; // v3669 hard cap on phone landscape
     const _lanes = _shortLand ? 6 : 4;
     const _laneDx = _shortLand ? [-44, -26, -9, 9, 26, 44] : null;
     const m = String(text).match(/^(暴擊 )?(-)?([\d,]+)(!)?$/);
@@ -6357,18 +6360,37 @@
       if (hit) {
         hit.amt += amt; hit.hits++;
         hit.text = `${hit.crit ? '暴擊 ' : ''}${hit.neg ? '-' : ''}${hit.amt.toLocaleString()}${hit.crit ? '!' : ''} ×${hit.hits}`;
-        hit.life = Math.max(hit.life, _shortLand ? 0.55 : 0.62); hit.size = Math.max(hit.size, sz);
+        hit.life = Math.max(hit.life, _shortLand ? 0.5 : 0.62); // v3669 hit.size = Math.max(hit.size, sz);
         return;
       }
       const near = floatTexts.filter(ft => Math.abs(ft.ax - p.x) < 46 && Math.abs(ft.ay - p.y) < 46).length;
-      const _life = _shortLand ? 0.68 : 0.78;
-      floatTexts.push({ x: p.x + (_laneDx ? _laneDx[near % _lanes] : (Math.random() - 0.5) * 30), y: p.y - 42 - (near % _lanes) * (_shortLand ? 12 : 15), ax: p.x, ay: p.y, text: String(text), color, size: sz, vy: _shortLand ? -34 : -40, life: _life, maxLife: _life, amt, hits: 1, crit: !!m[1], neg });
+      const _life = _shortLand ? 0.58 : 0.78; // v3669
+      floatTexts.push({ x: p.x + (_laneDx ? _laneDx[near % _lanes] : (Math.random() - 0.5) * 30), y: p.y - 42 - (near % _lanes) * (_shortLand ? 12 : 15), ax: p.x, ay: p.y, text: String(text), color, size: sz, vy: _shortLand ? -34 : -40, life: _life, maxLife: _life, amt, hits: 1, crit: !!m[1], neg, important: !!m[1] || neg }); // v3669 crit/self-hurt kept
     } else {
-      const near = floatTexts.filter(ft => Math.abs(ft.ax - p.x) < 46 && Math.abs(ft.ay - p.y) < 46).length; // v3666 lane-stagger text floats too
-      const _life = _shortLand ? 0.72 : 0.82;
-      floatTexts.push({ x: p.x + (_laneDx ? _laneDx[near % _lanes] * 0.7 : (Math.random() - 0.5) * 22), y: p.y - 42 - (near % _lanes) * (_shortLand ? 12 : 15), ax: p.x, ay: p.y, text: String(text), color, size: sz, vy: _shortLand ? -34 : -40, life: _life, maxLife: _life });
+      const _txt = String(text);
+      const _important = /傳說|神話|史詩|稀有|更強|自動換裝|VICTORY|破盾|狂暴|升級|COMBO/.test(_txt); // v3669 rare/important floats kept
+      if (_shortLand) { // v3669 merge loot/gain/text floats by kind on phone landscape
+        const _gm = _txt.match(/\+([\d,]+)G/), _em = _txt.match(/\+([\d,]+) EXP/), _hm = _txt.match(/\+([\d,]+) ?HP/), _mm = _txt.match(/\+([\d,]+) ?MP/);
+        const _key = _gm ? 'gold' : _em ? 'exp' : _hm ? 'hp' : _mm ? 'mp' : /生命藥水/.test(_txt) ? 'potHp' : /魔力藥水/.test(_txt) ? 'potMp' : /撿取裝備|撿到|獲得裝備/.test(_txt) ? 'pickup' : 'txt:' + _txt.replace(/[\d,]+/g, '#');
+        const _amt = _gm ? Number(_gm[1].replace(/,/g, '')) : _em ? Number(_em[1].replace(/,/g, '')) : _hm ? Number(_hm[1].replace(/,/g, '')) : _mm ? Number(_mm[1].replace(/,/g, '')) : 1;
+        const _hit = floatTexts.find(ft => ft.mergeKey === _key && ft.life > ft.maxLife - _mergeWin);
+        if (_hit) {
+          _hit.mergeAmt = (_hit.mergeAmt || 0) + _amt; _hit.hits = (_hit.hits || 1) + 1;
+          _hit.text = _key === 'gold' ? `+${_hit.mergeAmt.toLocaleString()}G ×${_hit.hits}` : _key === 'exp' ? `+${_hit.mergeAmt.toLocaleString()} EXP ×${_hit.hits}` : _key === 'hp' ? `+${_hit.mergeAmt.toLocaleString()} HP ×${_hit.hits}` : _key === 'mp' ? `+${_hit.mergeAmt.toLocaleString()} MP ×${_hit.hits}` : _key === 'potHp' ? `+${_hit.hits} 生命藥水` : _key === 'potMp' ? `+${_hit.hits} 魔力藥水` : _key === 'pickup' ? `撿取裝備 ×${_hit.hits}` : `${_txt} ×${_hit.hits}`;
+          _hit.life = Math.max(_hit.life, 0.5); _hit.important = _hit.important || _important;
+          return;
+        }
+        if (!_important && floatTexts.length >= _cap) return; // v3669 drop low-priority float instead of evicting crit/self-hurt/rare
+        const near = floatTexts.filter(ft => Math.abs(ft.ax - p.x) < 46 && Math.abs(ft.ay - p.y) < 46).length;
+        const _life = 0.6;
+        floatTexts.push({ x: p.x + _laneDx[near % _lanes] * 0.7, y: p.y - 42 - (near % _lanes) * 12, ax: p.x, ay: p.y, text: _txt, color, size: Math.min(sz, 11.5), vy: -34, life: _life, maxLife: _life, mergeKey: _key, mergeAmt: _amt, hits: 1, important: _important });
+      } else {
+        const near = floatTexts.filter(ft => Math.abs(ft.ax - p.x) < 46 && Math.abs(ft.ay - p.y) < 46).length; // v3666 lane-stagger text floats too
+        const _life = 0.82;
+        floatTexts.push({ x: p.x + (Math.random() - 0.5) * 22, y: p.y - 42 - (near % _lanes) * 15, ax: p.x, ay: p.y, text: _txt, color, size: sz, vy: -40, life: _life, maxLife: _life, important: _important });
+      }
     }
-    while (floatTexts.length > _cap) { const i = floatTexts.findIndex(ft => !ft.crit); floatTexts.splice(i >= 0 ? i : 0, 1); }
+    while (floatTexts.length > _cap) { const i = floatTexts.findIndex(ft => !ft.important && !ft.crit && !ft.neg); floatTexts.splice(i >= 0 ? i : 0, 1); } // v3669 evict low-priority first
   }
 
   function spawnBurst(gx, gy, color, count = 10, speed = 95, mode = 'mix') {
@@ -11032,9 +11054,9 @@
     // v3663 declutter: full plate only for boss, damaged, or near-player
     // monsters (far full-HP mobs keep HP bar only) so dense packs don't
     // stack unreadable plates in the centre of the screen.
-    const _plateDist = Math.hypot(m.gx - player.gx, m.gy - player.gy); const _shortLandPlate = window.innerWidth > window.innerHeight && window.innerHeight <= 450; const _showPlate = m.isBoss || (_shortLandPlate ? _plateDist <= 3.2 || (m.hp < m.maxHp && _plateDist <= 6.5) : (m.hp < m.maxHp || _plateDist <= 5.5)); // v3668 phone landscape: fewer plates
+    const _plateDist = Math.hypot(m.gx - player.gx, m.gy - player.gy); const _shortLandPlate = window.innerWidth > window.innerHeight && window.innerHeight <= 450; const _showPlate = m.isBoss || (_shortLandPlate ? (String(player.targetId) === String(m.uid) || (m.hp < m.maxHp && _plateDist <= 4.5)) : (m.hp < m.maxHp || _plateDist <= 5.5)); // v3669 phone landscape: boss/target/hurt-near plates only
     if (_showPlate) {
-      c.save(); c.font = m.isBoss ? 'bold 11px "Microsoft JhengHei",sans-serif' : (_shortLandPlate ? 'bold 8.5px "Microsoft JhengHei",sans-serif' : 'bold 9.5px "Microsoft JhengHei",sans-serif');
+      c.save(); c.font = m.isBoss ? 'bold 11px "Microsoft JhengHei",sans-serif' : (_shortLandPlate ? 'bold 8px "Microsoft JhengHei",sans-serif' : 'bold 9.5px "Microsoft JhengHei",sans-serif');
       const _mld = getLevelDiffMeta(player.lv, m.lv);
       const _mtxt = `${m.isBoss ? '👑' : '⚔'} ${m.name} Lv.${m.lv}`;
       const _mw = c.measureText(_mtxt).width + 14;
@@ -11821,7 +11843,18 @@
     }
 
     // Ground loot drops
-    if (!player.hideGroundDrops) for (const dr of drops) {
+    // v3669 phone landscape: rare+ always shown, other drop icons capped
+    // to nearest 6 with a merged +N label (pickup unchanged).
+    const _dropShort = window.innerWidth > window.innerHeight && window.innerHeight <= 450;
+    const _dropRank = dr => dr.kind === 'item' ? ({ mythic: 5, legend: 4, epic: 3, rare: 2, fine: 1, uncommon: 1, common: 0 }[dr.item.rarity] ?? 0) : 0;
+    let _dropList = drops, _dropHidden = 0;
+    if (_dropShort && !player.hideGroundDrops) {
+      const _sorted = [...drops].sort((a, b) => (_dropRank(b) - _dropRank(a)) || (Math.hypot(a.gx - player.gx, a.gy - player.gy) - Math.hypot(b.gx - player.gx, b.gy - player.gy)));
+      let _commonShown = 0;
+      _dropList = _sorted.filter(dr => _dropRank(dr) >= 2 || ++_commonShown <= 6);
+      _dropHidden = drops.length - _dropList.length;
+    }
+    if (!player.hideGroundDrops) for (const dr of _dropList) {
       const pos = gridToIso(dr.gx, dr.gy);
       // v3574 art polish: loot contact shadow + rarity light beam (rare and above)
       ctx.save(); ctx.translate(pos.x, pos.y + 2);
@@ -11842,7 +11875,7 @@
       }
       ctx.restore();
       ctx.save(); ctx.translate(pos.x, pos.y - 6 - Math.abs(Math.sin(dr.bob)) * 4);
-      ctx.font = '18px sans-serif'; ctx.textAlign = 'center';
+      ctx.font = (_dropShort ? '13px' : '18px') + ' sans-serif'; ctx.textAlign = 'center'; // v3669 smaller drop icons on phone landscape
       if (dr.kind === 'item') {
         ctx.fillStyle = RARITIES[dr.item.rarity].color; ctx.globalAlpha = 0.45;
         ctx.beginPath(); ctx.arc(0, -6, 13, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
@@ -11851,6 +11884,7 @@
       ctx.restore();
     }
 
+    if (_dropShort && _dropHidden > 0 && !player.hideGroundDrops) { const _pp = gridToIso(player.gx, player.gy); ctx.save(); ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(24,18,8,0.72)'; const _dt = `+${_dropHidden} 掉落`; const _dw = ctx.measureText(_dt).width + 10; if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(_pp.x - _dw / 2, _pp.y + 14, _dw, 13, 6); ctx.fill(); } ctx.fillStyle = '#fde68a'; ctx.fillText(_dt, _pp.x, _pp.y + 24); ctx.restore(); } // v3669 merged hidden-drop label
     // Y-Sorted Render List (depth = gx + gy)
     const list = [];
     if (map.fountain) {
@@ -22516,6 +22550,7 @@ async function economyPreSave() {
         card('🏛️ 離線拍賣行與 🏆 全服排行榜', '・拍賣行支援<b>關鍵字搜尋、稀有度篩選、價格排序</b>；即使你離線，賣出的金幣也會保留於待領取區，下次打開一鍵領取。<br/>・全服排行榜依 <b>戰力評分／等級／金幣／擊殺</b> 顯示 Top 20 玩家。');
     } else if (tab === 'log') {
       body =
+        card('📰 v3669（2026-12-29）', '・<b>手機橫式 HUD 強力限流</b>：浮字同時上限再降、金幣/經驗/藥水/撿取浮字合併計數、傷害合併窗加大；怪物名牌橫式僅 BOSS/目標/受傷近距；地面掉落圖示上限與「+N 掉落」合併（稀有以上照常顯示）；通知低優先只進聊天紀錄。暴擊、自己受傷與稀有掉落保留。桌面版不受影響。') +
         card('📰 v3668（2026-12-29）', '・<b>手機橫式 HUD 再疏密</b>：暴擊/傷害數字縮小並強化合併與散開、同時上限降低；任務卡橫式一律收合起步（點 ▸ 展開）；目標條縮小移至上方邊緣；通知橫式同時最多 1 則；怪物名牌顯示距離收斂、隊友名牌縮小。桌面版不受影響。') +
         card('📰 v3667（2026-12-29）', '・<b>六芒星法陣白塊修正</b>：外圈白色長方形色塊改為依光環顏色的細符文段（金色光環為金色），六芒星陣紋加深色描邊並加粗、陣下加對比底，陣紋清楚可辨；多層同心符文環、內外反向旋轉、星點、大小、顏色選擇、連線同步與省電降效不變。') +
         card('📰 v3666（2026-12-29）', '・<b>橫式 HUD 太擠第二輪</b>：手機橫式（矮螢幕）任務卡預設收合不壓搖桿（▸ 可展開並記住）、右側圖示列／區域橫幅／聊天／技能列再緊湊留白；通知合併 ×N 時延長顯示不再一閃而過；自己受傷的負數傷害合併保留負號，文字飄字也分道錯開不重疊。') +
@@ -23115,7 +23150,7 @@ async function economyPreSave() {
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3668; // v3668 phone-landscape HUD declutter round 3 // v3667 aura white-block fix + readable hexagram // v3666 very-short landscape HUD + toast/damage merge fixes // v3665 grand counter-rotating hexagram ground aura // v3664 important-event immediate cloud save + disconnect/freeze/online flush // v3663 readable night all maps + monster nameplate declutter + float size fix // v3662 landscape HUD declutter + damage number merge // v3661 salvage legend confirm in-game modal // v3660 bulk salvage rarity checkboxes (rare/legend opt-in, locked excluded) // v3659 waypoint string-pulling + replan budget + locked-portal toast cooldown // v3658 portal intent radius 1.2 + town A* budget 6000 // v3657 north planters solid + dest-aware portal avoidance + portal label aligned + merchant west of fountain // v3654-v3656 town hi-res collision mask 320x180 + air-wall circles removed + radius sampling/fine A* // v3651-v3653 boss summon guards local authority + empty snapshot ghost clear + world boss kill settlement test // v3636-v3644 cast visibility + hurt/death sync + art batch 10 // v3633-v3635 roster merge-protect same-account alts // // v3630-v3632 server-authoritative appearance sync + vanguard art bible/manifest // // v3627-v3629 session claim race self-kick fix // v3621-v3626 immutable characterId + dual-key session + WS roster gate // v3618-v3620 remote player nameplate pill // v3615-v3617 economy idempotency + monster nameplate pill // v3612-v3614 roster session gate anti-bypass // v3609-v3611 concept-scale aura formation // v3606-v3608 starter weapon one-time grant + npc marker/monster hurt ring // v3603-v3605 aura five-color server gate + grandfather retained + power-saver lite degrade // v3600-v3602 bard SE cast climax frame distinct (168 unique) + 80-client mixed load verified // v3597-v3599 unique character session anti double-open // v3591-v3596 art polish epic/mythic frames + monster hp bar // v3588-v3590 big rotating aura + diamond cumulative unlocks + patron title // v3587 deep blue night // v3586 stronger night // v3585 weather overlay above world // v3579-v3584 art polish ambience/rarity/ui/crit // v3576-v3578 art polish telegraph/projectile/pet ring // v3573-v3575 art polish monster ring/loot beam/npc ring // v3570-v3572 premium rotating aura ring // v3567-v3569 GM device ban + login throttle // v3558-v3566 menu moves2 + monthly title // v3554-v3556 guardian tiers + zodiac pass // v3549-v3553 menu moves pet/gear/system/guild/playground // v3546-v3548 economy rules // v3543-v3545 novice protection // v3540-v3542 lancer/berserker/bard/druid cast frames 168 (9/9) // v3537-v3539 ranger/cleric/assassin cast frames 168 (5/9) // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3669; // v3669 phone-landscape HUD hard throttle round 4 // v3668 phone-landscape HUD declutter round 3 // v3667 aura white-block fix + readable hexagram // v3666 very-short landscape HUD + toast/damage merge fixes // v3665 grand counter-rotating hexagram ground aura // v3664 important-event immediate cloud save + disconnect/freeze/online flush // v3663 readable night all maps + monster nameplate declutter + float size fix // v3662 landscape HUD declutter + damage number merge // v3661 salvage legend confirm in-game modal // v3660 bulk salvage rarity checkboxes (rare/legend opt-in, locked excluded) // v3659 waypoint string-pulling + replan budget + locked-portal toast cooldown // v3658 portal intent radius 1.2 + town A* budget 6000 // v3657 north planters solid + dest-aware portal avoidance + portal label aligned + merchant west of fountain // v3654-v3656 town hi-res collision mask 320x180 + air-wall circles removed + radius sampling/fine A* // v3651-v3653 boss summon guards local authority + empty snapshot ghost clear + world boss kill settlement test // v3636-v3644 cast visibility + hurt/death sync + art batch 10 // v3633-v3635 roster merge-protect same-account alts // // v3630-v3632 server-authoritative appearance sync + vanguard art bible/manifest // // v3627-v3629 session claim race self-kick fix // v3621-v3626 immutable characterId + dual-key session + WS roster gate // v3618-v3620 remote player nameplate pill // v3615-v3617 economy idempotency + monster nameplate pill // v3612-v3614 roster session gate anti-bypass // v3609-v3611 concept-scale aura formation // v3606-v3608 starter weapon one-time grant + npc marker/monster hurt ring // v3603-v3605 aura five-color server gate + grandfather retained + power-saver lite degrade // v3600-v3602 bard SE cast climax frame distinct (168 unique) + 80-client mixed load verified // v3597-v3599 unique character session anti double-open // v3591-v3596 art polish epic/mythic frames + monster hp bar // v3588-v3590 big rotating aura + diamond cumulative unlocks + patron title // v3587 deep blue night // v3586 stronger night // v3585 weather overlay above world // v3579-v3584 art polish ambience/rarity/ui/crit // v3576-v3578 art polish telegraph/projectile/pet ring // v3573-v3575 art polish monster ring/loot beam/npc ring // v3570-v3572 premium rotating aura ring // v3567-v3569 GM device ban + login throttle // v3558-v3566 menu moves2 + monthly title // v3554-v3556 guardian tiers + zodiac pass // v3549-v3553 menu moves pet/gear/system/guild/playground // v3546-v3548 economy rules // v3543-v3545 novice protection // v3540-v3542 lancer/berserker/bard/druid cast frames 168 (9/9) // v3537-v3539 ranger/cleric/assassin cast frames 168 (5/9) // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
