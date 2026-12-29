@@ -2674,7 +2674,7 @@ test('important-event immediate cloud save + disconnect flush (v3664)', () => {
 });
 
 test('layered golden hexagram formation (v3676 formal spec)', () => {
-  assert.match(index, /APP_RES_VERSION = 3684/);
+  assert.match(index, /APP_RES_VERSION = 3685/);
   const fn = index.slice(index.indexOf('const AURA_FORMATION'), index.indexOf('function drawChibi4Dir'));
   // five transparent layers, shared centre, delivered as PNG + JSON
   for (const f of ['01-hexagram-core.png','02-inner-rune-ring.png','03-outer-rune-ring.png','04-outer-glow-band.png','05-gold-stardust.png'])
@@ -2710,7 +2710,7 @@ test('layered golden hexagram formation (v3676 formal spec)', () => {
 });
 
 test('126 skill signature FX profiles + skillId sync (v3674)', () => {
-  assert.match(index, /APP_RES_VERSION = 3684/);
+  assert.match(index, /APP_RES_VERSION = 3685/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'), index.indexOf('function spawnSkillSignature'));
   const entries = [...block.matchAll(/^\s+([a-z0-9_]+):\['([a-z]+)','(#[0-9a-f]{6})',(\d+),(-?[\d.]+),(\d+),([\d.]+)\]/gm)];
   assert.equal(entries.length, 126); // 54 normal + 72 magic, none missing
@@ -2736,14 +2736,14 @@ test('126 skill signature FX profiles + skillId sync (v3674)', () => {
 });
 
 test('skill sigil visibility boost (v3675)', () => {
-  assert.match(index, /APP_RES_VERSION = 3684/);
+  assert.match(index, /APP_RES_VERSION = 3685/);
   assert.match(index, /84 \* e\.scale/);
   assert.match(index, /life: e\.duration, maxLife: e\.duration/);
   assert.match(index, /ctx\.shadowBlur = 9; \/\/ v3675 glow/);
 });
 
 test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)', () => {
-  assert.match(index, /APP_RES_VERSION = 3684/);
+  assert.match(index, /APP_RES_VERSION = 3685/);
   const block = index.slice(index.indexOf('const ATLAS_LAYOUTS'), index.indexOf('function classAtlasEnsure'));
   // extract and execute the pure layout helpers
   const { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor } = new Function(block + '; return { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor };')();
@@ -2797,7 +2797,7 @@ test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)
 });
 
 test('complete 126-skill VFX registry (v3679)', () => {
-  assert.match(index, /APP_RES_VERSION = 3684/);
+  assert.match(index, /APP_RES_VERSION = 3685/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'),
     index.indexOf('function spawnSkillSignature'));
   const { SKILL_FX_PROFILES, SKILL_VFX_REGISTRY, skillVfxEntry } =
@@ -2838,14 +2838,14 @@ test('complete 126-skill VFX registry (v3679)', () => {
 });
 
 test('vfx anchor position + representative layer visibility (v3680)', () => {
-  assert.match(index, /APP_RES_VERSION = 3684/);
+  assert.match(index, /APP_RES_VERSION = 3685/);
   assert.match(index, /_vfx\.anchor !== 'target'/);
   assert.match(index, /life: 0\.85, maxLife: 0\.85/);
   assert.match(index, /e\.representative \? 1\.18 : 1/);
 });
 
 test('pet deployment switch P0: full-roster replace, atomic, anti double-click (v3681)', () => {
-  assert.match(index, /APP_RES_VERSION = 3684/);
+  assert.match(index, /APP_RES_VERSION = 3685/);
   // full roster shows replace instead of dead-end summon (works even at GM limit 1)
   assert.match(index, /getActivePets\(\)\.length >= getPetLimit\(\) \? '替換出戰' : '召喚'/);
   assert.match(index, /if \(list\.length >= getPetLimit\(\)\) \{ openPetReplaceModal\(id\); return; \}/);
@@ -2873,18 +2873,18 @@ test('pet deployment switch P0: full-roster replace, atomic, anti double-click (
 });
 
 test('pet adopt when roster full: honest toast + save (v3682)', () => {
-  assert.match(index, /APP_RES_VERSION = 3684/);
+  assert.match(index, /APP_RES_VERSION = 3685/);
   assert.match(index, /const deployedNow = lp\.length < getPetLimit\(\)/);
   assert.match(index, /出戰已滿 \$\{lp\.length\}\/\$\{getPetLimit\(\)\}，可在其卡片按「替換出戰」換上/);
 });
 
 test('player changelog system: changelog.json + categories + unread + GM announcements (v3683)', () => {
-  assert.match(index, /APP_RES_VERSION = 3684/);
+  assert.match(index, /APP_RES_VERSION = 3685/);
   const fs = require('fs'), path = require('path');
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3684);
+  assert.equal(cl.latestVersion, 3685);
   assert.ok(cl.entries.length >= 300, 'history entries ' + cl.entries.length);
-  assert.equal(cl.entries[0].version, 3684);
+  assert.equal(cl.entries[0].version, 3685);
   for (const v of [3683, 3682, 3681, 3680, 3679, 3660]) assert.ok(cl.entries.some(e => e.version === v), 'v' + v);
   for (const e of cl.entries) { assert.ok(cl.categories.includes(e.category), e.label); assert.ok(e.items.length, e.label); }
   // client: dynamic log tab, category filter, search, unread dot, login + settings entry
@@ -2911,4 +2911,36 @@ test('changelog panel load-loop fix (v3684)', () => {
   assert.match(index, /_clWasLoaded/);
   assert.match(index, /window\.__loadChangelog = loadChangelog/);
   assert.match(index, /window\.__loadChangelog\(\)/);
+});
+
+test('paladin paper-doll equipment layers (v3685)', () => {
+  assert.match(index, /APP_RES_VERSION = 3685/);
+  const fs = require('fs'), path = require('path');
+  const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
+  assert.equal(pd.version, 3685);
+  assert.equal(pd.class, 'paladin');
+  // all 8 paper-doll layers present, equipment layers done with collections + anchor bones
+  assert.deepEqual(pd.layers.map(l => l.id), ['body', 'face', 'hair', 'helm', 'armor', 'cape', 'weapon', 'shield']);
+  for (const id of ['armor', 'helm', 'cape', 'weapon', 'shield']) {
+    const l = pd.layers.find(x => x.id === id);
+    assert.equal(l.status, 'done', id);
+    assert.equal(l.collection, 'PD_' + id, id);
+    assert.ok(l.objects > 0 && l.anchorBones.length, id);
+  }
+  assert.equal(pd.layers.find(l => l.id === 'weapon').anchorBones[0], 'hand.R');
+  assert.equal(pd.layers.find(l => l.id === 'shield').anchorBones[0], 'hand.L');
+  assert.equal(pd.layers.find(l => l.id === 'helm').anchorBones[0], 'head');
+  // honest status: 240-frame atlas still pending, allocation unchanged
+  assert.equal(pd.atlas240.status, 'pending');
+  const atlas = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/atlas-240.json'), 'utf8'));
+  assert.deepEqual(atlas.layouts['240'].actions, { idle: [0, 4], walk: [4, 8], attack: [12, 6], hurt: [18, 3], cast: [21, 3], death: [24, 6] });
+  assert.deepEqual(atlas.paperDollLayers, pd.layers.map(l => l.id));
+  // reproducible render script in repo, 8 directions by camera rotation
+  const script = fs.readFileSync(path.join(__dirname, '..', 'scripts/build-paladin-paperdoll.py'), 'utf8');
+  for (const c of ['PD_armor', 'PD_helm', 'PD_shield', 'PD_weapon', 'PD_cape']) assert.ok(script.includes(c), c);
+  assert.equal(pd.camera.directions.length, 8);
+  // changelog top entry
+  const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.entries[0].version, 3685);
+  assert.equal(cl.entries[0].category, '美術');
 });
