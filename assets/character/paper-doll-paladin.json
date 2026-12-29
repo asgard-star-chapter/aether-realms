@@ -1,11 +1,119 @@
 {
+ "animation": {
+  "actions": {
+   "attack": {
+    "frames": 6,
+    "status": "pending"
+   },
+   "cast": {
+    "frames": 3,
+    "status": "pending"
+   },
+   "death": {
+    "frames": 6,
+    "status": "pending"
+   },
+   "hurt": {
+    "frames": 3,
+    "status": "pending"
+   },
+   "idle": {
+    "action": "paladin_idle",
+    "frames": 4,
+    "note": "breathing chest/shoulder rise, head micro-scan, sword/shield arm sway, weight shift",
+    "status": "done"
+   },
+   "walk": {
+    "action": "paladin_walk",
+    "frames": 8,
+    "note": "alternating legs (thigh +-26deg), knee bend peak in swing, counter arm swing (shield arm smaller), hips/chest counter-yaw, pelvis roll, toe-off, body bob",
+    "status": "done"
+   }
+  },
+  "blend": "paladin-paperdoll.blend (actions paladin_idle / paladin_walk, fake user)",
+  "footGroundSnap": "per-frame hips dz so lowest sabaton vertex z=0 (no penetration/drift); walk bob from leg spread: contact hipsDz -0.0224, passing -0.0061",
+  "proof": {
+   "allNonEmpty": true,
+   "eightDirectionSheet": "paladin-anim-walk-8dir.png (1536x1160, walk frame 3/8, camera azimuth labelled)",
+   "footMinZ": {
+    "idle-1": [
+     0.0,
+     0.0007
+    ],
+    "idle-2": [
+     0.001,
+     0.0
+    ],
+    "idle-3": [
+     0.0007,
+     0.0
+    ],
+    "idle-4": [
+     0.0,
+     0.001
+    ],
+    "walk-1": [
+     0.0202,
+     -0.0
+    ],
+    "walk-2": [
+     0.0,
+     0.0268
+    ],
+    "walk-3": [
+     -0.0,
+     0.041
+    ],
+    "walk-4": [
+     -0.0,
+     0.0024
+    ],
+    "walk-5": [
+     -0.0,
+     0.0202
+    ],
+    "walk-6": [
+     0.0268,
+     0.0
+    ],
+    "walk-7": [
+     0.041,
+     -0.0
+    ],
+    "walk-8": [
+     0.0024,
+     -0.0
+    ]
+   },
+   "frameSha256Prefix": {
+    "idle-1": "632d32ff54b8c899",
+    "idle-2": "e8a31fbee3e7401d",
+    "idle-3": "ad3afd1b70cebb47",
+    "idle-4": "d504bf125eea54a1",
+    "walk-1": "c5a1ce836f2a3815",
+    "walk-2": "b4452fd113624aca",
+    "walk-3": "f725d133dfc525b8",
+    "walk-4": "afd3f36fb5567d83",
+    "walk-5": "f7ddc9c9b3b314e7",
+    "walk-6": "785cf934416261a7",
+    "walk-7": "0862cf32433d3152",
+    "walk-8": "1b44e5b3bfba8ad7"
+   },
+   "southSheet": "paladin-anim-idle-walk.png (1536x1712, idle 4 + walk 8 labelled)",
+   "uniqueHashes": "12/12",
+   "visuallyChecked": "2026-12-29: leg alternation/arm swing/bob readable south + 8 directions, equipment follows bones, idle breathing subtle but distinct per frame"
+  },
+  "rig": "20-bone paladin_armature, programmatic world-axis keyframes, full PD layers follow",
+  "script": "scripts/build-paladin-animation.py",
+  "status": "idle/walk keyframed and render-verified; attack/hurt/cast/death pending"
+ },
  "atlas240": {
   "pending": [
-   "keyframe animation for idle/walk/attack/hurt/cast/death on the 20-bone rig",
+   "keyframe animation for attack/hurt/cast/death on the 20-bone rig (idle/walk done v3686)",
    "render 240 unique frames (30 per direction) with the fixed oblique ortho camera",
    "pack atlas + wire class atlas loading to the 240 layout",
    "cape secondary motion and hair variants per paper-doll layer",
-   "repeat paper-doll layers for the other 8 classes"
+   "repeat paper-doll layers + animation for the other 8 classes"
   ],
   "spec": "assets/character/atlas-240.json (30 cols x 8 rows, 4800x1280, idle4/walk8/attack6/hurt3/cast3/death6)",
   "status": "pending"
@@ -133,13 +241,13 @@
   "gold": "#f2b33d",
   "silver": "#d1dbe8"
  },
- "renderCommand": "blender-softwaregl -b --python scripts/build-paladin-paperdoll.py -- render && python3 scripts/build-paladin-paperdoll.py compose",
+ "renderCommand": "blender-softwaregl -b --python scripts/build-paladin-animation.py -- render && python3 scripts/build-paladin-animation.py compose",
  "renderScript": "scripts/build-paladin-paperdoll.py",
- "status": "paper-doll equipment layers built and render-verified; 240-frame animation atlas NOT done yet",
+ "status": "paper-doll equipment layers + idle/walk keyframe animation built and render-verified; attack/hurt/cast/death and 240-frame atlas pack NOT done yet",
  "verification": {
   "eightDirectionSheet": "paladin-paperdoll-8dir.png (1536x1160, full equipment, camera azimuth labelled)",
   "layerSheet": "paladin-paperdoll-layers.png (1536x608, base / +armor+cape / +helm / +sword+shield)",
   "visuallyChecked": "2026-12-29: character readable in all 8 directions, equipment in correct positions, layers toggle independently"
  },
- "version": 3685
+ "version": 3686
 }
