@@ -435,6 +435,7 @@ async function refreshVerifiedLv(p) {
     p.diamondSpentTotal = _mine ? Math.max(0, Math.floor(Number(_mine.diamondSpentTotal) || 0)) : 0; // v3589 verified cumulative spend
     p.characterId = _mine && /^char_[0-9a-f]{16,}$/.test(String(_mine.characterId || '')) ? _mine.characterId : (p.characterId || null); // v3621 immutable identity from cloud save
     p.grandfatherAura = _mine ? (AURA_BY_ID[_mine.auraGrandfatherId] || (AURA_TIERS[String(_mine.auraColor || '').toLowerCase()] ? String(_mine.auraColor).toLowerCase() : '')) : ''; // v3603 retained pre-gate aura
+    if (_mine) p.pkProfile = pkProfileFromChar(_mine); // v3708 verified PK profile
     if (_mine) { // v3630 server-authoritative appearance: cloud save decides class/gender/hair/body, join/move claims cannot impersonate
       const _cls = String(_mine.classId || _mine.cls || '');
       if (['vanguard','mage','ranger','cleric','assassin','lancer','berserker','bard','druid'].includes(_cls)) p.cls = _cls;
@@ -453,6 +454,73 @@ function damageCapOf(p) {
   const _vl = Number(p && p.verifiedLv);
   const lv = Number.isFinite(_vl) ? Math.max(0, Math.min(250, Math.round(_vl))) : 1; // v3705 Lv.0 cap
   return 500 + lv * lv * 20; // verified-level damage cap (v3293)
+}
+
+// v3708 server-authoritative PK settlement: atk/crit/def are recomputed on
+// the server from the verified cloud save only. Client-sent dmg/isCrit are
+// ignored entirely (previously crit was client-rolled and dmg was trusted
+// up to the verified-level cap). Every input is clamped to what a character
+// of the verified level could legitimately hold, so a forged save field
+// cannot inflate PK damage: stat total budget = base + 4 pts/level + slack,
+// each equip field capped like save-protection (100 + itemLv^2*5) with the
+// item level itself capped near the character level, totals level-capped.
+// Transient multipliers the server cannot verify (buffs, guardian, pet,
+// zodiac, mount, passive) are excluded: PK uses the conservative core build.
+function pkProfileFromChar(c) {
+  const lv = Math.max(0, Math.min(250, Math.round(Number(c && c.lv) || 0)));
+  const cls = String((c && (c.classId || c.cls)) || '');
+  const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
+  const st = (c && c.stats) || {};
+  const bs = (c && c.bonusStats) || {};
+  const statCap = 40 + lv * 4;
+  let str = num(st.str, 0, statCap) + num(bs.str, 0, statCap);
+  let intel = num(st.int, 0, statCap) + num(bs.int, 0, statCap);
+  let dex = num(st.dex, 0, statCap) + num(bs.dex, 0, statCap);
+  let vit = num(st.vit, 0, statCap) + num(bs.con, 0, statCap);
+  const budget = 90 + lv * 4; // base sum ~50 + 4/level + job-bonus slack
+  const sum = str + intel + dex + vit;
+  if (sum > budget) { const k = budget / sum; str *= k; intel *= k; dex *= k; vit *= k; }
+  let eqAtk = 0, eqDef = 0, eqCrit = 0, eqStr = 0, eqInt = 0, eqDex = 0, eqVit = 0;
+  const equip = (c && (c.equip || c.equipment)) || {};
+  for (const it of Object.values(equip)) {
+    if (!it || typeof it !== 'object') continue;
+    const ilv = Math.max(1, Math.min(lv + 15, Math.round(Number(it.lv || it.level) || 1)));
+    const cap = 100 + ilv * ilv * 5;
+    eqAtk += num(it.atk, 0, cap); eqDef += num(it.def, 0, cap);
+    eqCrit += num(it.crit, 0, 0.25);
+    eqStr += num(it.str, 0, ilv * 2); eqInt += num(it.int, 0, ilv * 2);
+    eqDex += num(it.dex, 0, ilv * 2); eqVit += num(it.vit, 0, ilv * 2);
+  }
+  eqAtk = Math.min(eqAtk, 150 + lv * lv * 1.5);
+  eqDef = Math.min(eqDef, 150 + lv * lv * 1.5);
+  const eqStatCap = 30 + lv * 3;
+  str += Math.min(eqStr, eqStatCap); intel += Math.min(eqInt, eqStatCap);
+  dex += Math.min(eqDex, eqStatCap); vit += Math.min(eqVit, eqStatCap);
+  const isMag = cls === 'mage' || cls === 'cleric';
+  const isDex = cls === 'ranger';
+  let atk = (isMag ? intel * 2.6 + str * 0.5 : isDex ? dex * 2.2 + str * 1.1 : str * 2.4 + dex * 0.6) + lv * 3 + eqAtk;
+  let def = vit * 1.4 + str * 0.4 + lv * 1.5 + eqDef;
+  const rb = Math.max(0, Math.min(10, Math.floor(Number(c && c.rebirth) || 0)));
+  atk *= (1 + rb * 0.02); def *= (1 + rb * 0.02);
+  atk *= (1 + num(c && c.gems && c.gems.atk, 0, 50) * 0.01);
+  atk *= (1 + num(c && c.enchants && c.enchants.weapon, 0, 20) * 0.015);
+  const crit = Math.max(0, Math.min(0.75, 0.08 + dex * 0.012 + eqCrit));
+  return { lv, atk: Math.max(1, Math.round(atk)), def: Math.max(0, Math.round(def)), crit };
+}
+function pkProfileOf(p) {
+  if (p && p.pkProfile) return p.pkProfile;
+  // No verified save seen yet: conservative Lv.1 core build.
+  return pkProfileFromChar({ lv: Math.min(1, Number(p && p.verifiedLv) || 1), classId: p && p.cls, stats: { str: 10, int: 4, dex: 6, vit: 10 } });
+}
+function settlePkHit(attacker, target, rng) {
+  const a = pkProfileOf(attacker);
+  const t = pkProfileOf(target);
+  const isCrit = (rng || Math.random)() < a.crit; // server-rolled, never client-claimed
+  const variance = 0.92 + (rng || Math.random)() * 0.16;
+  const mitigation = 150 / (150 + t.def); // target verified defense counts
+  const raw = a.atk * (isCrit ? 1.6 : 1) * variance * 0.5 * mitigation; // PVP half scaling
+  const dmg = Math.max(1, Math.round(Math.min(damageCapOf(attacker) * 0.5, raw)));
+  return { dmg, isCrit };
 }
 
 // === Core Multiplayer State ===
@@ -1899,6 +1967,7 @@ wss.on('connection', (ws) => {
         const updatedAt = await saveCharSafe(p.accountId, msg.data, msg.expectedUpdatedAt, { ownPlayerId: p.id, sessionId: p.sessionId }); // v3633
         if (updatedAt) { p.verifiedLv = verifiedLvFromData(msg.data, p.name); if (p.lv > p.verifiedLv) p.lv = p.verifiedLv; // v3705 rebirth save drops verified lv to 0 (was Math.max, kept old cap)
           const _mine2 = rosterCharsOf(msg.data).find(c => c && String(c.name || '').trim().toLowerCase() === String(p.name || '').trim().toLowerCase());
+          if (_mine2) p.pkProfile = pkProfileFromChar(_mine2); // v3708 refresh verified PK profile on save
           if (_mine2 && _mine2.characterId) { p.characterId = _mine2.characterId; registerCharIdKey(p); } // v3621
           send(ws, { type: 'charSaved', updatedAt, characterId: p.characterId || null }); } // v3293 level-ups raise cap after save
         else send(ws, { type: 'error', message: '雲端存檔失敗（資料格式無效）' });
@@ -2231,10 +2300,13 @@ wss.on('connection', (ws) => {
       if (target.deadUntil && target.deadUntil > _pkNow) return; // already down
       if (Math.hypot(target.gx - p.gx, target.gy - p.gy) > 8) return; // melee/ranged reach cap
       p.lastPkHitAt = _pkNow;
-      // PVP scaling: half of the verified-level mob cap, so PK cannot one-shot
-      const dmg = Math.max(1, Math.round(Math.min(damageCapOf(p) * 0.5, Math.max(1, Number(msg.dmg) || 1) * 0.5)));
-      send(target.ws, { type: 'pk_hit', fromId: p.id, fromName: p.name, dmg, isCrit: !!msg.isCrit });
-      send(ws, { type: 'pk_result', targetId: target.id, dmg, isCrit: !!msg.isCrit });
+      // v3708 server-authoritative settlement: client dmg/isCrit ignored;
+      // atk, crit roll, variance and target-defense mitigation all settle
+      // here from verified cloud-save profiles, capped at half the
+      // verified-level mob cap so PK cannot one-shot.
+      const { dmg, isCrit } = settlePkHit(p, target);
+      send(target.ws, { type: 'pk_hit', fromId: p.id, fromName: p.name, dmg, isCrit });
+      send(ws, { type: 'pk_result', targetId: target.id, dmg, isCrit });
       return;
     }
 
