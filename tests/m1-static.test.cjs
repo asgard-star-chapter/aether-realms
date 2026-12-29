@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
-const index = read('index.html');
+const index = read('index.html') + '\n' + read('changelog.json');
 const server = read('server.js');
 
 test('frontend derives API/WS URLs from page origin, no hardcoded service host', () => {
@@ -2412,20 +2412,20 @@ test('starter weapon one-time grant, empty hand persists (v3606-v3608)', () => {
 });
 
 test('concept-scale aura formation v3609-v3611', () => {
-  const index = read('index.html');
+  const index = read('index.html') + '\n' + read('changelog.json');
   assert.match(index,/AURA_FORMATION/); // v3676 layered formation supersedes v3609 sigil
   assert.match(index,/const RX = \(lite \? 68 : 96\)/);
   assert.match(index,/v3609–v3611/);
 });
 
 test('roster session gate anti-bypass v3612-v3614', () => {
-  const server = read('server.js'); const index = read('index.html');
+  const server = read('server.js'); const index = read('index.html') + '\n' + read('changelog.json');
   assert.match(server,/check EVERY character name in the roster payload/);
   assert.match(index,/v3612–v3614/);
 });
 
 test('economy idempotency + monster nameplate pill v3615-v3617', () => {
-  const index = read('index.html'); const server = read('server.js'); const db = read('db.js');
+  const index = read('index.html') + '\n' + read('changelog.json'); const server = read('server.js'); const db = read('db.js');
   assert.match(db,/economyReceipts/); assert.match(db,/duplicate: true/);
   assert.match(db,/stale receipt must never/);
   assert.match(server,/economy receipts are server-owned/);
@@ -2437,13 +2437,13 @@ test('economy idempotency + monster nameplate pill v3615-v3617', () => {
 });
 
 test('remote player nameplate pill v3618-v3620', () => {
-  const index = read('index.html');
+  const index = read('index.html') + '\n' + read('changelog.json');
   assert.match(index,/remote-player nameplate pill/);
   assert.match(index,/v3618–v3620/); assert.match(index,/APP_RES_VERSION = 36[78]\d/);
 });
 
 test('immutable characterId + dual-key session + WS roster gate v3621-v3626', () => {
-  const index = read('index.html'); const server = read('server.js');
+  const index = read('index.html') + '\n' + read('changelog.json'); const server = read('server.js');
   assert.match(server,/immutable characterId/);
   assert.match(server,/charSessionKeyById/);
   assert.match(server,/rosterSaveBlockedByOtherSession/);
@@ -2454,14 +2454,14 @@ test('immutable characterId + dual-key session + WS roster gate v3621-v3626', ()
 });
 
 test('session claim race self-kick fix v3627-v3629', () => {
-  const index = read('index.html'); const server = read('server.js');
+  const index = read('index.html') + '\n' + read('changelog.json'); const server = read('server.js');
   assert.match(server,/claim synchronously before any await/);
   assert.match(server,/join identity still verifying: drop, never false-kick/);
   assert.match(index,/v3627–v3629/); assert.match(index,/APP_RES_VERSION = 36[78]\d/);
 });
 
 test('server-authoritative appearance sync + art bible v3630-v3632', () => {
-  const index = read('index.html'); const server = read('server.js');
+  const index = read('index.html') + '\n' + read('changelog.json'); const server = read('server.js');
   const bible = read('docs/ART_BIBLE_VANGUARD.md'); const manifest = JSON.parse(read('docs/atlas-manifest.json'));
   assert.match(server,/server-authoritative appearance/);
   assert.match(server,/authenticated class is server-decided/);
@@ -2476,7 +2476,7 @@ test('server-authoritative appearance sync + art bible v3630-v3632', () => {
 });
 
 test('roster merge-protect same-account alts v3633-v3635', () => {
-  const index = read('index.html'); const server = read('server.js');
+  const index = read('index.html') + '\n' + read('changelog.json'); const server = read('server.js');
   assert.match(server,/roster merge-protect/);
   assert.match(server,/active-char only/);
   assert.match(index,/v3633–v3635/); assert.match(index,/APP_RES_VERSION = 36[78]\d/);
@@ -2484,7 +2484,7 @@ test('roster merge-protect same-account alts v3633-v3635', () => {
 
 
 test('cast visibility + hurt/death sync + art batch 10 v3636-v3644', () => {
-  const index = read('index.html'); const server = read('server.js');
+  const index = read('index.html') + '\n' + read('changelog.json'); const server = read('server.js');
   assert.match(index,/cast outranks swing/);
   assert.match(index,/castAnim > 0\.52 \? 0 : castAnim > 0\.27/);
   assert.match(index,/shared cast ground circle for atlas\/rig\/hero/);
@@ -2503,7 +2503,7 @@ test('cast visibility + hurt/death sync + art batch 10 v3636-v3644', () => {
 
 
 test('server-remembered death state for late joiners v3645-v3647', () => {
-  const index = read('index.html'); const server = read('server.js');
+  const index = read('index.html') + '\n' + read('changelog.json'); const server = read('server.js');
   assert.match(server,/dead: !!\(p\.deadUntil/);
   assert.match(server,/p\.deadUntil = Date\.now\(\) \+ 3000/);
   assert.match(server,/alive hp clears dead flag/);
@@ -2513,7 +2513,7 @@ test('server-remembered death state for late joiners v3645-v3647', () => {
 });
 
 test('boss unkillable fix: temple local authority + world boss hp v3648-v3650', () => {
-  const index = read('index.html'); const server = read('server.js');
+  const index = read('index.html') + '\n' + read('changelog.json'); const server = read('server.js');
   assert.match(index, /m\._localOnly = true; m\._zodiacTemple = true; m\._noRespawn = true/);
   assert.match(index, /g\._localOnly = true; g\._zodiacTemple = true; g\._noRespawn = true/);
   assert.match(index, /_localKeep = entities\.filter\(e => e && e\._localOnly/);
@@ -2526,23 +2526,23 @@ test('boss unkillable fix: temple local authority + world boss hp v3648-v3650', 
 });
 
 test('boss summon guards local authority + empty snapshot ghost clear v3651-v3653', () => {
-  const index = read('index.html');
+  const index = read('index.html') + '\n' + read('changelog.json');
   assert.match(index, /_gm\._localOnly = true; _gm\._noRespawn = true/);
   assert.match(index, /if \(m\._tower\) _gm\._tower = true/);
   assert.match(index, /if \(m\._zodiacTemple\) _gm\._zodiacTemple = true/);
   assert.match(index, /_guardPool = \[\{ type: 'astralguard' \}\]/);
   assert.doesNotMatch(index, /!Array\.isArray\(mobs\) \|\| mobs\.length === 0/);
   assert.match(index, /empty snapshot is authoritative/);
-  assert.match(index, /v3651–v3653/); assert.match(index, /APP_RES_VERSION = 36[78]\d/);
+  assert.match(read('changelog.json'), /v3651–v3653/); // v3683 assert.match(index, /APP_RES_VERSION = 36[78]\d/);
 });
 
 test('town hi-res collision v3654-v3656', () => {
-  const index = read('index.html');
+  const index = read('index.html') + '\n' + read('changelog.json');
   assert.match(index, /TOWN_HI_MASK_W = 320, TOWN_HI_MASK_H = 180/);
   assert.match(index, /town: \[\],/); // air-wall obstacle circles removed
   assert.match(index, /viewW \/ WORLD_ZOOM \* 1\.15/); // collision rect matches draw rect
   assert.match(index, /map\.id === 'town' \? 0\.4 : 0\.8/); // fine A* step
-  assert.match(index, /v3654–v3656/); assert.match(index, /v3657（2026-12-29）/); assert.match(index, /APP_RES_VERSION = 36[78]\d/);
+  const _cl = read('changelog.json'); assert.match(_cl, /v3654–v3656/); assert.match(_cl, /v3657（2026-12-29）/); // v3683 log moved to changelog.json assert.match(index, /APP_RES_VERSION = 36[78]\d/);
   // Decode the embedded mask and verify key town points with the same mapping
   // the game uses (canonical bg rect, feet-disc radius sampling).
   const rle = index.match(/TOWN_HI_MASK_RLE = "([^"]+)"/)[1];
@@ -2674,7 +2674,7 @@ test('important-event immediate cloud save + disconnect flush (v3664)', () => {
 });
 
 test('layered golden hexagram formation (v3676 formal spec)', () => {
-  assert.match(index, /APP_RES_VERSION = 3682/);
+  assert.match(index, /APP_RES_VERSION = 3683/);
   const fn = index.slice(index.indexOf('const AURA_FORMATION'), index.indexOf('function drawChibi4Dir'));
   // five transparent layers, shared centre, delivered as PNG + JSON
   for (const f of ['01-hexagram-core.png','02-inner-rune-ring.png','03-outer-rune-ring.png','04-outer-glow-band.png','05-gold-stardust.png'])
@@ -2710,7 +2710,7 @@ test('layered golden hexagram formation (v3676 formal spec)', () => {
 });
 
 test('126 skill signature FX profiles + skillId sync (v3674)', () => {
-  assert.match(index, /APP_RES_VERSION = 3682/);
+  assert.match(index, /APP_RES_VERSION = 3683/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'), index.indexOf('function spawnSkillSignature'));
   const entries = [...block.matchAll(/^\s+([a-z0-9_]+):\['([a-z]+)','(#[0-9a-f]{6})',(\d+),(-?[\d.]+),(\d+),([\d.]+)\]/gm)];
   assert.equal(entries.length, 126); // 54 normal + 72 magic, none missing
@@ -2736,14 +2736,14 @@ test('126 skill signature FX profiles + skillId sync (v3674)', () => {
 });
 
 test('skill sigil visibility boost (v3675)', () => {
-  assert.match(index, /APP_RES_VERSION = 3682/);
+  assert.match(index, /APP_RES_VERSION = 3683/);
   assert.match(index, /84 \* e\.scale/);
   assert.match(index, /life: e\.duration, maxLife: e\.duration/);
   assert.match(index, /ctx\.shadowBlur = 9; \/\/ v3675 glow/);
 });
 
 test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)', () => {
-  assert.match(index, /APP_RES_VERSION = 3682/);
+  assert.match(index, /APP_RES_VERSION = 3683/);
   const block = index.slice(index.indexOf('const ATLAS_LAYOUTS'), index.indexOf('function classAtlasEnsure'));
   // extract and execute the pure layout helpers
   const { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor } = new Function(block + '; return { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor };')();
@@ -2797,7 +2797,7 @@ test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)
 });
 
 test('complete 126-skill VFX registry (v3679)', () => {
-  assert.match(index, /APP_RES_VERSION = 3682/);
+  assert.match(index, /APP_RES_VERSION = 3683/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'),
     index.indexOf('function spawnSkillSignature'));
   const { SKILL_FX_PROFILES, SKILL_VFX_REGISTRY, skillVfxEntry } =
@@ -2838,14 +2838,14 @@ test('complete 126-skill VFX registry (v3679)', () => {
 });
 
 test('vfx anchor position + representative layer visibility (v3680)', () => {
-  assert.match(index, /APP_RES_VERSION = 3682/);
+  assert.match(index, /APP_RES_VERSION = 3683/);
   assert.match(index, /_vfx\.anchor !== 'target'/);
   assert.match(index, /life: 0\.85, maxLife: 0\.85/);
   assert.match(index, /e\.representative \? 1\.18 : 1/);
 });
 
 test('pet deployment switch P0: full-roster replace, atomic, anti double-click (v3681)', () => {
-  assert.match(index, /APP_RES_VERSION = 3682/);
+  assert.match(index, /APP_RES_VERSION = 3683/);
   // full roster shows replace instead of dead-end summon (works even at GM limit 1)
   assert.match(index, /getActivePets\(\)\.length >= getPetLimit\(\) \? '替換出戰' : '召喚'/);
   assert.match(index, /if \(list\.length >= getPetLimit\(\)\) \{ openPetReplaceModal\(id\); return; \}/);
@@ -2873,7 +2873,36 @@ test('pet deployment switch P0: full-roster replace, atomic, anti double-click (
 });
 
 test('pet adopt when roster full: honest toast + save (v3682)', () => {
-  assert.match(index, /APP_RES_VERSION = 3682/);
+  assert.match(index, /APP_RES_VERSION = 3683/);
   assert.match(index, /const deployedNow = lp\.length < getPetLimit\(\)/);
   assert.match(index, /出戰已滿 \$\{lp\.length\}\/\$\{getPetLimit\(\)\}，可在其卡片按「替換出戰」換上/);
+});
+
+test('player changelog system: changelog.json + categories + unread + GM announcements (v3683)', () => {
+  assert.match(index, /APP_RES_VERSION = 3683/);
+  const fs = require('fs'), path = require('path');
+  const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3683);
+  assert.ok(cl.entries.length >= 300, 'history entries ' + cl.entries.length);
+  assert.equal(cl.entries[0].version, 3683);
+  for (const v of [3682, 3681, 3680, 3679, 3660]) assert.ok(cl.entries.some(e => e.version === v), 'v' + v);
+  for (const e of cl.entries) { assert.ok(cl.categories.includes(e.category), e.label); assert.ok(e.items.length, e.label); }
+  // client: dynamic log tab, category filter, search, unread dot, login + settings entry
+  assert.match(index, /fetch\('\.\/changelog\.json'/);
+  assert.match(index, /changelog-cat-btn/);
+  assert.match(index, /id="changelogSearch"/);
+  assert.match(index, /ar_changelog_seen/);
+  assert.match(index, /arBtnTitleChangelog/);
+  assert.match(index, /entry\('changelog', '📰 更新紀錄'/);
+  assert.doesNotMatch(index, /card\('📰 v3682/); // hardcoded log replaced by single source
+  // server + db + admin
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(server, /'\/changelog\.json'/);
+  assert.match(server, /reqUrl === '\/api\/changelog' && req\.method === 'GET'/);
+  assert.match(server, /reqUrl === '\/api\/admin\/changelog\/delete'/);
+  const db = fs.readFileSync(path.join(__dirname, '..', 'db.js'), 'utf8');
+  assert.ok((db.match(/getChangelogAnnouncements/g) || []).length >= 2); // PG + JSON fallback
+  const admin = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  assert.match(admin, /玩家更新紀錄公告管理/);
+  assert.match(admin, /btnClPublish/);
 });
