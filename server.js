@@ -658,6 +658,7 @@ function publicState(p) {
     armorRarity: p.armorRarity || '', eyeColor: p.eyeColor || '', // v3390
     gender: p.gender === 'f' ? 'f' : 'm', heightScale: p.heightScale || 1, widthScale: p.widthScale || 1, weaponType: p.weaponType || '', // v3630 appearance sync
     dead: !!(p.deadUntil && p.deadUntil > Date.now()), // v3645 late joiners see the tombstone too
+    pkMode: !!p.pkMode, // v3698 opt-in wild PK flag
   };
 }
 function publicMob(m) {
@@ -1831,7 +1832,7 @@ wss.on('connection', (ws) => {
         heightScale: Math.min(1.15, Math.max(0.85, Number(msg.heightScale) || 1)),
         widthScale: Math.min(1.2, Math.max(0.85, Number(msg.widthScale) || 1)),
         weaponType: cleanText(msg.weaponType || '', 24),
-        partyId: null, lastChatAt: 0,
+        partyId: null, lastChatAt: 0, pkMode: !!msg.pkMode, // v3698
       };
       const _sameWs = players.get(id);
       if (_sameWs) removePlayer(_sameWs); // v3597 re-join on one socket (channel/character switch) leaves no ghost
@@ -2143,6 +2144,7 @@ wss.on('connection', (ws) => {
       p.dir = cleanText(msg.dir || p.dir, 8);
       if (['e','se','s','sw','w','nw','n','ne'].includes(msg.dir8)) p.dir8 = msg.dir8; // v3357
       p.isMoving = !!msg.isMoving; p.isRunning = !!msg.isRunning;
+      if (typeof msg.pkMode === 'boolean') p.pkMode = msg.pkMode; // v3698 PK opt-in sync
       if (msg.lv) p.lv = Math.max(1, Math.min(p.verifiedLv || 250, Number(msg.lv) || p.lv)); // v3293 display lv cannot exceed verified
       if (Number.isFinite(Number(msg.power))) p.power = Math.max(0, Math.round(Number(msg.power)));
       if (Number.isFinite(Number(msg.gold))) p.gold = Math.max(0, Math.round(Number(msg.gold)));
@@ -2198,6 +2200,26 @@ wss.on('connection', (ws) => {
         }
         broadcastRoom(p.roomKey, { type: 'playerUpdate', player: publicState(p) }, id);
       }
+      return;
+    }
+
+    if (msg.type === 'pk_hit') { // v3698 opt-in wild PK: server validates every hit
+      const PK_SAFE_MAPS = ['town', 'yggdrasil']; // mirrors client map.safe
+      if (!p.accountId || !p.pkMode) return; // authenticated + opted in only
+      if (PK_SAFE_MAPS.includes(p.mapId)) return; // safe maps never allow PK
+      const _pkNow = Date.now();
+      if (_pkNow - (p.lastPkHitAt || 0) < 450) return; // hit rate limit
+      const target = players.get(cleanText(String(msg.targetId || ''), 64));
+      if (!target || target.id === p.id || !target.accountId || !target.pkMode) return; // both sides opted in
+      if (target.roomKey !== p.roomKey) return; // same channel + map only
+      if (p.partyId && target.partyId && p.partyId === target.partyId) return; // party members protected
+      if (target.deadUntil && target.deadUntil > _pkNow) return; // already down
+      if (Math.hypot(target.gx - p.gx, target.gy - p.gy) > 8) return; // melee/ranged reach cap
+      p.lastPkHitAt = _pkNow;
+      // PVP scaling: half of the verified-level mob cap, so PK cannot one-shot
+      const dmg = Math.max(1, Math.round(Math.min(damageCapOf(p) * 0.5, Math.max(1, Number(msg.dmg) || 1) * 0.5)));
+      send(target.ws, { type: 'pk_hit', fromId: p.id, fromName: p.name, dmg, isCrit: !!msg.isCrit });
+      send(ws, { type: 'pk_result', targetId: target.id, dmg, isCrit: !!msg.isCrit });
       return;
     }
 
