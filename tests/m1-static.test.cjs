@@ -29,7 +29,7 @@ test('NPC and monster nameplates are visually distinct', () => {
 test('hud-bottom bottom offset is declared exactly once', () => {
   const blocks = index.match(/\.hud-bottom \{[^}]*\}/g) || [];
   const bottomDecls = blocks.filter((b) => /(^|[;{\s])bottom\s*:/.test(b));
-  assert.equal(bottomDecls.length, 2, `expected base + v3662 landscape bottom declarations, got ${bottomDecls.length}`);
+  assert.equal(bottomDecls.length, 3, `expected base + v3662/v3666 landscape bottom declarations, got ${bottomDecls.length}`);
   assert.match(bottomDecls[0], /safe-area-inset-bottom/);
 });
 
@@ -2640,6 +2640,17 @@ test('landscape HUD declutter + damage merge (v3662)', () => {
   assert.match(index, /const isCritTxt = ft\.size >= 16\.5/);
 });
 
+test('very-short landscape HUD + merge fixes (v3666)', () => {
+  assert.match(index, /@media \(orientation: landscape\) and \(max-height: 450px\)/);
+  assert.match(index, /#questMinBtn \{ min-width: 30px; min-height: 24px/);
+  assert.match(index, /window\.innerHeight <= 450\).*short-landscape default collapsed/);
+  assert.match(index, /#rightRail button \{ width: 32px !important/);
+  assert.match(index, /merged toast extends dwell/);
+  assert.match(index, /clearTimeout\(prev\.timer\)/);
+  assert.match(index, /damage-taken floats keep their minus sign/);
+  assert.match(index, /lane-stagger text floats too/);
+});
+
 test('readable night + monster nameplate declutter (v3663)', () => {
   assert.match(index, /APP_RES_VERSION = 366\d/);
   assert.match(index, /rgba\(38,54,112,0\.27\)/); // night tint lightened from 0.50
@@ -2665,7 +2676,7 @@ test('important-event immediate cloud save + disconnect flush (v3664)', () => {
 });
 
 test('grand counter-rotating hexagram ground aura (v3665)', () => {
-  assert.match(index, /APP_RES_VERSION = 3665/);
+  assert.match(index, /APP_RES_VERSION = 366\d/);
   assert.match(index, /const RX = \(lite \? 68 : 96\)/); // larger formation
   assert.match(index, /hexagram\(RX \* 0\.90, -t \* 0\.38/); // main hexagram counter-rotates
   assert.match(index, /hexagram\(RX \* 0\.54, t \* 0\.85/); // inner hexagram opposite spin
