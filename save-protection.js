@@ -23,7 +23,12 @@ function assertSafeWrite(previous, incoming, expectedUpdatedAt) {
   for (const c of roster(incoming)) {
     if (!c || typeof c !== 'object') continue;
     const lv = Number(c.lv ?? 1);
-    if (!Number.isFinite(lv) || lv < 1 || lv > 250) conflict('Invalid character level');
+    // v3705 true Lv.0 exists only after rebirth (rebirth>=1); lv 0 without
+    // a rebirth, or any out-of-range level, is still rejected.
+    const rb = Number(c.rebirth ?? 0);
+    if (!Number.isInteger(rb) || rb < 0 || rb > 10) conflict('Invalid rebirth count');
+    if (!Number.isFinite(lv) || lv < 0 || lv > 250 || (lv === 0 && rb < 1)) conflict('Invalid character level');
+    if (c.faithPts !== undefined && (!Number.isFinite(Number(c.faithPts)) || Number(c.faithPts) < 0)) conflict('Invalid currency field');
     for (const k of ['gold','diamond','diamonds','faith','exp']) {
       // v3426 NaN serializes to null: never let it overwrite real gold
       if (c[k] === null) conflict('Invalid currency field');
@@ -69,7 +74,21 @@ function assertSafeWrite(previous, incoming, expectedUpdatedAt) {
     const level = Number(current.lv);
     for (const before of matches) {
       const oldLevel = Number(before.lv);
-      if (Number.isFinite(oldLevel) && oldLevel > 0 &&
+      // v3705 rebirth transition is the ONLY allowed level regression:
+      // count exactly +1, previous level met the requirement for that
+      // rebirth (100 + oldCount*15), and the new save is lv=0 exp=0.
+      // Count decrease/jump, or +1 without the reset, is rejected, so the
+      // rebirth bonus cannot be re-claimed without re-levelling.
+      const oldRb = Number(before.rebirth ?? 0);
+      const newRb = Number(current.rebirth ?? 0);
+      if (newRb < oldRb) conflict('Rebirth count regression rejected');
+      if (newRb > oldRb + 1) conflict('Rebirth count gain too large');
+      const isRebirth = newRb === oldRb + 1;
+      if (isRebirth && !(level === 0 && Number(current.exp || 0) === 0 &&
+          Number.isFinite(oldLevel) && oldLevel >= 100 + oldRb * 15)) {
+        conflict('Invalid rebirth transition');
+      }
+      if (!isRebirth && Number.isFinite(oldLevel) && oldLevel > 0 &&
           (!Number.isFinite(level) || level < oldLevel)) {
         conflict('Character level regression rejected');
       }

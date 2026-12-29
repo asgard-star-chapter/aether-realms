@@ -420,8 +420,9 @@ function verifiedLvFromData(data, name) {
   const chars = rosterCharsOf(data);
   const key = String(name || '').trim().toLowerCase();
   const mine = chars.find(c => String(c && c.name || '').trim().toLowerCase() === key);
-  const lv = mine ? Number(mine.lv) : 1;
-  return Math.max(1, Math.min(250, Math.round(lv) || 1));
+  if (!mine) return 1;
+  const lv = Number(mine.lv);
+  return Number.isFinite(lv) ? Math.max(0, Math.min(250, Math.round(lv))) : 1; // v3705 verified Lv.0 after rebirth
 }
 async function refreshVerifiedLv(p) {
   if (!p || !p.accountId) return;
@@ -449,7 +450,8 @@ async function refreshVerifiedLv(p) {
   } catch { /* keep previous verifiedLv; cap falls back to Lv.1 */ }
 }
 function damageCapOf(p) {
-  const lv = Math.max(1, Math.min(250, Math.round(Number(p && p.verifiedLv) || 1)));
+  const _vl = Number(p && p.verifiedLv);
+  const lv = Number.isFinite(_vl) ? Math.max(0, Math.min(250, Math.round(_vl))) : 1; // v3705 Lv.0 cap
   return 500 + lv * lv * 20; // verified-level damage cap (v3293)
 }
 
@@ -502,7 +504,7 @@ function guildStateMsg(g, p) {
   const myRole = p && p.accountId ? guildRoleOf(g, p.accountId) : 'member';
   const memberList = [...g.members].map(aid => {
     const info = g.extra.info[aid] || {};
-    return { name: info.name || '成員', cls: info.cls || '', lv: Number(info.lv) || 1,
+    return { name: info.name || '成員', cls: info.cls || '', lv: info.lv ?? 1, // v3705
       role: info.role || (info.name === g.leader ? 'leader' : 'member'),
       contrib: Math.max(0, Math.floor(Number(info.contrib) || 0)), online: onlineIds.has(aid) };
   }).sort((a, b) => (b.online - a.online) || (b.contrib - a.contrib));
@@ -1106,7 +1108,7 @@ async function buildLeaderboard() {
       byKey.set(row.userId, {
         name,
         cls: cleanText(d.classId || 'vanguard', 18) || 'vanguard',
-        lv: Math.max(1, Number(d.lv) || 1),
+        lv: Math.max(0, Number(d.lv) || 0), // v3705 leaderboard true Lv.0
         power: Math.max(0, Math.round(Number(d.gearScore) || (Number(d.lv) || 1) * 30)),
         gold: Math.max(0, Math.round(Number(d.gold) || 0)),
         kills: totalKills,
@@ -1303,7 +1305,7 @@ const server = http.createServer(async (req, res) => {
           bannedUntil: row.bannedUntil || 0, banReason: row.banReason || '', mutedUntil: row.mutedUntil || 0, // v3490
           online: [...players.values()].some(p => p.accountId === row.id),
           characters: chars.filter(Boolean).map(c => ({ name: c.name, classId: c.classId || c.clsId || '',
-            lv: Math.max(1, Number(c.lv) || 1), gold: Math.max(0, Math.floor(Number(c.gold) || 0)),
+            lv: Math.max(0, Number(c.lv) || 0), gold: Math.max(0, Math.floor(Number(c.gold) || 0)),
             diamonds: Math.max(0, Math.floor(Number(c.diamonds) || 0)),
             faith: Math.max(0, Math.floor(Number(c.faith) || 0)),
             inventory: Array.isArray(c.inventory) ? c.inventory.length : 0,
@@ -1834,7 +1836,7 @@ wss.on('connection', (ws) => {
         username: auth ? auth.un : null,
         name: cleanText(msg.name || '星辰旅人', 18) || '星辰旅人',
         cls: cleanText(msg.cls || 'vanguard', 18) || 'vanguard',
-        lv: Math.max(1, Math.min(250, Number(msg.lv) || 1)), power: Math.max(0, Number(msg.power) || 0), gold: Math.max(0, Number(msg.gold) || 0), kills: Math.max(0, Number(msg.kills) || 0),
+        lv: Math.max(0, Math.min(250, Number.isFinite(Number(msg.lv)) ? Number(msg.lv) : 1)), power: Math.max(0, Number(msg.power) || 0), gold: Math.max(0, Number(msg.gold) || 0), kills: Math.max(0, Number(msg.kills) || 0),
         channel, mapId, roomKey,
         gx: Number(msg.gx) || 18, gy: Number(msg.gy) || 18,
         dir: cleanText(msg.dir || 'down', 8),
@@ -1895,7 +1897,7 @@ wss.on('connection', (ws) => {
       }
       try {
         const updatedAt = await saveCharSafe(p.accountId, msg.data, msg.expectedUpdatedAt, { ownPlayerId: p.id, sessionId: p.sessionId }); // v3633
-        if (updatedAt) { p.verifiedLv = Math.max(p.verifiedLv || 1, verifiedLvFromData(msg.data, p.name));
+        if (updatedAt) { p.verifiedLv = verifiedLvFromData(msg.data, p.name); if (p.lv > p.verifiedLv) p.lv = p.verifiedLv; // v3705 rebirth save drops verified lv to 0 (was Math.max, kept old cap)
           const _mine2 = rosterCharsOf(msg.data).find(c => c && String(c.name || '').trim().toLowerCase() === String(p.name || '').trim().toLowerCase());
           if (_mine2 && _mine2.characterId) { p.characterId = _mine2.characterId; registerCharIdKey(p); } // v3621
           send(ws, { type: 'charSaved', updatedAt, characterId: p.characterId || null }); } // v3293 level-ups raise cap after save
@@ -2158,7 +2160,7 @@ wss.on('connection', (ws) => {
       if (['e','se','s','sw','w','nw','n','ne'].includes(msg.dir8)) p.dir8 = msg.dir8; // v3357
       p.isMoving = !!msg.isMoving; p.isRunning = !!msg.isRunning;
       if (typeof msg.pkMode === 'boolean') p.pkMode = msg.pkMode; // v3698 PK opt-in sync
-      if (msg.lv) p.lv = Math.max(1, Math.min(p.verifiedLv || 250, Number(msg.lv) || p.lv)); // v3293 display lv cannot exceed verified
+      if (msg.lv !== undefined && Number.isFinite(Number(msg.lv))) p.lv = Math.max(0, Math.min(Number.isFinite(Number(p.verifiedLv)) ? Number(p.verifiedLv) : 250, Number(msg.lv))); // v3293+v3705 display lv 0..verified
       if (Number.isFinite(Number(msg.power))) p.power = Math.max(0, Math.round(Number(msg.power)));
       if (Number.isFinite(Number(msg.gold))) p.gold = Math.max(0, Math.round(Number(msg.gold)));
       if (Number.isFinite(Number(msg.kills))) p.kills = Math.max(0, Math.round(Number(msg.kills)));
@@ -2582,7 +2584,7 @@ wss.on('connection', (ws) => {
       const pid = cleanText(msg.partyId || '', 16).toUpperCase();
       if (!pid) return;
       const _rec = partyRecruits.get(pid);
-      if (_rec && p.partyId !== pid && (Number(p.lv) || 1) < _rec.minLv) { send(ws, { type: 'error', message: `隊伍【${pid}】招募門檻 Lv.${_rec.minLv}，你的等級不足` }); return; }
+      if (_rec && p.partyId !== pid && (p.lv ?? 1) < _rec.minLv) { send(ws, { type: 'error', message: `隊伍【${pid}】招募門檻 Lv.${_rec.minLv}，你的等級不足` }); return; }
       if (p.partyId && p.partyId !== pid) leaveParty(p);
       if (!parties.has(pid)) parties.set(pid, new Set());
       const set = parties.get(pid);

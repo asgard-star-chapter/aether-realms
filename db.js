@@ -31,7 +31,7 @@ function leaderboardSummary(data) {
   const kills = c.kills && typeof c.kills === 'object'
     ? Object.values(c.kills).reduce((s, n) => s + (Number(n) || 0), 0) : 0;
   return {
-    name: c.name || '', classId: c.classId || '', lv: Number(c.lv) || 1,
+    name: c.name || '', classId: c.classId || '', lv: Math.max(0, Number(c.lv) || 0), // v3705 leaderboard Lv.0
     gearScore: Number(c.gearScore) || 0, gold: Number(c.gold) || 0, killsTotal: kills,
   };
 }
