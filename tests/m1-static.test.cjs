@@ -2674,7 +2674,7 @@ test('important-event immediate cloud save + disconnect flush (v3664)', () => {
 });
 
 test('layered golden hexagram formation (v3676 formal spec)', () => {
-  assert.match(index, /APP_RES_VERSION = 3691/);
+  assert.match(index, /APP_RES_VERSION = 3692/);
   const fn = index.slice(index.indexOf('const AURA_FORMATION'), index.indexOf('function drawChibi4Dir'));
   // five transparent layers, shared centre, delivered as PNG + JSON
   for (const f of ['01-hexagram-core.png','02-inner-rune-ring.png','03-outer-rune-ring.png','04-outer-glow-band.png','05-gold-stardust.png'])
@@ -2710,7 +2710,7 @@ test('layered golden hexagram formation (v3676 formal spec)', () => {
 });
 
 test('126 skill signature FX profiles + skillId sync (v3674)', () => {
-  assert.match(index, /APP_RES_VERSION = 3691/);
+  assert.match(index, /APP_RES_VERSION = 3692/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'), index.indexOf('function spawnSkillSignature'));
   const entries = [...block.matchAll(/^\s+([a-z0-9_]+):\['([a-z]+)','(#[0-9a-f]{6})',(\d+),(-?[\d.]+),(\d+),([\d.]+)\]/gm)];
   assert.equal(entries.length, 126); // 54 normal + 72 magic, none missing
@@ -2724,7 +2724,7 @@ test('126 skill signature FX profiles + skillId sync (v3674)', () => {
   assert.equal(normalIds.length, 54); assert.equal(magicIds.length, 72);
   const have = new Set(entries.map(m => m[1]));
   for (const id of [...normalIds, ...magicIds]) assert.ok(have.has(id), 'missing profile ' + id);
-  assert.match(index, /spawnSkillSignature\(sk\.id, \(_vfx && _vfx\.anchor !== 'target'\)/); // normal cast hook
+  assert.match(index, /spawnSkillSignature\(sk\.id, _selfAnchor \|\| \(_vfx && _vfx\.anchor !== 'target'\)/); // normal cast hook v3692
   assert.match(index, /spawnSkillSignature\(sk\.id, cx, cy/); // magic cast hook
   assert.match(index, /kind === 'sigil'/); // renderer
   assert.match(index, /sendPlayerAction\('cast', player\.castColor, '', sk\.id\)/);
@@ -2736,14 +2736,14 @@ test('126 skill signature FX profiles + skillId sync (v3674)', () => {
 });
 
 test('skill sigil visibility boost (v3675)', () => {
-  assert.match(index, /APP_RES_VERSION = 3691/);
+  assert.match(index, /APP_RES_VERSION = 3692/);
   assert.match(index, /84 \* e\.scale/);
   assert.match(index, /life: e\.duration, maxLife: e\.duration/);
   assert.match(index, /ctx\.shadowBlur = 9; \/\/ v3675 glow/);
 });
 
 test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)', () => {
-  assert.match(index, /APP_RES_VERSION = 3691/);
+  assert.match(index, /APP_RES_VERSION = 3692/);
   const block = index.slice(index.indexOf('const ATLAS_LAYOUTS'), index.indexOf('function classAtlasEnsure'));
   // extract and execute the pure layout helpers
   const { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor } = new Function(block + '; return { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor };')();
@@ -2797,7 +2797,7 @@ test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)
 });
 
 test('complete 126-skill VFX registry (v3679)', () => {
-  assert.match(index, /APP_RES_VERSION = 3691/);
+  assert.match(index, /APP_RES_VERSION = 3692/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'),
     index.indexOf('function spawnSkillSignature'));
   const { SKILL_FX_PROFILES, SKILL_VFX_REGISTRY, skillVfxEntry } =
@@ -2838,14 +2838,14 @@ test('complete 126-skill VFX registry (v3679)', () => {
 });
 
 test('vfx anchor position + representative layer visibility (v3680)', () => {
-  assert.match(index, /APP_RES_VERSION = 3691/);
+  assert.match(index, /APP_RES_VERSION = 3692/);
   assert.match(index, /_vfx\.anchor !== 'target'/);
   assert.match(index, /life: 0\.85, maxLife: 0\.85/);
   assert.match(index, /e\.representative \? 1\.18 : 1/);
 });
 
 test('pet deployment switch P0: full-roster replace, atomic, anti double-click (v3681)', () => {
-  assert.match(index, /APP_RES_VERSION = 3691/);
+  assert.match(index, /APP_RES_VERSION = 3692/);
   // full roster shows replace instead of dead-end summon (works even at GM limit 1)
   assert.match(index, /getActivePets\(\)\.length >= getPetLimit\(\) \? '替換出戰' : '召喚'/);
   assert.match(index, /if \(list\.length >= getPetLimit\(\)\) \{ openPetReplaceModal\(id\); return; \}/);
@@ -2873,18 +2873,18 @@ test('pet deployment switch P0: full-roster replace, atomic, anti double-click (
 });
 
 test('pet adopt when roster full: honest toast + save (v3682)', () => {
-  assert.match(index, /APP_RES_VERSION = 3691/);
+  assert.match(index, /APP_RES_VERSION = 3692/);
   assert.match(index, /const deployedNow = lp\.length < getPetLimit\(\)/);
   assert.match(index, /出戰已滿 \$\{lp\.length\}\/\$\{getPetLimit\(\)\}，可在其卡片按「替換出戰」換上/);
 });
 
 test('player changelog system: changelog.json + categories + unread + GM announcements (v3683)', () => {
-  assert.match(index, /APP_RES_VERSION = 3691/);
+  assert.match(index, /APP_RES_VERSION = 3692/);
   const fs = require('fs'), path = require('path');
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3691);
+  assert.equal(cl.latestVersion, 3692);
   assert.ok(cl.entries.length >= 300, 'history entries ' + cl.entries.length);
-  assert.equal(cl.entries[0].version, 3691);
+  assert.equal(cl.entries[0].version, 3692);
   for (const v of [3683, 3682, 3681, 3680, 3679, 3660]) assert.ok(cl.entries.some(e => e.version === v), 'v' + v);
   for (const e of cl.entries) { assert.ok(cl.categories.includes(e.category), e.label); assert.ok(e.items.length, e.label); }
   // client: dynamic log tab, category filter, search, unread dot, login + settings entry
@@ -2914,7 +2914,7 @@ test('changelog panel load-loop fix (v3684)', () => {
 });
 
 test('paladin paper-doll equipment layers (v3685)', () => {
-  assert.match(index, /APP_RES_VERSION = 3691/);
+  assert.match(index, /APP_RES_VERSION = 3692/);
   const fs = require('fs'), path = require('path');
   const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
   assert.equal(pd.version, 3687);
@@ -2941,12 +2941,12 @@ test('paladin paper-doll equipment layers (v3685)', () => {
   assert.equal(pd.camera.directions.length, 8);
   // changelog top entry
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.entries[0].version, 3691);
+  assert.equal(cl.entries[0].version, 3692);
   assert.equal(cl.entries[0].category, '遊戲優化'); // v3691 top entry // v3688 top entry
 });
 
 test('paladin idle/walk keyframe animation (v3686)', () => {
-  assert.match(index, /APP_RES_VERSION = 3691/);
+  assert.match(index, /APP_RES_VERSION = 3692/);
   const fs = require('fs'), path = require('path');
   const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
   assert.equal(pd.version, 3687);
@@ -2981,12 +2981,12 @@ test('paladin idle/walk keyframe animation (v3686)', () => {
   for (const s of ['paladin_idle', 'paladin_walk', 'armor_sabaton_R', 'keyframe_insert', 'WALK_MID']) assert.ok(script.includes(s), s);
   // changelog top entry
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.entries[0].version, 3691);
+  assert.equal(cl.entries[0].version, 3692);
   assert.equal(cl.entries[0].category, '遊戲優化'); // v3691 top entry // v3688 top entry
 });
 
 test('paladin attack/hurt/cast/death keyframe animation (v3687)', () => {
-  assert.match(index, /APP_RES_VERSION = 3691/);
+  assert.match(index, /APP_RES_VERSION = 3692/);
   const fs = require('fs'), path = require('path');
   const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
   assert.equal(pd.version, 3687);
@@ -3030,12 +3030,12 @@ test('paladin attack/hurt/cast/death keyframe animation (v3687)', () => {
                    'groundMode', 'bodyMinZ', 'paladin-anim-combat.png']) assert.ok(script.includes(s), s);
   // changelog top entry
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.entries[0].version, 3691);
+  assert.equal(cl.entries[0].version, 3692);
   assert.equal(cl.entries[0].category, '遊戲優化'); // v3691 top entry // v3688 top entry
 });
 
 test('changelog fixes: spec categories, range sort, settings tag, GM draft/preview/pin, sanitize (v3688)', () => {
-  assert.match(index, /APP_RES_VERSION = 3691/);
+  assert.match(index, /APP_RES_VERSION = 3692/);
   const fs = require('fs'), path = require('path');
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
   // categories aligned to spec, history fully mapped and kept
@@ -3070,7 +3070,7 @@ test('changelog fixes: spec categories, range sort, settings tag, GM draft/previ
   const admin = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   for (const id of ['btnClDraft', 'btnClPreview', 'clPin', 'clCat', 'clPreview', 'data-cl-pub', 'data-cl-pin'])
     assert.ok(admin.includes(id), id);
-  assert.equal(cl.entries[0].version, 3691);
+  assert.equal(cl.entries[0].version, 3692);
   assert.equal(cl.entries[0].category, '遊戲優化'); // v3691 top entry
 });
 
@@ -3089,8 +3089,8 @@ test('guardian formation + fx lifetime caps + landscape threshold (v3689)', () =
   assert.match(server, /'helios','luna','thor'/);
   assert.match(server, /guardian: p\.guardian \|\| 'none'/);
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3691);
-  assert.equal(cl.entries[0].version, 3691);
+  assert.equal(cl.latestVersion, 3692);
+  assert.equal(cl.entries[0].version, 3692);
 });
 
 test('portal beam softened (v3690)', () => {
@@ -3109,6 +3109,34 @@ test('paladin 240-frame atlas wired (v3691)', () => {
   const man = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
   assert.equal(man.atlas240.status, 'done');
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3691);
-  assert.equal(cl.entries[0].version, 3691);
+  assert.equal(cl.latestVersion, 3692);
+  assert.equal(cl.entries[0].version, 3692);
+});
+
+test('three-class six-skill VFX sheets integrated (v3692)', () => {
+  const fs = require('fs'), path = require('path');
+  for (const [cls, sk, cell] of [['vanguard','cleave',384],['vanguard','whirl',384],['mage','bolt',320],['mage','frost',384],['ranger','multi',320],['ranger','trap',384]]) {
+    const buf = fs.readFileSync(path.join(__dirname, '..', `vfx-${cls}-${sk}.webp`));
+    assert.equal(buf.toString('ascii', 0, 4), 'RIFF', sk);
+    assert.equal(buf.toString('ascii', 8, 12), 'WEBP', sk);
+    assert.ok(buf.length > 100000, sk + ' bytes ' + buf.length);
+    assert.ok(index.includes(`vfx-${cls}-${sk}.webp?v=3692`), sk + ' wired');
+    assert.ok(index.includes(`cell: ${cell}`), sk + ' cell');
+  }
+  assert.match(index, /const VFX_SHEETS = \{/);
+  assert.match(index, /trap:.*phases: \[4, 7, 6, 6\]/);
+  assert.match(index, /if \(!def \|\| player\.powerSaver\) return false; \/\/ low quality: registry degrade/);
+  assert.match(index, /_selfAnchor = sk\.id === 'cleave' \|\| sk\.id === 'whirl'/);
+  assert.match(index, /ef\.kind === 'vfxsheet'/);
+  assert.match(index, /ctx\.scale\(1, 0\.5\); \/\/ 84:42 iso projection/);
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  for (const f of ['vfx-vanguard-cleave','vfx-vanguard-whirl','vfx-mage-bolt','vfx-mage-frost','vfx-ranger-multi','vfx-ranger-trap'])
+    assert.ok(server.includes(`'/${f}.webp'`), f + ' route');
+  const man = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/vfx/manifest-v1.1.json'), 'utf8'));
+  assert.equal(man.skills.length, 6);
+  assert.equal(man.status, 'integrated_v3692_sheets');
+  const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3692);
+  assert.equal(cl.entries[0].version, 3692);
+  assert.equal(cl.entries[0].category, '遊戲優化');
 });
