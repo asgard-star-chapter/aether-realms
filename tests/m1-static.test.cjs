@@ -2702,12 +2702,12 @@ test('aura white blocks gone + readable hexagram (v3667)', () => {
 });
 
 test('phone-landscape HUD declutter round 3 (v3668)', () => {
-  assert.match(index, /APP_RES_VERSION = 3668/);
+  assert.match(index, /APP_RES_VERSION = 366\d/);
   // damage floats: smaller cap, wider/longer merge, lower cap, lane spread
-  assert.match(index, /const _maxSz = _shortLand \? 13 : 17/);
-  assert.match(index, /const _mergeWin = _shortLand \? 0\.62 : 0\.38/);
-  assert.match(index, /const _mergeR = _shortLand \? 58 : 30/);
-  assert.match(index, /const _cap = _shortLand \? 18 : 36/);
+  assert.match(index, /const _maxSz = _shortLand \? 12\.5 : 17/);
+  assert.match(index, /const _mergeWin = _shortLand \? 1\.0 : 0\.38/);
+  assert.match(index, /const _mergeR = _shortLand \? 90 : 30/);
+  assert.match(index, /const _cap = _shortLand \? 9 : 36/);
   assert.match(index, /_laneDx = _shortLand \? \[-44, -26, -9, 9, 26, 44\]/);
   assert.match(index, /const isCritTxt = ft\.size >= 16\.5 \|\| !!ft\.crit/);
   // quest card always starts collapsed on phone landscape + rotate-in collapse
@@ -2716,6 +2716,24 @@ test('phone-landscape HUD declutter round 3 (v3668)', () => {
   // target bar narrower at top edge, single toast, fewer nameplates
   assert.match(index, /#targetBarWrap \{ top: calc\(6px \+ env\(safe-area-inset-top, 0px\)\) !important; left: 57% !important; width: min\(176px, 30vw\)/);
   assert.match(index, /phone landscape single toast/);
-  assert.match(index, /_plateDist <= 3\.2/);
-  assert.match(index, /m\.hp < m\.maxHp && _plateDist <= 6\.5/);
+  assert.match(index, /String\(player\.targetId\) === String\(m\.uid\)/);
+  assert.match(index, /m\.hp < m\.maxHp && _plateDist <= 4\.5/);
+});
+
+test('phone-landscape HUD hard throttle round 4 (v3669)', () => {
+  assert.match(index, /APP_RES_VERSION = 3669/);
+  assert.match(index, /const _cap = _shortLand \? 9 : 36/); // float hard cap
+  assert.match(index, /merge loot\/gain\/text floats by kind/);
+  assert.match(index, /_key === 'gold'/); assert.match(index, /_key === 'pickup'/);
+  assert.match(index, /important: !!m\[1\] \|\| neg/); // crit/self-hurt kept
+  assert.match(index, /evict low-priority first/);
+  assert.match(index, /boss\/target\/hurt-near plates only/);
+  assert.match(index, /rare\+ always shown, other drop icons capped/);
+  assert.match(index, /_dropRank\(dr\) >= 2 \|\| \+\+_commonShown <= 6/);
+  assert.match(index, /merged hidden-drop label/);
+  assert.match(index, /low-priority toast to chat log only/);
+  assert.match(index, /_toastImportant = \/稀有\|史詩\|傳說\|神話/);
+  // desktop parameters unchanged
+  assert.match(index, /const _mergeWin = _shortLand \? 1\.0 : 0\.38/);
+  assert.match(index, /\(m\.hp < m\.maxHp \|\| _plateDist <= 5\.5\)/);
 });
