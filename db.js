@@ -863,6 +863,17 @@ function createStore(dataDir) {
           [JSON.stringify(ops), ops.updatedAt]);
         return ops;
       },
+      async getChangelogAnnouncements() { // v3683
+        const { rows } = await pool.query("SELECT value FROM server_settings WHERE key = 'changelog_announcements' LIMIT 1");
+        return rows.length && Array.isArray(rows[0].value) ? rows[0].value : [];
+      },
+      async setChangelogAnnouncements(list) { // v3683
+        const v = Array.isArray(list) ? list.slice(0, 50) : [];
+        await pool.query(`INSERT INTO server_settings (key, value, updated_at) VALUES ('changelog_announcements', $1::jsonb, $2)
+          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`,
+          [JSON.stringify(v), Date.now()]);
+        return v;
+      },
       async getCounts() {
         const [uRes, cRes, tRes] = await Promise.all([
           pool.query('SELECT COUNT(*)::int AS cnt FROM users'),
@@ -1317,6 +1328,12 @@ function createStore(dataDir) {
       const ops = { ...normalizeServerOps(input), updatedAt: Date.now() };
       settingsStore.ops = ops; writeJsonAtomic(SETTINGS_FILE, settingsStore);
       return ops;
+    },
+    async getChangelogAnnouncements() { return Array.isArray(settingsStore.changelogAnnouncements) ? settingsStore.changelogAnnouncements : []; }, // v3683
+    async setChangelogAnnouncements(list) { // v3683
+      settingsStore.changelogAnnouncements = Array.isArray(list) ? list.slice(0, 50) : [];
+      writeJsonAtomic(SETTINGS_FILE, settingsStore);
+      return settingsStore.changelogAnnouncements;
     },
     async getCounts() {
       return {

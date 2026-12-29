@@ -1138,6 +1138,7 @@ const STATIC_FILES = new Map([
   ['/', { file: 'index.html', type: 'text/html; charset=utf-8', cache: 'no-cache' }],
   ['/index.html', { file: 'index.html', type: 'text/html; charset=utf-8', cache: 'no-cache' }],
   ['/version.json', { file: 'version.json', type: 'application/json; charset=utf-8', cache: 'no-cache' }],
+  ['/changelog.json', { file: 'changelog.json', type: 'application/json; charset=utf-8', cache: 'no-cache' }], // v3683 player changelog single source
   ['/sw.js', { file: 'sw.js', type: 'text/javascript; charset=utf-8', cache: 'no-cache' }],
   ['/manifest.webmanifest', { file: 'manifest.webmanifest', type: 'application/manifest+json; charset=utf-8', cache: 'no-cache' }],
   ['/icon-192.png', { file: 'icon-192.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
@@ -1240,6 +1241,11 @@ const server = http.createServer(async (req, res) => {
     }
     return;
   }
+  if (reqUrl === '/api/changelog' && req.method === 'GET') { // v3683 GM-published changelog announcements (player-visible)
+    try { sendJson(res, 200, { ok: true, announcements: await db.getChangelogAnnouncements() }); }
+    catch (e) { sendJson(res, 200, { ok: true, announcements: [] }); }
+    return;
+  }
   if (reqUrl === '/api/server-rates' && req.method === 'GET') { // v3506 player-visible rates
     sendJson(res, 200, { ok: true, rates: publicRatesState() });
     return;
@@ -1261,7 +1267,7 @@ const server = http.createServer(async (req, res) => {
     const matchKey = (k) => !!k && given.length === Buffer.from(k).length && crypto.timingSafeEqual(given, Buffer.from(k));
     const adminRole = matchKey(ADMIN_KEY) ? 'super' : matchKey(GM_KEY) ? 'gm' : matchKey(SUPPORT_KEY) ? 'support' : null; // v3493
     if (!adminRole) { sendJson(res, 403, { ok: false, error: ADMIN_KEY ? '需要正確的管理金鑰' : 'GM 後台未啟用（伺服器未設定 ADMIN_KEY）' }); return; }
-    const GM_ALLOWED = ['/api/admin/grant', '/api/admin/mute', '/api/admin/kick', '/api/admin/announce', '/api/admin/worldboss/spawn', '/api/admin/reports/resolve']; // v3514
+    const GM_ALLOWED = ['/api/admin/grant', '/api/admin/mute', '/api/admin/kick', '/api/admin/announce', '/api/admin/worldboss/spawn', '/api/admin/reports/resolve', '/api/admin/changelog', '/api/admin/changelog/delete']; // v3514 v3683 changelog announcements
     if (req.method === 'POST' && adminRole === 'support') { sendJson(res, 403, { ok: false, error: '客服唯讀權限不可執行寫入操作' }); return; }
     if (req.method === 'POST' && adminRole === 'gm' && !GM_ALLOWED.includes(reqUrl)) { sendJson(res, 403, { ok: false, error: 'GM 權限不足，此操作需超級管理員' }); return; }
     try {
@@ -1278,6 +1284,10 @@ const server = http.createServer(async (req, res) => {
             inventory: Array.isArray(c.inventory) ? c.inventory.length : 0,
             gmMailUnclaimed: Array.isArray(c.gmMail) ? c.gmMail.filter(m => m && !m.claimed).length : 0 })) }; // v3489
       };
+      if (reqUrl === '/api/admin/changelog' && req.method === 'GET') { // v3683
+        sendJson(res, 200, { ok: true, announcements: await db.getChangelogAnnouncements() });
+        return;
+      }
       if (reqUrl === '/api/admin/overview' && req.method === 'GET') {
         const counts = await db.getCounts();
         const all = await db.adminSearchUsers('', 1000);
@@ -1427,6 +1437,27 @@ const server = http.createServer(async (req, res) => {
           const result = await db.adminAdjustCharacter(String(body.userId || ''), cleanText(body.charName || '', 24), patch);
           await db.adminAudit('adjust', body.userId, { charName: body.charName, patch, before: result.before, after: result.after });
           sendJson(res, 200, { ok: true, character: result.after, updatedAt: result.updatedAt });
+          return;
+        }
+        if (reqUrl === '/api/admin/changelog') { // v3683 publish player changelog announcement
+          const title = cleanText(body.title || '', 60);
+          const text = cleanText(body.body || '', 500);
+          if (!title || !text) { sendJson(res, 400, { ok: false, error: '公告標題與內容不可空白' }); return; }
+          const list = await db.getChangelogAnnouncements();
+          const entry = { id: 'ann' + Date.now().toString(36), title, body: text, at: Date.now(),
+            date: new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10) };
+          list.unshift(entry);
+          await db.setChangelogAnnouncements(list.slice(0, 50));
+          await db.adminAudit('changelog_publish', '', { title });
+          sendJson(res, 200, { ok: true, entry, announcements: list.slice(0, 50) });
+          return;
+        }
+        if (reqUrl === '/api/admin/changelog/delete') { // v3683
+          const id = String(body.id || '');
+          const list = (await db.getChangelogAnnouncements()).filter(a => a.id !== id);
+          await db.setChangelogAnnouncements(list);
+          await db.adminAudit('changelog_delete', '', { id });
+          sendJson(res, 200, { ok: true, announcements: list });
           return;
         }
         if (reqUrl === '/api/admin/announce') {

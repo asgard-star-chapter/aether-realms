@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1p
 #msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
 small{color:#c9b98a}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3682 · 測試站 m1-test</small></h1> <span id="role"></span>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3683 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -80,6 +80,12 @@ small{color:#c9b98a}
 <div class="card"><h2>📢 全服公告</h2>
 <input id="annText" size="60" maxlength="200" placeholder="公告內容（送到全服系統頻道）">
 <button id="btnAnn">發送公告</button></div>
+<div class="card"><h2>📰 玩家更新紀錄公告管理</h2>
+<small>發布後玩家在「更新紀錄 → 公告」分類看到，未讀顯示紅點；版本更新條目維護於 repo 的 changelog.json。最多保留 50 則。</small><br>
+<input id="clTitle" size="40" maxlength="60" placeholder="公告標題"><br>
+<textarea id="clBody" rows="3" cols="60" maxlength="500" placeholder="公告內容"></textarea><br>
+<button id="btnClPublish">發布到更新紀錄</button> <button id="btnClLoad">重新載入列表</button>
+<div id="clList"></div></div>
 <div class="card"><h2>👥 玩家管理</h2>
 <input id="q" size="30" placeholder="搜尋帳號或角色名（空白=最近帳號）">
 <button id="btnSearch">查詢</button>
@@ -426,4 +432,14 @@ async function snapList(){
   });
 }
 $('btnSnapList').onclick=()=>snapList().catch(e=>msg(e.message,true));
+
+// v3683 changelog announcement management
+async function clLoad(){try{const d=await api('/api/admin/changelog');const el=$('clList');
+ el.innerHTML=(d.announcements||[]).map(x=>'<div style="margin:4px 0;">📢 <b>'+x.title.replace(/</g,'&lt;')+'</b> <small>'+(x.date||'')+'</small> '+x.body.replace(/</g,'&lt;')+' <button data-cl-del="'+x.id+'">刪除</button></div>').join('')||'<small>尚無公告</small>';
+ el.querySelectorAll('[data-cl-del]').forEach(b=>b.onclick=async()=>{if(!confirm('刪除這則公告？'))return;await api('/api/admin/changelog/delete',{id:b.dataset.clDel});msg('✅ 已刪除公告');clLoad();});
+}catch(e){msg(e.message,true);}}
+if($('btnClLoad'))$('btnClLoad').onclick=clLoad;
+if($('btnClPublish'))$('btnClPublish').onclick=async()=>{const title=$('clTitle').value.trim(),body=$('clBody').value.trim();
+ if(!title||!body){msg('標題與內容不可空白',true);return;}
+ try{await api('/api/admin/changelog',{title,body});msg('✅ 已發布到玩家更新紀錄');$('clTitle').value='';$('clBody').value='';clLoad();}catch(e){msg(e.message,true);}};
 </script></body></html>
