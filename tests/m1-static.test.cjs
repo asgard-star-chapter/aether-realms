@@ -3401,7 +3401,7 @@ test('paladin male vertical slice proof, not enabled (v3707)', () => {
   assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3707
   const fs = require('fs'), path = require('path');
   const man = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
-  assert.equal(man.maleSlice.version, 3707);
+  assert.ok(man.maleSlice.version >= 3707); // advances with slice iterations
   assert.equal(man.maleSlice.inUse, false);
   assert.match(man.maleSlice.qa, /below 168/);
   assert.equal(man.atlas240.inUse, false); // 240 still retained, not wired
@@ -3458,7 +3458,7 @@ test('PK damage server-authoritative settlement (v3708)', () => {
 });
 
 test('hit/atkSpd display split with atkSpd breakdown (v3709)', () => {
-  assert.match(index, /APP_RES_VERSION = 3709/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3709
   // merged cell gone; hit shows em dash (no hit mechanic), atkSpd cell clickable
   assert.doesNotMatch(index, /cell\('命中\/攻速'/);
   assert.match(index, /cell\('命中', '—'\)/);
@@ -3479,7 +3479,31 @@ test('hit/atkSpd display split with atkSpd breakdown (v3709)', () => {
   assert.equal(Math.min(0.45, 80 * 0.01), 0.45);
   assert.equal(Math.max(0.20, 0.36 * (1 - 0.45) * 0.72 / 1.5), 0.20);
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3709);
-  assert.equal(cl.entries[0].version, 3709);
+  assert.ok(cl.latestVersion >= 3709);
+  assert.ok(cl.entries[0].version >= 3709);
+  assert.equal(cl.entries.find((e) => e.version === 3709).category, '遊戲優化');
+});
+
+test('paladin male slice iteration 2: hair plates/face texture/armor ornament, not enabled (v3710)', () => {
+  assert.match(index, /APP_RES_VERSION = 3710/);
+  const fs = require('fs'), path = require('path');
+  const man = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
+  assert.equal(man.maleSlice.version, 3710);
+  assert.equal(man.maleSlice.inUse, false); // still below 168, not enabled
+  assert.match(man.maleSlice.qa, /below 168/);
+  assert.equal(man.atlas240.inUse, false);
+  assert.match(index, /vanguard: \{ src: 'vanguard-atlas\.webp\?v=3697'/); // female 168 unchanged
+  const script = fs.readFileSync(path.join(__dirname, '..', 'scripts/build-paladin-male-slice.py'), 'utf8');
+  assert.match(script, /def plate\(/); // sculpted hair plates replace cones
+  assert.match(script, /def face_texture\(/); // procedural big-eye face texture
+  assert.match(script, /face_decal\(\)/);
+  assert.match(script, /male_chest_enamel/); // armor ornament layer
+  assert.match(script, /male_wing_gold_/);
+  assert.doesNotMatch(script, /male_fringe_\{i\}", \(x, -0\.215, z \+ 0\.03\), 0\.082/); // old cone fringe gone
+  const audit = fs.readFileSync(path.join(__dirname, '..', 'docs/paladin-240-remake-audit.md'), 'utf8');
+  assert.match(audit, /男角垂直切片迭代2（v3710/);
+  const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3710);
+  assert.equal(cl.entries[0].version, 3710);
   assert.equal(cl.entries[0].category, '遊戲優化');
 });
