@@ -3508,7 +3508,7 @@ test('paladin male slice iteration 2: hair plates/face texture/armor ornament, n
 });
 
 test('mage/ranger VFX four skills + remote cast target replay (v3711)', () => {
-  assert.match(index, /APP_RES_VERSION = 3711/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   // four sheets registered with distinct spaces/sizes
   assert.match(index, /bolt:\s+\{ src: 'vfx-mage-bolt\.webp\?v=3692',\s+cell: 320, space: 'screen_facing'/);
   assert.match(index, /frost:\s+\{ src: 'vfx-mage-frost\.webp\?v=3692',\s+cell: 384, space: 'ground_center'/);
@@ -3530,7 +3530,20 @@ test('mage/ranger VFX four skills + remote cast target replay (v3711)', () => {
   assert.match(server, /const tx = kind === 'cast' \? _clampT\(msg\.tx\) : null;/);
   assert.match(server, /broadcastRoom\(p\.roomKey, \{ type: 'playerAction', id, kind, color, emote, skillId, tx, ty \}, id\);/);
   const cl = JSON.parse(read('changelog.json'));
-  assert.equal(cl.latestVersion, 3711);
-  assert.equal(cl.entries[0].version, 3711);
+  assert.ok(cl.latestVersion >= 3711);
+  assert.equal(cl.entries.find((e) => e.version === 3711).category, '錯誤修復');
+});
+
+test('frost/trap self-AoE anchor + trap hold (v3712)', () => {
+  assert.match(index, /APP_RES_VERSION = 3712/);
+  assert.match(index, /frost:\{classId:'mage',kind:'normal',anchor:'area'/); // AoE around caster, not target
+  assert.match(index, /trap:\{classId:'ranger',kind:'normal',anchor:'area',duration:1\.15,layers:\['sigil','ring'\]\}/);
+  assert.match(index, /bolt:\s+\{ src: 'vfx-mage-bolt\.webp\?v=3692',\s+cell: 320, space: 'screen_facing', phases: \[5, 8, 7, 8\], size: 300 \}/);
+  // projectile skills remain target-anchored for remote replay flight
+  assert.match(index, /bolt:\{classId:'mage',kind:'normal',anchor:'target'/);
+  assert.match(index, /multi:\{classId:'ranger',kind:'normal',anchor:'target'/);
+  const cl = JSON.parse(read('changelog.json'));
+  assert.equal(cl.latestVersion, 3712);
+  assert.equal(cl.entries[0].version, 3712);
   assert.equal(cl.entries[0].category, '錯誤修復');
 });
