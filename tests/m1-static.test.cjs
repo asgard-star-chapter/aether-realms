@@ -1630,10 +1630,10 @@ test('publicState movement fields not comment-swallowed (v3374)', () => {
 });
 
 test('remote action/emote sync actually sent (v3375-v3377)', () => {
-  assert.match(index, /function sendPlayerAction\(kind, color, emote\)/);
+  assert.match(index, /function sendPlayerAction\(kind, color, emote, skillId\)/);
   assert.match(index, /sendPlayerAction\('swing'\)/);
-  assert.match(index, /sendPlayerAction\('cast', player\.castColor\)/);
-  assert.match(index, /sendPlayerAction\('cast', sk\.color\)/);
+  assert.match(index, /sendPlayerAction\('cast', player\.castColor, '', sk\.id\)/);
+  assert.match(index, /sendPlayerAction\('cast', sk\.color, '', sk\.id\)/);
   assert.match(index, /sendPlayerAction\('emote'/);
   assert.match(index, /msg\.kind === 'emote'/);
   assert.match(index, /guildName: data\.guildName \|\| ''/);
@@ -2721,7 +2721,7 @@ test('phone-landscape HUD declutter round 3 (v3668)', () => {
 });
 
 test('phone-landscape HUD hard throttle round 4 (v3669)', () => {
-  assert.match(index, /APP_RES_VERSION = 3673/);
+  assert.match(index, /APP_RES_VERSION = 3674/);
   assert.match(index, /const _cap = _shortLand \? 9 : 36/); // float hard cap
   assert.match(index, /merge loot\/gain\/text floats by kind/);
   assert.match(index, /_key === 'gold'/); assert.match(index, /_key === 'pickup'/);
@@ -2748,7 +2748,7 @@ test('aura filigree outer rune band (v3670)', () => {
 
 test('aura true redraw line-art, no solid disc (v3671)', () => {
   const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
-  assert.match(index, /APP_RES_VERSION = 3673/);
+  assert.match(index, /APP_RES_VERSION = 3674/);
   assert.match(fn, /true redraw as line-art/);
   assert.match(fn, /c\.shadowBlur = 0/); // bloom off: blur filled the gaps solid
   assert.doesNotMatch(fn, /createRadialGradient/); // no glow area fill
@@ -2770,7 +2770,7 @@ test('aura true redraw line-art, no solid disc (v3671)', () => {
 
 test('aura rune detail + soft glow, still line-art not solid (v3672)', () => {
   const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
-  assert.match(index, /APP_RES_VERSION = 3673/);
+  assert.match(index, /APP_RES_VERSION = 3674/);
   assert.match(fn, /v3672 enhanced rune detail \+ soft glow/);
   // double rune bands: thin companions counter-flowing against segmented arcs
   assert.match(fn, /double rune band inner companion, counter-flow/);
@@ -2815,7 +2815,7 @@ test('aura rune detail + soft glow, still line-art not solid (v3672)', () => {
 
 test('bright golden dense rune formation, radial glow, no solid disc (v3673)', () => {
   const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
-  assert.match(index, /APP_RES_VERSION = 3673/);
+  assert.match(index, /APP_RES_VERSION = 3674/);
   assert.match(fn, /bright golden formation per the original reference direction/);
   assert.match(fn, /original runes, no copied assets/);
   // high-density rune bands
@@ -2846,4 +2846,30 @@ test('bright golden dense rune formation, radial glow, no solid disc (v3673)', (
   assert.match(fn, /const RX = \(lite \? 68 : 96\)/);
   assert.match(fn, /player\.powerSaver \|\| player\.hideSkillFx/);
   assert.match(index, /auraColor: player\.auraColor \|\| ''/);
+});
+
+test('126 skill signature FX profiles + skillId sync (v3674)', () => {
+  assert.match(index, /APP_RES_VERSION = 3674/);
+  const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'), index.indexOf('function spawnSkillSignature'));
+  const entries = [...block.matchAll(/^\s+([a-z0-9_]+):\['([a-z]+)','(#[0-9a-f]{6})',(\d+),(-?[\d.]+),(\d+),([\d.]+)\]/gm)];
+  assert.equal(entries.length, 126); // 54 normal + 72 magic, none missing
+  const tuples = new Set(entries.map(m => m.slice(2).join('|')));
+  assert.equal(tuples.size, 126); // every skill visually distinct profile
+  const motifs = new Set(entries.map(m => m[2]));
+  assert.ok(motifs.size >= 12, 'motif variety ' + motifs.size);
+  // every normal + magic skill id in the game has a profile
+  const normalIds = [...index.matchAll(/\{ id: '([a-z0-9_]+)', name: '[^']+', icon: '[^']*', mp: [\d.]+, cd: [\d.]+, desc:/g)].map(m => m[1]);
+  const magicIds = [...index.matchAll(/\{ id: '([a-z]\d+)', lv: \d+, name:/g)].map(m => m[1]);
+  assert.equal(normalIds.length, 54); assert.equal(magicIds.length, 72);
+  const have = new Set(entries.map(m => m[1]));
+  for (const id of [...normalIds, ...magicIds]) assert.ok(have.has(id), 'missing profile ' + id);
+  assert.match(index, /spawnSkillSignature\(sk\.id, t \? t\.gx/); // normal cast hook
+  assert.match(index, /spawnSkillSignature\(sk\.id, cx, cy/); // magic cast hook
+  assert.match(index, /kind === 'sigil'/); // renderer
+  assert.match(index, /sendPlayerAction\('cast', player\.castColor, '', sk\.id\)/);
+  assert.match(index, /sendPlayerAction\('cast', sk\.color, '', sk\.id\)/);
+  assert.match(index, /spawnSkillSignature\(msg\.skillId, rp\.gx, rp\.gy/); // remote replay
+  const server = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(server, /skillId = kind === 'cast' && \/\^\[a-z0-9_\]\{1,24\}\$\//); // server whitelist
+  assert.match(server, /playerAction', id, kind, color, emote, skillId/);
 });
