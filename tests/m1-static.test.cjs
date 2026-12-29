@@ -2721,7 +2721,7 @@ test('phone-landscape HUD declutter round 3 (v3668)', () => {
 });
 
 test('phone-landscape HUD hard throttle round 4 (v3669)', () => {
-  assert.match(index, /APP_RES_VERSION = 3671/);
+  assert.match(index, /APP_RES_VERSION = 3673/);
   assert.match(index, /const _cap = _shortLand \? 9 : 36/); // float hard cap
   assert.match(index, /merge loot\/gain\/text floats by kind/);
   assert.match(index, /_key === 'gold'/); assert.match(index, /_key === 'pickup'/);
@@ -2748,7 +2748,7 @@ test('aura filigree outer rune band (v3670)', () => {
 
 test('aura true redraw line-art, no solid disc (v3671)', () => {
   const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
-  assert.match(index, /APP_RES_VERSION = 3671/);
+  assert.match(index, /APP_RES_VERSION = 3673/);
   assert.match(fn, /true redraw as line-art/);
   assert.match(fn, /c\.shadowBlur = 0/); // bloom off: blur filled the gaps solid
   assert.doesNotMatch(fn, /createRadialGradient/); // no glow area fill
@@ -2766,4 +2766,84 @@ test('aura true redraw line-art, no solid disc (v3671)', () => {
   assert.match(fn, /const RX = \(lite \? 68 : 96\)/); // size/lite kept
   assert.match(fn, /player\.powerSaver \|\| player\.hideSkillFx/);
   assert.match(index, /auraColor: player\.auraColor \|\| ''/); // remote sync kept
+});
+
+test('aura rune detail + soft glow, still line-art not solid (v3672)', () => {
+  const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
+  assert.match(index, /APP_RES_VERSION = 3673/);
+  assert.match(fn, /v3672 enhanced rune detail \+ soft glow/);
+  // double rune bands: thin companions counter-flowing against segmented arcs
+  assert.match(fn, /double rune band inner companion, counter-flow/);
+  assert.match(fn, /ring\(RX - 19\.5, 1\.0, tint, 0\.55, \[7, 13\], t \* 44\)/);
+  assert.match(fn, /double rune band outer companion/);
+  assert.match(fn, /ring\(RX \+ 4, 0\.9, color, 0\.5, \[16, 18\], -t \* 30\)/);
+  // vertex starbursts + inner vertex markers
+  assert.match(fn, /vertex starburst rays/);
+  assert.match(fn, /starburst halo ring/);
+  assert.match(fn, /inner hexagram vertex mini markers/);
+  // glyph detail
+  assert.match(fn, /diamond corner ticks/);
+  assert.match(fn, /rune glyph crown dot/);
+  assert.match(fn, /bead halo ring/);
+  // finer star motes
+  assert.match(fn, /finer star motes: micro dots \+ tiny crosses/);
+  // soft glow does not fill solid: no gradient/disc/white, glow is low-alpha
+  // thin outlines, shadowBlur only small (<=6) and always reset to 0
+  assert.doesNotMatch(fn, /createRadialGradient/);
+  assert.doesNotMatch(fn, /contrast disc/);
+  assert.doesNotMatch(fn, /#ffffff/i);
+  assert.match(fn, /soft glow outline: low-alpha thin companions, no fill/);
+  assert.match(fn, /ring\(RX - 2\.6, 1\.6, color, 0\.18\)/);
+  assert.match(fn, /ring\(RX \+ 5\.2, 1\.1, tint, 0\.10\)/);
+  assert.match(fn, /bright core hairline/);
+  const blurs = [...fn.matchAll(/shadowBlur = ([0-9.]+)/g)].map(m => parseFloat(m[1]));
+  assert.ok(blurs.length >= 2 && blurs.every(b => b <= 8), 'shadowBlur ' + blurs);
+  assert.ok(blurs.includes(0), 'shadowBlur reset to 0');
+  // every literal lineWidth still a thin line (<= 2.5): glow adds no thick stroke
+  for (const m of fn.matchAll(/lineWidth = (?:lite \? )?([0-9.]+)/g))
+    assert.ok(parseFloat(m[1]) <= 2.5, 'lineWidth ' + m[1]);
+  for (const m of fn.matchAll(/ring\([^,]+, ([0-9.]+),/g))
+    assert.ok(parseFloat(m[1]) <= 2.5, 'ring lineWidth ' + m[1]);
+  // kept: size, counter-rotation, hexagram, lite, remote sync
+  assert.match(fn, /const RX = \(lite \? 68 : 96\)/);
+  assert.match(fn, /hexagram\(RX \* 0\.80, -t \* 0\.38, lite \? 1\.9 : 2\.4, lite \? 0\.85 : 0\.98, !lite\)/);
+  assert.match(fn, /hexagram\(RX \* 0\.46, t \* 0\.85, 1\.8/);
+  assert.match(fn, /const a = t \* 0\.55 \+ i \* Math\.PI \* 2 \/ ticks/);
+  assert.match(fn, /player\.powerSaver \|\| player\.hideSkillFx/);
+  assert.match(index, /auraColor: player\.auraColor \|\| ''/);
+});
+
+test('bright golden dense rune formation, radial glow, no solid disc (v3673)', () => {
+  const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
+  assert.match(index, /APP_RES_VERSION = 3673/);
+  assert.match(fn, /bright golden formation per the original reference direction/);
+  assert.match(fn, /original runes, no copied assets/);
+  // high-density rune bands
+  assert.match(fn, /high-density rune band: 36 original mini glyphs, own speed/);
+  assert.match(fn, /const a = -t \* 0\.42 \+ i \* Math\.PI \/ 18/);
+  assert.match(fn, /dense micro tick ring, slowest layer/);
+  assert.match(fn, /const a = t \* 0\.30 \+ i \* Math\.PI \/ 24/);
+  // radial glow as segmented fading lines, never area fill
+  assert.match(fn, /radial glow rays: segmented fading lines, no fill/);
+  assert.match(fn, /const a = t \* 0\.18 \+ i \* Math\.PI \/ 12/);
+  assert.doesNotMatch(fn, /createRadialGradient/);
+  assert.doesNotMatch(fn, /contrast disc/);
+  assert.doesNotMatch(fn, /#ffffff/i);
+  // luminous bright core tone + denser stars
+  assert.match(fn, /luminous core tone/);
+  assert.match(fn, /const stars = rare \? 14 : 12/);
+  // different speeds per layer kept
+  assert.match(fn, /const a = t \* 0\.55 \+ i \* Math\.PI \* 2 \/ ticks/);
+  assert.match(fn, /hexagram\(RX \* 0\.80, -t \* 0\.38/);
+  assert.match(fn, /hexagram\(RX \* 0\.46, t \* 0\.85/);
+  // still not a coarse solid disc: thin lines, small blur reset to 0
+  for (const m of fn.matchAll(/lineWidth = (?:lite \? )?([0-9.]+)/g))
+    assert.ok(parseFloat(m[1]) <= 2.5, 'lineWidth ' + m[1]);
+  for (const m of fn.matchAll(/ring\([^,]+, ([0-9.]+),/g))
+    assert.ok(parseFloat(m[1]) <= 2.5, 'ring lineWidth ' + m[1]);
+  const blurs = [...fn.matchAll(/shadowBlur = ([0-9.]+)/g)].map(m => parseFloat(m[1]));
+  assert.ok(blurs.every(b => b <= 8) && blurs.includes(0), 'shadowBlur ' + blurs);
+  assert.match(fn, /const RX = \(lite \? 68 : 96\)/);
+  assert.match(fn, /player\.powerSaver \|\| player\.hideSkillFx/);
+  assert.match(index, /auraColor: player\.auraColor \|\| ''/);
 });
