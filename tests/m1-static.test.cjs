@@ -3211,7 +3211,7 @@ test('opt-in wild PK both-sides, safe maps, party protected (v3698)', () => {
   assert.match(server, /target\.roomKey !== p\.roomKey/);
   assert.match(server, /p\.partyId === target\.partyId/);
   assert.match(server, /lastPkHitAt \|\| 0\) < 450/);
-  assert.match(server, /damageCapOf\(p\) \* 0\.5/);
+  assert.match(server, /damageCapOf\(attacker\) \* 0\.5/); // v3708 cap inside settlePkHit
   assert.match(server, /pkMode: !!p\.pkMode/);
   const fs = require('fs'), path = require('path');
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
@@ -3374,7 +3374,7 @@ test('rebirth resets lv/exp to true Lv.0 (v3705)', () => {
 });
 
 test('gender-aware atlas routing: male not pink female atlas (v3706)', () => {
-  assert.match(index, /APP_RES_VERSION = 370[67]/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   // atlas gated to female; gender resolved local + remote
   assert.match(index, /const _gender = _o\.gender \|\| \(_local \? player\.gender : 'm'\);/);
   assert.match(index, /const _isMale = _gender !== 'f';/);
@@ -3398,7 +3398,7 @@ test('gender-aware atlas routing: male not pink female atlas (v3706)', () => {
 });
 
 test('paladin male vertical slice proof, not enabled (v3707)', () => {
-  assert.match(index, /APP_RES_VERSION = 3707/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3707
   const fs = require('fs'), path = require('path');
   const man = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
   assert.equal(man.maleSlice.version, 3707);
@@ -3413,6 +3413,46 @@ test('paladin male vertical slice proof, not enabled (v3707)', () => {
   assert.match(script, /PD_male/);
   assert.match(script, /hide_render = True/); // helm hidden for male
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3707);
-  assert.equal(cl.entries[0].version, 3707);
+  assert.ok(cl.latestVersion >= 3707);
+  assert.ok(cl.entries[0].version >= 3707);
+});
+
+test('PK damage server-authoritative settlement (v3708)', () => {
+  assert.match(index, /APP_RES_VERSION = 3708/);
+  // client sends only the target; no client dmg/crit on the wire
+  assert.match(index, /type: 'pk_hit', targetId: rp\.id \}\);/);
+  assert.doesNotMatch(index, /type: 'pk_hit', targetId: rp\.id, dmg/);
+  // server settles from verified-save profiles, ignores msg.dmg/msg.isCrit
+  assert.match(server, /function pkProfileFromChar\(c\)/);
+  assert.match(server, /function settlePkHit\(attacker, target, rng\)/);
+  assert.match(server, /const \{ dmg, isCrit \} = settlePkHit\(p, target\);/);
+  assert.doesNotMatch(server, /Number\(msg\.dmg\) \|\| 1\) \* 0\.5/);
+  assert.match(server, /p\.pkProfile = pkProfileFromChar\(_mine\);/);
+  assert.match(server, /p\.pkProfile = pkProfileFromChar\(_mine2\);/);
+  // settlement math extracted and exercised: forged stats/gear clamped,
+  // crit is server-rolled, target defense mitigates, PVP half + cap hold
+  const src = server.slice(server.indexOf('function damageCapOf'), server.indexOf('// === Core Multiplayer State ==='));
+  const ctx = {};
+  require('node:vm').runInNewContext(src + '\nthis.pkProfileFromChar = pkProfileFromChar; this.settlePkHit = settlePkHit;', ctx);
+  const legit = { lv: 17, classId: 'vanguard', stats: { str: 60, int: 4, dex: 20, vit: 30 }, equip: { weapon: { lv: 17, atk: 80 } } };
+  const forged = { lv: 17, classId: 'vanguard', stats: { str: 99999, int: 99999, dex: 99999, vit: 99999 }, equip: { weapon: { lv: 250, atk: 999999, crit: 99 } } };
+  const lp = ctx.pkProfileFromChar(legit), fp = ctx.pkProfileFromChar(forged);
+  assert.ok(lp.atk > 150 && lp.atk < 400, `legit atk sane: ${lp.atk}`);
+  assert.ok(fp.atk < lp.atk * 4, `forged atk clamped: ${fp.atk} vs ${lp.atk}`);
+  assert.ok(fp.crit <= 0.75, `crit clamped: ${fp.crit}`);
+  const atkP = { verifiedLv: 17, pkProfile: lp };
+  const defP = { verifiedLv: 17, pkProfile: ctx.pkProfileFromChar({ lv: 17, classId: 'vanguard', stats: { str: 10, dex: 6, vit: 80 }, equip: { armor: { lv: 17, def: 120 } } }) };
+  const noDefP = { verifiedLv: 17, pkProfile: { lv: 17, atk: 1, def: 0, crit: 0 } };
+  const seq = (vals) => { let i = 0; return () => vals[i++ % vals.length]; };
+  const normal = ctx.settlePkHit(atkP, noDefP, seq([0.99, 0.5])); // no crit, mid variance
+  const crit = ctx.settlePkHit(atkP, noDefP, seq([0.0, 0.5])); // server rolls crit
+  assert.equal(normal.isCrit, false); assert.equal(crit.isCrit, true);
+  assert.ok(crit.dmg > normal.dmg * 1.4, `crit multiplier: ${crit.dmg} vs ${normal.dmg}`);
+  const mitigated = ctx.settlePkHit(atkP, defP, seq([0.99, 0.5]));
+  assert.ok(mitigated.dmg < normal.dmg, `defense mitigates: ${mitigated.dmg} vs ${normal.dmg}`);
+  assert.ok(normal.dmg <= Math.round(lp.atk * 0.55), `PVP half scaling: ${normal.dmg}`);
+  const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3708);
+  assert.equal(cl.entries[0].version, 3708);
+  assert.equal(cl.entries[0].category, '職業平衡');
 });
