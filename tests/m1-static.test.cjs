@@ -3488,7 +3488,7 @@ test('paladin male slice iteration 2: hair plates/face texture/armor ornament, n
   assert.match(index, /APP_RES_VERSION = 37\d\d/);
   const fs = require('fs'), path = require('path');
   const man = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
-  assert.equal(man.maleSlice.version, 3710);
+  assert.ok(man.maleSlice.version >= 3710);
   assert.equal(man.maleSlice.inUse, false); // still below 168, not enabled
   assert.match(man.maleSlice.qa, /below 168/);
   assert.equal(man.atlas240.inUse, false);
@@ -3535,7 +3535,7 @@ test('mage/ranger VFX four skills + remote cast target replay (v3711)', () => {
 });
 
 test('frost/trap self-AoE anchor + trap hold (v3712)', () => {
-  assert.match(index, /APP_RES_VERSION = 3712/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   assert.match(index, /frost:\{classId:'mage',kind:'normal',anchor:'area'/); // AoE around caster, not target
   assert.match(index, /trap:\{classId:'ranger',kind:'normal',anchor:'area',duration:1\.15,layers:\['sigil','ring'\]\}/);
   assert.match(index, /bolt:\s+\{ src: 'vfx-mage-bolt\.webp\?v=3692',\s+cell: 320, space: 'screen_facing', phases: \[5, 8, 7, 8\], size: 300 \}/);
@@ -3543,7 +3543,30 @@ test('frost/trap self-AoE anchor + trap hold (v3712)', () => {
   assert.match(index, /bolt:\{classId:'mage',kind:'normal',anchor:'target'/);
   assert.match(index, /multi:\{classId:'ranger',kind:'normal',anchor:'target'/);
   const cl = JSON.parse(read('changelog.json'));
-  assert.equal(cl.latestVersion, 3712);
-  assert.equal(cl.entries[0].version, 3712);
-  assert.equal(cl.entries[0].category, '錯誤修復');
+  assert.ok(cl.latestVersion >= 3712);
+  assert.ok(cl.entries[0].version >= 3712);
+  assert.equal(cl.entries.find((e) => e.version === 3712).category, '錯誤修復');
+});
+
+test('paladin male slice iteration 3: thinned hair/head proportion/back softening, not enabled (v3713)', () => {
+  assert.match(index, /APP_RES_VERSION = 3713/);
+  const fs = require('fs'), path = require('path');
+  const man = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
+  assert.equal(man.maleSlice.version, 3713);
+  assert.equal(man.maleSlice.inUse, false); // still below 168, not enabled
+  assert.match(man.maleSlice.qa, /below 168/);
+  assert.equal(man.atlas240.inUse, false);
+  assert.match(index, /vanguard: \{ src: 'vanguard-atlas\.webp\?v=3697'/); // female 168 unchanged
+  const script = fs.readFileSync(path.join(__dirname, '..', 'scripts/build-paladin-male-slice.py'), 'utf8');
+  assert.match(script, /thick=0\.008/); // hair plates thinned from 0.016
+  assert.match(script, /soft=True/); // back hair blunt softened tips
+  assert.match(script, /male_back_mid_/); // third back hair row
+  assert.match(script, /HEAD_SCALE = \(1\.16, 1\.10, 1\.10\)/); // head proportion toward 168
+  assert.match(script, /HEAD_METRICS/);
+  const audit = fs.readFileSync(path.join(__dirname, '..', 'docs/paladin-240-remake-audit.md'), 'utf8');
+  assert.match(audit, /男角垂直切片迭代3（v3713/);
+  const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3713);
+  assert.equal(cl.entries[0].version, 3713);
+  assert.equal(cl.entries[0].category, '遊戲優化');
 });
