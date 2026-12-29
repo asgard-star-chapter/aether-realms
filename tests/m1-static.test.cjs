@@ -2674,7 +2674,7 @@ test('important-event immediate cloud save + disconnect flush (v3664)', () => {
 });
 
 test('layered golden hexagram formation (v3676 formal spec)', () => {
-  assert.match(index, /APP_RES_VERSION = 3686/);
+  assert.match(index, /APP_RES_VERSION = 3687/);
   const fn = index.slice(index.indexOf('const AURA_FORMATION'), index.indexOf('function drawChibi4Dir'));
   // five transparent layers, shared centre, delivered as PNG + JSON
   for (const f of ['01-hexagram-core.png','02-inner-rune-ring.png','03-outer-rune-ring.png','04-outer-glow-band.png','05-gold-stardust.png'])
@@ -2710,7 +2710,7 @@ test('layered golden hexagram formation (v3676 formal spec)', () => {
 });
 
 test('126 skill signature FX profiles + skillId sync (v3674)', () => {
-  assert.match(index, /APP_RES_VERSION = 3686/);
+  assert.match(index, /APP_RES_VERSION = 3687/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'), index.indexOf('function spawnSkillSignature'));
   const entries = [...block.matchAll(/^\s+([a-z0-9_]+):\['([a-z]+)','(#[0-9a-f]{6})',(\d+),(-?[\d.]+),(\d+),([\d.]+)\]/gm)];
   assert.equal(entries.length, 126); // 54 normal + 72 magic, none missing
@@ -2736,14 +2736,14 @@ test('126 skill signature FX profiles + skillId sync (v3674)', () => {
 });
 
 test('skill sigil visibility boost (v3675)', () => {
-  assert.match(index, /APP_RES_VERSION = 3686/);
+  assert.match(index, /APP_RES_VERSION = 3687/);
   assert.match(index, /84 \* e\.scale/);
   assert.match(index, /life: e\.duration, maxLife: e\.duration/);
   assert.match(index, /ctx\.shadowBlur = 9; \/\/ v3675 glow/);
 });
 
 test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)', () => {
-  assert.match(index, /APP_RES_VERSION = 3686/);
+  assert.match(index, /APP_RES_VERSION = 3687/);
   const block = index.slice(index.indexOf('const ATLAS_LAYOUTS'), index.indexOf('function classAtlasEnsure'));
   // extract and execute the pure layout helpers
   const { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor } = new Function(block + '; return { ATLAS_LAYOUTS, atlasLayoutFor, atlasColFor };')();
@@ -2797,7 +2797,7 @@ test('240-frame character atlas layout with 168 fallback (v3678 spec allocation)
 });
 
 test('complete 126-skill VFX registry (v3679)', () => {
-  assert.match(index, /APP_RES_VERSION = 3686/);
+  assert.match(index, /APP_RES_VERSION = 3687/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'),
     index.indexOf('function spawnSkillSignature'));
   const { SKILL_FX_PROFILES, SKILL_VFX_REGISTRY, skillVfxEntry } =
@@ -2838,14 +2838,14 @@ test('complete 126-skill VFX registry (v3679)', () => {
 });
 
 test('vfx anchor position + representative layer visibility (v3680)', () => {
-  assert.match(index, /APP_RES_VERSION = 3686/);
+  assert.match(index, /APP_RES_VERSION = 3687/);
   assert.match(index, /_vfx\.anchor !== 'target'/);
   assert.match(index, /life: 0\.85, maxLife: 0\.85/);
   assert.match(index, /e\.representative \? 1\.18 : 1/);
 });
 
 test('pet deployment switch P0: full-roster replace, atomic, anti double-click (v3681)', () => {
-  assert.match(index, /APP_RES_VERSION = 3686/);
+  assert.match(index, /APP_RES_VERSION = 3687/);
   // full roster shows replace instead of dead-end summon (works even at GM limit 1)
   assert.match(index, /getActivePets\(\)\.length >= getPetLimit\(\) \? '替換出戰' : '召喚'/);
   assert.match(index, /if \(list\.length >= getPetLimit\(\)\) \{ openPetReplaceModal\(id\); return; \}/);
@@ -2873,18 +2873,18 @@ test('pet deployment switch P0: full-roster replace, atomic, anti double-click (
 });
 
 test('pet adopt when roster full: honest toast + save (v3682)', () => {
-  assert.match(index, /APP_RES_VERSION = 3686/);
+  assert.match(index, /APP_RES_VERSION = 3687/);
   assert.match(index, /const deployedNow = lp\.length < getPetLimit\(\)/);
   assert.match(index, /出戰已滿 \$\{lp\.length\}\/\$\{getPetLimit\(\)\}，可在其卡片按「替換出戰」換上/);
 });
 
 test('player changelog system: changelog.json + categories + unread + GM announcements (v3683)', () => {
-  assert.match(index, /APP_RES_VERSION = 3686/);
+  assert.match(index, /APP_RES_VERSION = 3687/);
   const fs = require('fs'), path = require('path');
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3686);
+  assert.equal(cl.latestVersion, 3687);
   assert.ok(cl.entries.length >= 300, 'history entries ' + cl.entries.length);
-  assert.equal(cl.entries[0].version, 3686);
+  assert.equal(cl.entries[0].version, 3687);
   for (const v of [3683, 3682, 3681, 3680, 3679, 3660]) assert.ok(cl.entries.some(e => e.version === v), 'v' + v);
   for (const e of cl.entries) { assert.ok(cl.categories.includes(e.category), e.label); assert.ok(e.items.length, e.label); }
   // client: dynamic log tab, category filter, search, unread dot, login + settings entry
@@ -2914,10 +2914,10 @@ test('changelog panel load-loop fix (v3684)', () => {
 });
 
 test('paladin paper-doll equipment layers (v3685)', () => {
-  assert.match(index, /APP_RES_VERSION = 3686/);
+  assert.match(index, /APP_RES_VERSION = 3687/);
   const fs = require('fs'), path = require('path');
   const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
-  assert.equal(pd.version, 3686);
+  assert.equal(pd.version, 3687);
   assert.equal(pd.class, 'paladin');
   // all 8 paper-doll layers present, equipment layers done with collections + anchor bones
   assert.deepEqual(pd.layers.map(l => l.id), ['body', 'face', 'hair', 'helm', 'armor', 'cape', 'weapon', 'shield']);
@@ -2941,42 +2941,96 @@ test('paladin paper-doll equipment layers (v3685)', () => {
   assert.equal(pd.camera.directions.length, 8);
   // changelog top entry
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.entries[0].version, 3686);
+  assert.equal(cl.entries[0].version, 3687);
   assert.equal(cl.entries[0].category, '美術');
 });
 
 test('paladin idle/walk keyframe animation (v3686)', () => {
-  assert.match(index, /APP_RES_VERSION = 3686/);
+  assert.match(index, /APP_RES_VERSION = 3687/);
   const fs = require('fs'), path = require('path');
   const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
-  assert.equal(pd.version, 3686);
+  assert.equal(pd.version, 3687);
   const anim = pd.animation;
   assert.equal(anim.script, 'scripts/build-paladin-animation.py');
-  // idle 4 + walk 8 done with named Blender actions; rest honestly pending
+  // idle 4 + walk 8 done with named Blender actions; combat actions done in v3687
   assert.deepEqual([anim.actions.idle.frames, anim.actions.idle.status, anim.actions.idle.action], [4, 'done', 'paladin_idle']);
   assert.deepEqual([anim.actions.walk.frames, anim.actions.walk.status, anim.actions.walk.action], [8, 'done', 'paladin_walk']);
   for (const [name, frames] of [['attack', 6], ['hurt', 3], ['cast', 3], ['death', 6]]) {
     assert.equal(anim.actions[name].frames, frames, name);
-    assert.equal(anim.actions[name].status, 'pending', name);
+    assert.equal(anim.actions[name].status, 'done', name);
+    assert.equal(anim.actions[name].action, 'paladin_' + name, name);
   }
   // allocation sums to 30/direction = 240 spec, atlas pack still pending
   const total = Object.values(anim.actions).reduce((a, x) => a + x.frames, 0);
   assert.equal(total, 30);
   assert.equal(pd.atlas240.status, 'pending');
-  // proof: 12/12 unique hashes, all non-empty, foot grounded every frame
-  assert.equal(anim.proof.uniqueHashes, '12/12');
+  // proof: 30/30 unique hashes (v3687), all non-empty, grounded every frame
+  assert.equal(anim.proof.uniqueHashes, '30/30');
   assert.equal(anim.proof.allNonEmpty, true);
   const hashes = Object.values(anim.proof.frameSha256Prefix);
-  assert.equal(hashes.length, 12);
-  assert.equal(new Set(hashes).size, 12);
+  assert.equal(hashes.length, 30);
+  assert.equal(new Set(hashes).size, 30);
   for (const [frame, z] of Object.entries(anim.proof.footMinZ)) {
-    assert.ok(Math.min(...z) >= -0.001 && Math.abs(Math.min(...z)) <= 0.001, frame + ' foot grounded');
+    assert.ok(Math.min(...z) >= -0.001, frame + ' foot not penetrating');
+    if (anim.proof.groundMode[frame] === 'foot') {
+      assert.ok(Math.abs(anim.proof.groundAnchorZ[frame]) <= 0.001, frame + ' grounded');
+    }
   }
   // reproducible pipeline in repo: both actions, foot-ground snap, 8 directions
   const script = fs.readFileSync(path.join(__dirname, '..', 'scripts/build-paladin-animation.py'), 'utf8');
   for (const s of ['paladin_idle', 'paladin_walk', 'armor_sabaton_R', 'keyframe_insert', 'WALK_MID']) assert.ok(script.includes(s), s);
   // changelog top entry
   const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.entries[0].version, 3686);
+  assert.equal(cl.entries[0].version, 3687);
+  assert.equal(cl.entries[0].category, '美術');
+});
+
+test('paladin attack/hurt/cast/death keyframe animation (v3687)', () => {
+  assert.match(index, /APP_RES_VERSION = 3687/);
+  const fs = require('fs'), path = require('path');
+  const pd = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets/character/paper-doll-paladin.json'), 'utf8'));
+  assert.equal(pd.version, 3687);
+  const anim = pd.animation;
+  // all six actions done with named Blender actions, allocation sums to 30/direction
+  const spec = [['idle', 4], ['walk', 8], ['attack', 6], ['hurt', 3], ['cast', 3], ['death', 6]];
+  for (const [name, frames] of spec) {
+    assert.equal(anim.actions[name].frames, frames, name);
+    assert.equal(anim.actions[name].status, 'done', name);
+    assert.equal(anim.actions[name].action, 'paladin_' + name, name);
+    assert.ok(anim.actions[name].note, name + ' note');
+  }
+  assert.equal(spec.reduce((a, [, f]) => a + f, 0), 30);
+  // 240 atlas pack still honestly pending, keyframe item removed from pending list
+  assert.equal(pd.atlas240.status, 'pending');
+  assert.ok(!pd.atlas240.pending.some((x) => x.startsWith('keyframe animation')));
+  assert.ok(pd.atlas240.pending.some((x) => x.includes('pack atlas')));
+  // proof: 30/30 unique hashes, all non-empty, grounded, nothing penetrating
+  assert.equal(anim.proof.uniqueHashes, '30/30');
+  assert.equal(anim.proof.allNonEmpty, true);
+  const hashes = Object.values(anim.proof.frameSha256Prefix);
+  assert.equal(hashes.length, 30);
+  assert.equal(new Set(hashes).size, 30);
+  for (const [frame, z] of Object.entries(anim.proof.bodyMinZ)) {
+    assert.ok(z >= -0.001, frame + ' body not penetrating');
+    assert.ok(Math.abs(anim.proof.groundAnchorZ[frame]) <= 0.001, frame + ' ground anchor z=0');
+  }
+  // death kneel/fall frames ground on whole-body min; standing frames on foot
+  for (const f of ['death-3', 'death-4', 'death-5', 'death-6']) {
+    assert.equal(anim.proof.groundMode[f], 'body', f);
+    assert.ok(Math.abs(anim.proof.bodyMinZ[f]) <= 0.001, f + ' lying grounded');
+  }
+  for (const f of ['attack-4', 'hurt-2', 'cast-3', 'death-1']) assert.equal(anim.proof.groundMode[f], 'foot', f);
+  // attack sword tip never cuts into ground
+  assert.equal(anim.proof.attackSwordTipMinZ.length, 6);
+  for (const z of anim.proof.attackSwordTipMinZ) assert.ok(z > 0, 'sword tip above ground');
+  assert.ok(anim.proof.combatSheet.includes('paladin-anim-combat.png'));
+  // reproducible pipeline in repo: six actions + combat pose fns + whole-body grounding
+  const script = fs.readFileSync(path.join(__dirname, '..', 'scripts/build-paladin-animation.py'), 'utf8');
+  for (const s of ['paladin_attack', 'paladin_hurt', 'paladin_cast', 'paladin_death',
+                   'attack_pose', 'hurt_pose', 'cast_pose', 'death_pose',
+                   'groundMode', 'bodyMinZ', 'paladin-anim-combat.png']) assert.ok(script.includes(s), s);
+  // changelog top entry
+  const cl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.entries[0].version, 3687);
   assert.equal(cl.entries[0].category, '美術');
 });
