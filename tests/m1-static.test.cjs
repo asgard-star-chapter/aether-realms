@@ -2721,7 +2721,7 @@ test('phone-landscape HUD declutter round 3 (v3668)', () => {
 });
 
 test('phone-landscape HUD hard throttle round 4 (v3669)', () => {
-  assert.match(index, /APP_RES_VERSION = 3674/);
+  assert.match(index, /APP_RES_VERSION = 3675/);
   assert.match(index, /const _cap = _shortLand \? 9 : 36/); // float hard cap
   assert.match(index, /merge loot\/gain\/text floats by kind/);
   assert.match(index, /_key === 'gold'/); assert.match(index, /_key === 'pickup'/);
@@ -2748,7 +2748,7 @@ test('aura filigree outer rune band (v3670)', () => {
 
 test('aura true redraw line-art, no solid disc (v3671)', () => {
   const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
-  assert.match(index, /APP_RES_VERSION = 3674/);
+  assert.match(index, /APP_RES_VERSION = 3675/);
   assert.match(fn, /true redraw as line-art/);
   assert.match(fn, /c\.shadowBlur = 0/); // bloom off: blur filled the gaps solid
   assert.doesNotMatch(fn, /createRadialGradient/); // no glow area fill
@@ -2770,7 +2770,7 @@ test('aura true redraw line-art, no solid disc (v3671)', () => {
 
 test('aura rune detail + soft glow, still line-art not solid (v3672)', () => {
   const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
-  assert.match(index, /APP_RES_VERSION = 3674/);
+  assert.match(index, /APP_RES_VERSION = 3675/);
   assert.match(fn, /v3672 enhanced rune detail \+ soft glow/);
   // double rune bands: thin companions counter-flowing against segmented arcs
   assert.match(fn, /double rune band inner companion, counter-flow/);
@@ -2815,7 +2815,7 @@ test('aura rune detail + soft glow, still line-art not solid (v3672)', () => {
 
 test('bright golden dense rune formation, radial glow, no solid disc (v3673)', () => {
   const fn = index.slice(index.indexOf('function drawAuraRing'), index.indexOf('function drawChibi4Dir'));
-  assert.match(index, /APP_RES_VERSION = 3674/);
+  assert.match(index, /APP_RES_VERSION = 3675/);
   assert.match(fn, /bright golden formation per the original reference direction/);
   assert.match(fn, /original runes, no copied assets/);
   // high-density rune bands
@@ -2849,7 +2849,7 @@ test('bright golden dense rune formation, radial glow, no solid disc (v3673)', (
 });
 
 test('126 skill signature FX profiles + skillId sync (v3674)', () => {
-  assert.match(index, /APP_RES_VERSION = 3674/);
+  assert.match(index, /APP_RES_VERSION = 3675/);
   const block = index.slice(index.indexOf('const SKILL_FX_PROFILES'), index.indexOf('function spawnSkillSignature'));
   const entries = [...block.matchAll(/^\s+([a-z0-9_]+):\['([a-z]+)','(#[0-9a-f]{6})',(\d+),(-?[\d.]+),(\d+),([\d.]+)\]/gm)];
   assert.equal(entries.length, 126); // 54 normal + 72 magic, none missing
@@ -2872,4 +2872,11 @@ test('126 skill signature FX profiles + skillId sync (v3674)', () => {
   const server = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(server, /skillId = kind === 'cast' && \/\^\[a-z0-9_\]\{1,24\}\$\//); // server whitelist
   assert.match(server, /playerAction', id, kind, color, emote, skillId/);
+});
+
+test('skill sigil visibility boost (v3675)', () => {
+  assert.match(index, /APP_RES_VERSION = 3675/);
+  assert.match(index, /r: 84 \* p\[5\]/);
+  assert.match(index, /life: 0\.95, maxLife: 0\.95/);
+  assert.match(index, /ctx\.shadowBlur = 9; \/\/ v3675 glow/);
 });
