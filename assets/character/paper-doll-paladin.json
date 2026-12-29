@@ -466,13 +466,13 @@
   "next": "stronger strand silhouette (wider tapered locks, fewer bigger shapes) + hand-painted style face/hair texture pass, same-scene A/B + QA dual pass before full 240"
  },
  "gpt240Trial": {
-  "version": 3717,
+  "version": 3718,
   "status": "trial-opt-in-qa",
   "inUse": "opt-in-only",
   "file": "male-paladin-atlas240-192.webp",
   "source": "GPT candidate pack v1 (240 frames, 192px cells, anchor 96,167, body ~136px)",
   "qa": "240/240 frames unique, 0 empty, 0 edge-touch; idle height 135-144, idle/walk bottom 168-171 vs anchor 167; identity vs 168: silver-blue hair incl. back, big star shield, blue cape (AB-1x/contact reviewed)",
-  "gate": "appearance-panel toggle or ?male240=1 (per-device localStorage, default off); male vanguard + equipped + default appearance only; unequipped/custom keep rig; female 168 unchanged; death frames wired when trial on; v3716 fix: toggle row moved from auction modal to appearance panel, trial flag parsed before look gate, silver-blue default hair allowed; v3717: explicit opt-in overrides hair colour (playtest char custom colour blocked trial), custom hair styles/unequipped keep rig",
+  "gate": "appearance-panel toggle or ?male240=1 (per-device localStorage, default off); male vanguard + equipped + default appearance only; unequipped/custom keep rig; female 168 unchanged; death frames wired when trial on; v3716 fix: toggle row moved from auction modal to appearance panel, trial flag parsed before look gate, silver-blue default hair allowed; v3717: explicit opt-in overrides hair colour (playtest char custom colour blocked trial), custom hair styles/unequipped keep rig; v3718: opt-in syncs via presence male240 (join/move -> publicState), remote viewers render wearer trial incl. death frames without enabling locally",
   "pending": "live QA dynamic gait/hit-frame/handset zoom/remote view (Xiaohei/GPT); not formal launch, no paper-doll layers"
  }
 }
