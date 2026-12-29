@@ -1145,6 +1145,7 @@ const STATIC_FILES = new Map([
   ['/icon-512.png', { file: 'icon-512.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
   ['/apple-touch-icon.png', { file: 'apple-touch-icon.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
   ['/vanguard-atlas.webp', { file: 'vanguard-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3460 atlas
+  ['/vanguard-atlas-240.webp', { file: 'vanguard-atlas-240.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3691 paladin 240-frame atlas
   ['/mage-atlas.webp', { file: 'mage-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3476 mage atlas
   ['/ranger-atlas.webp', { file: 'ranger-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3479 ranger atlas
   ['/cleric-atlas.webp', { file: 'cleric-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3482 cleric atlas
