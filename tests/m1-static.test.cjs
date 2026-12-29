@@ -3676,11 +3676,19 @@ test('passive talent entry reachable from magic book (v3721)', () => {
 });
 
 test('inventory HP/MP current/max unified with HUD (v3722)', () => {
-  assert.match(index, /APP_RES_VERSION = 3722/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   assert.match(index, /asgard-stat-k">HP<\/span><span class="asgard-stat-v">\$\{Math\.ceil\(player\.hp\)\}\/\$\{player\.maxHp\}/);
   assert.match(index, /asgard-stat-k">MP<\/span><span class="asgard-stat-v">\$\{Math\.ceil\(player\.mp\)\}\/\$\{player\.maxMp\}/);
   assert.doesNotMatch(index, /asgard-stat-v">\$\{player\.maxMp\}<\/span>/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3722);
-  assert.equal(cl.entries[0].version, 3722);
+  assert.ok(cl.latestVersion >= 3722);
+  assert.ok(cl.entries[0].version >= 3722);
+});
+
+test('no stray comment text in inventory stat column (v3723)', () => {
+  assert.match(index, /APP_RES_VERSION = 3723/);
+  assert.doesNotMatch(index, /current\/max same source as HUD/);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3723);
+  assert.equal(cl.entries[0].version, 3723);
 });
