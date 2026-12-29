@@ -317,8 +317,12 @@
   "note": "fixed 32deg ortho camera per direction, true render per direction (no flip/rotate), foot anchor cell (80,138)",
   "pipeline": "scripts/build-paladin-atlas240.py render <dirIdx...> + pack",
   "size": "4800x1280",
-  "status": "done",
-  "version": 3691
+  "status": "retained-not-in-use",
+  "version": 3691,
+  "inUse": false,
+  "rollbackVersion": 3697,
+  "inUseAtlas": "vanguard-atlas.webp (original 168, 3360x1280)",
+  "regressionNote": "v3697 independent comparison vs original 168 (S/N idle, S walk/attack): 240 lost pink twin-tail identity/face, shield small and flat, back has no hair (plain blue cape), cell bbox height 106-117px vs 168's 138px. Rolled back in game; asset, engine 240 layout and death wiring retained. Remake must match 168 identity and quality before re-enabling."
  },
  "baseModel": {
   "anchors": [

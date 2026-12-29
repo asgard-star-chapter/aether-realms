@@ -1,5 +1,5 @@
 {
-  "version": 3678,
+  "version": 3697,
   "cellPx": 160,
   "directions": [
     "s",
@@ -98,5 +98,5 @@
     "no duplicate frames",
     "original art only"
   ],
-  "currentAtlases": "9 classes at 168 (3360x1280, 168 unique cells each, verified 2026-12-29); 240 art pending Blender pipeline; 240 allocation idle4/walk8/attack6/hurt3/cast3/death6 (v3678)"
+  "currentAtlases": "9 classes in use at 168 (3360x1280, 168 unique cells each); paladin 240 atlas (vanguard-atlas-240.webp) retained but NOT in use since v3697 P0 art-regression rollback - remake must match original 168 identity/quality; engine 240 layout (idle4/walk8/attack6/hurt3/cast3/death6) kept and auto-applies to any 4800-wide atlas"
 }
