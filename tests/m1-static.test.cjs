@@ -3608,7 +3608,7 @@ test('trial toggle in appearance panel + gate fix (v3716)', () => {
 });
 
 test('trial opt-in overrides hair colour gate (v3717)', () => {
-  assert.match(index, /APP_RES_VERSION = 371\d/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   assert.match(index, /const _defaultLook = !_hairStyle \|\| _hairStyle === 'bow' \|\| _hairStyle === 'short';/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3717);
@@ -3631,11 +3631,34 @@ test('male240 trial opt-in syncs via presence (v3718)', () => {
 });
 
 test('character/stats panels re-render on back navigation (v3719)', () => {
-  assert.match(index, /APP_RES_VERSION = 3719/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3719
   assert.match(index, /\}, \(\) => openCharacterModal\(tab\)\); \/\/ v3719/);
   assert.match(index, /\}, \(\) => openStatsModal\(\)\); \/\/ v3719/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3719);
-  assert.equal(cl.entries[0].version, 3719);
+  assert.ok(cl.latestVersion >= 3719);
+  assert.ok(cl.entries[0].version >= 3719);
+});
+
+test('stateful parent panels re-render on back navigation (v3720)', () => {
+  assert.match(index, /APP_RES_VERSION = 3720/);
+  for (const re of [
+    /\}, \(\) => openPassiveModal\(\)\);/,
+    /\}, \(\) => openMagicBookModal\(tab\)\);/,
+    /\}, \(\) => openSettingsModal\(tab\)\);/,
+    /\}, \(\) => openQuestModal\(tab, page, sFilter\)\);/,
+    /\}, \(\) => openBestiaryModal\(filter\)\);/,
+    /\}, \(\) => openEnhanceModal\(\)\);/,
+    /\}, \(\) => openInventoryModal\(bagTab\)\);/,
+    /\}, \(\) => openPetModal\(\)\);/,
+    /\}, \(\) => openFaithModal\(\)\);/,
+    /\}, \(\) => openShopModal\(\)\);/,
+    /\}, \(\) => openSupportModal\(selectedCat\)\);/,
+    /\}, \(\) => openGuildModal\(true\)\);/,
+    /\}, \(\) => openGuideModal\(activeTab\)\);/,
+  ]) assert.match(index, re);
+  assert.equal((index.match(/\(\) => openAccountModal\(tab\)/g) || []).length, 2);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3720);
+  assert.equal(cl.entries[0].version, 3720);
   assert.equal(cl.entries[0].category, '錯誤修復');
 });
