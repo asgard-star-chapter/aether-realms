@@ -2714,7 +2714,11 @@ wss.on('connection', (ws) => {
       if (kind === 'death') { p.deadUntil = Date.now() + 3000; p.hpPct = 0; } // v3645 server remembers death for snapshots
       if (kind === 'revive') { p.deadUntil = 0; if (!(p.hpPct > 0)) p.hpPct = 60; } // v3645
       const skillId = kind === 'cast' && /^[a-z0-9_]{1,24}$/.test(msg.skillId || '') ? msg.skillId : ''; // v3674
-      broadcastRoom(p.roomKey, { type: 'playerAction', id, kind, color, emote, skillId }, id);
+      // v3711 cast target coords for remote VFX replay: finite + clamped to map bounds, cast only
+      const _clampT = v => Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(-20, Math.min(220, Math.round(Number(v) * 100) / 100)) : null;
+      const tx = kind === 'cast' ? _clampT(msg.tx) : null;
+      const ty = kind === 'cast' ? _clampT(msg.ty) : null;
+      broadcastRoom(p.roomKey, { type: 'playerAction', id, kind, color, emote, skillId, tx, ty }, id);
       return;
     }
     if (msg.type === 'presence') {
