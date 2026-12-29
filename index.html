@@ -4650,6 +4650,26 @@
         { t: 'lamp', gx: 12, gy: 5.5 }, { t: 'sacred_arch', gx: 12, gy: 2.2 }
       ],
       spawns: []
+    },
+    frostlamp: { // v3701 霜燈迴廊真副本（三段迴廊，階段由 setupFrostStage 動態生成）
+      id: 'frostlamp', name: '霜燈迴廊', sub: '三段迴廊・清怪開門',
+      size: 24, safe: false, tiledIso: true, hidden: true, reqLv: 1,
+      bgTop: '#2e4258', bgSide: '#1b2938',
+      tileA: '#5d7d94', tileB: '#517084', plazaA: '#8fb2c9', plazaB: '#7fa3ba',
+      plazaRect: { x0: 8, y0: 8, x1: 16, y1: 16 },
+      portals: [
+        { gx: 12, gy: 21.6, to: 'town', tx: 18, ty: 27.8, label: '離開霜燈迴廊', color: '#38bdf8', action: 'frostExit' }
+      ],
+      npcs: [],
+      props: [
+        { t: 'pine_snow', gx: 3.5, gy: 3.5 }, { t: 'pine_snow', gx: 20.5, gy: 3.5 },
+        { t: 'pine_snow', gx: 3.5, gy: 20.5 }, { t: 'pine_snow', gx: 20.5, gy: 20.5 },
+        { t: 'lamp', gx: 6, gy: 6 }, { t: 'lamp', gx: 18, gy: 6 },
+        { t: 'lamp', gx: 6, gy: 18 }, { t: 'lamp', gx: 18, gy: 18 },
+        { t: 'ice_crystal', gx: 12, gy: 5.5 }, { t: 'ruin_pillar', gx: 8, gy: 12 },
+        { t: 'ruin_pillar', gx: 16, gy: 12 }
+      ],
+      spawns: []
     }
   };
 
@@ -4978,7 +4998,8 @@
   let lastTime = 0, globalTime = 0, nextUid = 1, autoQuest = false, autoQuestTarget = null, portalCooldown = 0, portalHoldGuard = new Set();
   let selectedClassId = 'vanguard';
   let currentMapId = 'town';
-  let towerRun = null; // v3216 {floor,total,cleared} 試煉之塔進行中狀態
+  let towerRun = null;
+  let frostRun = null; // v3701 {stage,total,cleared} 霜燈迴廊進行中狀態 // v3216 {floor,total,cleared} 試煉之塔進行中狀態
   let camera = { x: 0, y: 0, shake: 0 };
   const WORLD_ZOOM = (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches) ? 1.14 : 1.05;
 
@@ -6620,8 +6641,9 @@
     currentMapId = mapId;
     if (typeof cancelPendingNpc === 'function') cancelPendingNpc(); // v3427 map change cancels NPC intent
     try { if (typeof stopWorldBossAuto === 'function') stopWorldBossAuto('換圖，世界王連續攻擊自動停止'); } catch (e) {} // v3518
-    try { if (!Array.isArray(player.visitedMaps)) player.visitedMaps = []; if (mapId !== 'tower' && !player.visitedMaps.includes(mapId)) player.visitedMaps.push(mapId); } catch (e) {} // v3164
+    try { if (!Array.isArray(player.visitedMaps)) player.visitedMaps = []; if (mapId !== 'tower' && mapId !== 'frostlamp' && !player.visitedMaps.includes(mapId)) player.visitedMaps.push(mapId); } catch (e) {} // v3164
     if (mapId !== 'tower') towerRun = null; // v3216 離開塔即結束本輪挑戰
+    if (mapId !== 'frostlamp') frostRun = null; // v3701 離開迴廊即結束本輪挑戰
     portalCooldown = 2.0;
     portalHoldGuard = new Set();
     if (Array.isArray(map.portals)) {
@@ -6636,6 +6658,7 @@
 
     map.spawns.forEach(s => { for (let i = 0; i < s.count; i++) spawnMonster(s.type, map); });
     if (mapId === 'tower' && towerRun) setupTowerFloor(towerRun.floor); // v3216 塔層怪物/主題/傳送圈
+    if (mapId === 'frostlamp' && frostRun) setupFrostStage(frostRun.stage); // v3701 迴廊階段怪物/傳送圈
     const _rec = getMapRecLv(map);
     if (_rec) {
       if (player.lv < _rec.min - 3) {
@@ -7124,7 +7147,7 @@
     }
 
     const map = MAPS[currentMapId];
-    if (map && !m._tower && !m._noRespawn) { // v3216 tower / v3649 temple boss: no local respawn, re-enter to refight
+    if (map && !m._tower && !m._frost && !m._noRespawn) { // v3216 tower / v3701 frostlamp / v3649 temple boss: no local respawn, re-enter to refight
       const tk = m.type;
       const delay = m.isBoss ? 4000 : 650;
       setTimeout(() => {
@@ -7139,6 +7162,12 @@
       const _hs = document.getElementById('hudMapSub');
       if (_hs) _hs.textContent = _left > 0 ? `本層剩餘魔物 ${_left} / ${towerRun.total}` : '本層已清空・走進金色傳送圈上樓';
       if (_left === 0) onTowerFloorClear();
+    }
+    if (m._frost && currentMapId === 'frostlamp' && frostRun && !frostRun.cleared) { // v3701 remaining counter
+      const _left = entities.filter(e => e._frost && e.hp > 0).length;
+      const _hs = document.getElementById('hudMapSub');
+      if (_hs) _hs.textContent = _left > 0 ? `第 ${frostRun.stage} 段剩餘魔物 ${_left} / ${frostRun.total}` : '本段已清空・走進金色傳送圈前進';
+      if (_left === 0) onFrostStageClear();
     }
     updateHud();
   }
@@ -8621,6 +8650,7 @@
       if (player.deadTimer <= 0) {
         player.hp = Math.round(player.maxHp * 0.6); player.mp = player.maxMp;
         if (currentMapId === 'tower') { toast(`🗼 試煉之塔挑戰結束（倒在第 ${towerRun ? towerRun.floor : '?'} 層），最高層紀錄已保存`, '#fca5a5'); towerRun = null; } // v3216
+        if (currentMapId === 'frostlamp') { toast(`🏮 霜燈迴廊挑戰結束（倒在第 ${frostRun ? frostRun.stage : '?'} 段）`, '#fca5a5'); frostRun = null; } // v3701
         changeMap('town', 8, 10.2);
         spawnFloat(player.gx, player.gy - 0.2, '復活啦! ✨', '#4ade80', 17);
         try { if (typeof sendPlayerAction === 'function') sendPlayerAction('revive'); } catch (e) {} // v3639
@@ -9071,6 +9101,16 @@
           if (p.action === 'towerUp' && towerRun) { // v3216 上樓
             towerRun.floor = Math.min(100, towerRun.floor + 1); towerRun.cleared = false;
             changeMap('tower', 12, 19.8); return;
+          }
+          if (p.action === 'frostNext' && frostRun) { // v3701 進入下一段迴廊
+            frostRun.stage = Math.min(3, frostRun.stage + 1); frostRun.cleared = false;
+            changeMap('frostlamp', 12, 19.8); return;
+          }
+          if (p.action === 'frostExit') { // v3701 離開迴廊回城
+            const _fs = frostRun ? frostRun.stage : 0; frostRun = null;
+            changeMap('town', 18, 21.2);
+            if (_fs) toast(`🏮 已離開霜燈迴廊（本輪抵達第 ${_fs} 段）`, '#7dd3fc');
+            return;
           }
           if (p.action === 'towerExit') { // v3216 離塔回城
             const _fl = towerRun ? towerRun.floor : 0; towerRun = null;
@@ -15416,6 +15456,68 @@
     if (!player.dungeon || player.dungeon.date !== today) player.dungeon = { date: today, used: 0, clears: player.dungeon?.clears || 0 };
     return player.dungeon;
   }
+  // v3701 霜燈迴廊真副本：三段迴廊真地圖＋真怪物，清段開北門，尾王通關獎勵同原 d1
+  const FROST_STAGES = [
+    { name: '霜燈前廊', mobs: ['iceslime', 'wolf'], n: 6, lv: 12, hp: 420, atk: 26, def: 8, exp: 160, gold: 90, faith: 6 },
+    { name: '冰晶長廊', mobs: ['wolf', 'icegolem'], n: 8, lv: 14, hp: 640, atk: 34, def: 12, exp: 230, gold: 130, faith: 9 },
+    { name: '霜燈祭壇', mobs: ['icegolem', 'wolf'], n: 3, lv: 16, hp: 820, atk: 42, def: 15, exp: 320, gold: 180, faith: 12,
+      boss: 'b_ymir', bossName: '霜燈守衛・伊米爾', bossHp: 5200, bossAtk: 58, bossDef: 20, bossExp: 2400, bossGold: 1200, bossFaith: 60 },
+  ];
+  function setupFrostStage(stage) { // v3701 進入/前進時生成該段場景與怪物
+    const map = MAPS.frostlamp, st = FROST_STAGES[Math.max(1, Math.min(3, stage)) - 1];
+    map.name = `霜燈迴廊・${st.name}`;
+    map.sub = `第 ${stage} / 3 段${st.boss ? '・守衛 BOSS' : ''}・清怪開門`;
+    map.portals = [{ gx: 12, gy: 21.6, to: 'town', tx: 18, ty: 27.8, label: '離開霜燈迴廊', color: '#38bdf8', action: 'frostExit' }];
+    entities = entities.filter(e => !e._frost);
+    const plan = [];
+    if (st.boss) plan.push({ type: st.boss, boss: true });
+    for (let i = 0; i < st.n; i++) plan.push({ type: st.mobs[i % st.mobs.length] });
+    plan.forEach((pl, i) => {
+      const m = spawnMonster(pl.type, map); if (!m) return;
+      m._frost = true; m._localOnly = true; // 單人副本：本地權威，不進共享房間
+      m.lv = st.lv;
+      if (pl.boss) { m.name = st.bossName; m.hp = m.maxHp = st.bossHp; m.atk = st.bossAtk; m.def = st.bossDef; m.exp = st.bossExp; m.gold = st.bossGold; m.faith = st.bossFaith; }
+      else { m.hp = m.maxHp = st.hp; m.atk = st.atk; m.def = st.def; m.exp = st.exp; m.gold = st.gold; m.faith = st.faith; }
+      const ang = (i / Math.max(1, plan.length)) * Math.PI * 2;
+      m.gx = m.homeX = pl.boss ? 12 : Math.max(3.5, Math.min(20.5, 12 + Math.cos(ang) * (4.5 + (i % 3) * 1.6)));
+      m.gy = m.homeY = pl.boss ? 8 : Math.max(3.5, Math.min(16.5, 10 + Math.sin(ang) * (3.5 + (i % 3) * 1.3)));
+    });
+    if (frostRun) { frostRun.stage = stage; frostRun.total = plan.length; frostRun.cleared = false; }
+    const hn = document.getElementById('hudMapName'), hs = document.getElementById('hudMapSub');
+    if (hn) hn.textContent = map.name; if (hs) hs.textContent = map.sub;
+    setTimeout(() => toast(st.boss
+      ? `🏮 ${st.name}：擊敗【${st.bossName}】與守衛全員即可通關`
+      : `🏮 ${st.name}（第 ${stage} / 3 段）：消滅 ${plan.length} 隻魔物後，北邊出現前進傳送圈`, '#fde047'), 350);
+  }
+  function onFrostStageClear() { // v3701 清段開門；第三段通關獎勵（同原 d1：2000G/80 信仰/碎片 ×2）
+    const stage = frostRun.stage;
+    frostRun.cleared = true;
+    if (stage >= 3) {
+      const dg = ensureDungeon(); dg.clears = (dg.clears || 0) + 1;
+      player.gold += 2000; player.faithPts += 80;
+      player.gemShards = (Number(player.gemShards) || 0) + 2;
+      MAPS.frostlamp.portals.push({ gx: 12, gy: 3.2, to: 'town', tx: 18, ty: 27.8, label: '🏆 通關・返回晨曦廣場', color: '#fde047', action: 'frostExit' });
+      try { AudioFX.levelUp(); } catch (e) {}
+      toast('🏆 霜燈迴廊通關！獎勵 +2,000G、+80 信仰、寶石碎片 ×2。走進北邊金色傳送圈回城', '#fde047');
+    } else {
+      MAPS.frostlamp.portals.push({ gx: 12, gy: 3.2, to: 'frostlamp', tx: 12, ty: 19.8, label: `⬆ 前往第 ${stage + 1} 段`, color: '#fde047', action: 'frostNext' });
+      try { AudioFX.levelUp(); } catch (e) {}
+      toast(`🏮 攻克第 ${stage} 段！走進北邊金色傳送圈前往第 ${stage + 1} 段（南邊藍圈離開）`, '#fde047');
+    }
+    if (autoHunt) player.moveTarget = { gx: 12, gy: 3.2 };
+    if (currentAccount) saveCurrentAccount(true);
+    updateHud();
+  }
+  function startFrostRun() { // v3701 消耗 1 次每日副本次數，進入真副本
+    const dg = ensureDungeon();
+    if (dg.used >= 2) { toast('🌀 今日星界副本次數已用完（台北午夜重置）', '#fca5a5'); return; }
+    dg.used++;
+    frostRun = { stage: 1, total: 0, cleared: false };
+    if (autoQuest) stopAutoQuest();
+    if (currentAccount) saveCurrentAccount(true);
+    closeModal();
+    changeMap('frostlamp', 12, 19.8);
+  }
   function openDungeonModal(resultText) {
     const dg = ensureDungeon(); const left = Math.max(0, 2 - dg.used);
     const d = getDerivedStats(); const power = Math.round(d.atk + d.def * 1.5 + d.maxHp * 0.05);
@@ -15425,6 +15527,9 @@
       { id:'d3', name:'蒼穹王座', need:8000, gold:24000, faith:700, shards:15 },
     ];
     const rows = tiers.map(t => {
+      if (t.id === 'd1') return `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🏮 ${t.name}（真副本）</div>
+        <div style="font-size:10px;color:#5c4228;">三段迴廊真地圖：清怪開北門、第三段守衛 BOSS【霜燈守衛・伊米爾】｜建議戰力 ${t.need.toLocaleString()}（你 ${power.toLocaleString()}）｜通關 +${t.gold.toLocaleString()}G / ${t.faith} 信仰 / 寶石碎片 ×${t.shards}，死亡或離開結束本輪</div></div>
+        <button data-dungeon="${t.id}" class="metal-btn" style="padding:6px 12px;font-size:11px;" ${left <= 0 ? 'disabled' : ''}>進入</button></div>`;
       const rate = Math.min(95, Math.max(15, Math.round(power / t.need * 55)));
       return `<div class="list-row"><div><div style="font-weight:800;color:#92400e;font-size:12px;">🌀 ${t.name}</div>
         <div style="font-size:10px;color:#5c4228;">建議戰力 ${t.need.toLocaleString()}（你 ${power.toLocaleString()}，通關率約 ${rate}%）｜通關 +${t.gold.toLocaleString()}G / ${t.faith} 信仰 / 寶石碎片 ×${t.shards}</div></div>
@@ -15435,6 +15540,7 @@
       body.querySelectorAll('[data-dungeon]').forEach(btn => btn.addEventListener('click', () => {
         const ee = ensureDungeon(); if (ee.used >= 2) return;
         const t = tiers.find(x => x.id === btn.dataset.dungeon); if (!t) return;
+        if (t.id === 'd1') { startFrostRun(); return; } // v3701 霜燈迴廊真副本
         ee.used++;
         const dd = getDerivedStats(); const pw = dd.atk + dd.def * 1.5 + dd.maxHp * 0.05;
         const rate = Math.min(0.95, Math.max(0.15, pw / t.need * 0.55));
@@ -23657,7 +23763,7 @@ async function economyPreSave() {
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3700; // v3700 hi-res collision masks for yggdrasil + meadow (map template expansion) // v3699 PK toggle exposed in More menu (toolbar-row is display:none) // v3698 opt-in wild PK (both sides enable, safe maps + party protected, server-validated) // v3697 paladin art rollback to original 168 atlas (240 retained, not in use) // v3696 hit-feel perceptibility bump (playtest: v3695 recoil too subtle to see) // v3695 hit feel: directional flinch recoil, normal-hit impact + micro hit-stop, kill confirm, layered hit audio // v3694 vfx sheet visual hold + saturation boost // v3693 vfx sheets larger + normal blending + preload (playtest: arcs too faint/small) // v3692 three-class six-skill VFX sheets integrated (cleave/whirl/bolt/frost/multi/trap, ground iso projection, projectile flight, power-saver registry degrade) // v3691 paladin 240-frame atlas wired (Blender paper-doll render, death frames live) // v3690 portal beam softened // v3689 guardian faith formation + fx lifetime caps + landscape declutter threshold // v3688 changelog fixes: spec categories, range-version sort, settings tag beside list tab, GM draft/preview/pin, public sanitize // v3687 paladin attack/hurt/cast/death keyframe animation (six actions 30f/direction, render proof, manifest; 240 atlas pack pending) // v3686 paladin idle/walk keyframe animation (20-bone rig, render proof, manifest) // v3685 paladin paper-doll equipment layers (armor/helm/cape/weapon/shield, Blender pipeline + manifest) // v3684 changelog panel load-loop fix + title unread dot loader // v3683 player changelog system (changelog.json + categories/search + unread dot + login/settings entry + GM announcements) // v3682 pet adopt toast/save fix when roster full // v3681 pet deployment switch P0: full roster replace-in-place, atomic swap, anti double-click, server-validated broadcast // v3678 P0 integration baseline + 240-frame allocation corrected to spec (idle4/walk8/attack6/hurt3/cast3/death6) with 168 fallback + layered golden hexagram formation // v3673 bright golden dense rune formation, radial glow, original runes // v3672 aura rune detail + soft glow, still line-art // v3671 aura true redraw line-art no fill no bloom // v3670 aura filigree outer rune band // v3669 phone-landscape HUD hard throttle round 4 // v3668 phone-landscape HUD declutter round 3 // v3667 aura white-block fix + readable hexagram // v3666 very-short landscape HUD + toast/damage merge fixes // v3665 grand counter-rotating hexagram ground aura // v3664 important-event immediate cloud save + disconnect/freeze/online flush // v3663 readable night all maps + monster nameplate declutter + float size fix // v3662 landscape HUD declutter + damage number merge // v3661 salvage legend confirm in-game modal // v3660 bulk salvage rarity checkboxes (rare/legend opt-in, locked excluded) // v3659 waypoint string-pulling + replan budget + locked-portal toast cooldown // v3658 portal intent radius 1.2 + town A* budget 6000 // v3657 north planters solid + dest-aware portal avoidance + portal label aligned + merchant west of fountain // v3654-v3656 town hi-res collision mask 320x180 + air-wall circles removed + radius sampling/fine A* // v3651-v3653 boss summon guards local authority + empty snapshot ghost clear + world boss kill settlement test // v3636-v3644 cast visibility + hurt/death sync + art batch 10 // v3633-v3635 roster merge-protect same-account alts // // v3630-v3632 server-authoritative appearance sync + vanguard art bible/manifest // // v3627-v3629 session claim race self-kick fix // v3621-v3626 immutable characterId + dual-key session + WS roster gate // v3618-v3620 remote player nameplate pill // v3615-v3617 economy idempotency + monster nameplate pill // v3612-v3614 roster session gate anti-bypass // v3609-v3611 concept-scale aura formation // v3606-v3608 starter weapon one-time grant + npc marker/monster hurt ring // v3603-v3605 aura five-color server gate + grandfather retained + power-saver lite degrade // v3600-v3602 bard SE cast climax frame distinct (168 unique) + 80-client mixed load verified // v3597-v3599 unique character session anti double-open // v3591-v3596 art polish epic/mythic frames + monster hp bar // v3588-v3590 big rotating aura + diamond cumulative unlocks + patron title // v3587 deep blue night // v3586 stronger night // v3585 weather overlay above world // v3579-v3584 art polish ambience/rarity/ui/crit // v3576-v3578 art polish telegraph/projectile/pet ring // v3573-v3575 art polish monster ring/loot beam/npc ring // v3570-v3572 premium rotating aura ring // v3567-v3569 GM device ban + login throttle // v3558-v3566 menu moves2 + monthly title // v3554-v3556 guardian tiers + zodiac pass // v3549-v3553 menu moves pet/gear/system/guild/playground // v3546-v3548 economy rules // v3543-v3545 novice protection // v3540-v3542 lancer/berserker/bard/druid cast frames 168 (9/9) // v3537-v3539 ranger/cleric/assassin cast frames 168 (5/9) // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3701; // v3701 frostlamp corridor real dungeon (3 stages + boss, d1 simulated tier replaced) // v3700 hi-res collision masks for yggdrasil + meadow (map template expansion) // v3699 PK toggle exposed in More menu (toolbar-row is display:none) // v3698 opt-in wild PK (both sides enable, safe maps + party protected, server-validated) // v3697 paladin art rollback to original 168 atlas (240 retained, not in use) // v3696 hit-feel perceptibility bump (playtest: v3695 recoil too subtle to see) // v3695 hit feel: directional flinch recoil, normal-hit impact + micro hit-stop, kill confirm, layered hit audio // v3694 vfx sheet visual hold + saturation boost // v3693 vfx sheets larger + normal blending + preload (playtest: arcs too faint/small) // v3692 three-class six-skill VFX sheets integrated (cleave/whirl/bolt/frost/multi/trap, ground iso projection, projectile flight, power-saver registry degrade) // v3691 paladin 240-frame atlas wired (Blender paper-doll render, death frames live) // v3690 portal beam softened // v3689 guardian faith formation + fx lifetime caps + landscape declutter threshold // v3688 changelog fixes: spec categories, range-version sort, settings tag beside list tab, GM draft/preview/pin, public sanitize // v3687 paladin attack/hurt/cast/death keyframe animation (six actions 30f/direction, render proof, manifest; 240 atlas pack pending) // v3686 paladin idle/walk keyframe animation (20-bone rig, render proof, manifest) // v3685 paladin paper-doll equipment layers (armor/helm/cape/weapon/shield, Blender pipeline + manifest) // v3684 changelog panel load-loop fix + title unread dot loader // v3683 player changelog system (changelog.json + categories/search + unread dot + login/settings entry + GM announcements) // v3682 pet adopt toast/save fix when roster full // v3681 pet deployment switch P0: full roster replace-in-place, atomic swap, anti double-click, server-validated broadcast // v3678 P0 integration baseline + 240-frame allocation corrected to spec (idle4/walk8/attack6/hurt3/cast3/death6) with 168 fallback + layered golden hexagram formation // v3673 bright golden dense rune formation, radial glow, original runes // v3672 aura rune detail + soft glow, still line-art // v3671 aura true redraw line-art no fill no bloom // v3670 aura filigree outer rune band // v3669 phone-landscape HUD hard throttle round 4 // v3668 phone-landscape HUD declutter round 3 // v3667 aura white-block fix + readable hexagram // v3666 very-short landscape HUD + toast/damage merge fixes // v3665 grand counter-rotating hexagram ground aura // v3664 important-event immediate cloud save + disconnect/freeze/online flush // v3663 readable night all maps + monster nameplate declutter + float size fix // v3662 landscape HUD declutter + damage number merge // v3661 salvage legend confirm in-game modal // v3660 bulk salvage rarity checkboxes (rare/legend opt-in, locked excluded) // v3659 waypoint string-pulling + replan budget + locked-portal toast cooldown // v3658 portal intent radius 1.2 + town A* budget 6000 // v3657 north planters solid + dest-aware portal avoidance + portal label aligned + merchant west of fountain // v3654-v3656 town hi-res collision mask 320x180 + air-wall circles removed + radius sampling/fine A* // v3651-v3653 boss summon guards local authority + empty snapshot ghost clear + world boss kill settlement test // v3636-v3644 cast visibility + hurt/death sync + art batch 10 // v3633-v3635 roster merge-protect same-account alts // // v3630-v3632 server-authoritative appearance sync + vanguard art bible/manifest // // v3627-v3629 session claim race self-kick fix // v3621-v3626 immutable characterId + dual-key session + WS roster gate // v3618-v3620 remote player nameplate pill // v3615-v3617 economy idempotency + monster nameplate pill // v3612-v3614 roster session gate anti-bypass // v3609-v3611 concept-scale aura formation // v3606-v3608 starter weapon one-time grant + npc marker/monster hurt ring // v3603-v3605 aura five-color server gate + grandfather retained + power-saver lite degrade // v3600-v3602 bard SE cast climax frame distinct (168 unique) + 80-client mixed load verified // v3597-v3599 unique character session anti double-open // v3591-v3596 art polish epic/mythic frames + monster hp bar // v3588-v3590 big rotating aura + diamond cumulative unlocks + patron title // v3587 deep blue night // v3586 stronger night // v3585 weather overlay above world // v3579-v3584 art polish ambience/rarity/ui/crit // v3576-v3578 art polish telegraph/projectile/pet ring // v3573-v3575 art polish monster ring/loot beam/npc ring // v3570-v3572 premium rotating aura ring // v3567-v3569 GM device ban + login throttle // v3558-v3566 menu moves2 + monthly title // v3554-v3556 guardian tiers + zodiac pass // v3549-v3553 menu moves pet/gear/system/guild/playground // v3546-v3548 economy rules // v3543-v3545 novice protection // v3540-v3542 lancer/berserker/bard/druid cast frames 168 (9/9) // v3537-v3539 ranger/cleric/assassin cast frames 168 (5/9) // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
