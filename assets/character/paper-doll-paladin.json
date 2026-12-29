@@ -455,5 +455,14 @@
   "layerSheet": "paladin-paperdoll-layers.png (1536x608, base / +armor+cape / +helm / +sword+shield)",
   "visuallyChecked": "2026-12-29: character readable in all 8 directions, equipment in correct positions, layers toggle independently"
  },
- "version": 3687
+ "version": 3707,
+ "maleSlice": {
+  "version": 3707,
+  "status": "proof-not-in-use",
+  "inUse": false,
+  "script": "scripts/build-paladin-male-slice.py",
+  "proof": "paladin-male-slice-v3707.png (S/E/N/SE idle+walk, 8 frames unique, no crop; A/B vs 168 female + old 240)",
+  "qa": "identity direction pass (silver-blue hair, amber eyes, wing circlet, fur collar, big star tower shield, back hair); face/hair-strand detail below 168 threshold; NOT enabled - female keeps 168 atlas, male keeps rig (v3706 routing)",
+  "next": "sculpted layered hair strands, face texture/bigger eyes, armor ornament/material layers; same-scene A/B + QA dual pass before full 240"
+ }
 }
