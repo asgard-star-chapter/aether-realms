@@ -1145,6 +1145,12 @@ const STATIC_FILES = new Map([
   ['/icon-512.png', { file: 'icon-512.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
   ['/apple-touch-icon.png', { file: 'apple-touch-icon.png', type: 'image/png', cache: 'public, max-age=604800, stale-while-revalidate=86400' }],
   ['/vanguard-atlas.webp', { file: 'vanguard-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3460 atlas
+  ['/vfx-vanguard-cleave.webp', { file: 'vfx-vanguard-cleave.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3692 skill VFX sheet
+  ['/vfx-vanguard-whirl.webp', { file: 'vfx-vanguard-whirl.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3692 skill VFX sheet
+  ['/vfx-mage-bolt.webp', { file: 'vfx-mage-bolt.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3692 skill VFX sheet
+  ['/vfx-mage-frost.webp', { file: 'vfx-mage-frost.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3692 skill VFX sheet
+  ['/vfx-ranger-multi.webp', { file: 'vfx-ranger-multi.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3692 skill VFX sheet
+  ['/vfx-ranger-trap.webp', { file: 'vfx-ranger-trap.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3692 skill VFX sheet
   ['/vanguard-atlas-240.webp', { file: 'vanguard-atlas-240.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3691 paladin 240-frame atlas
   ['/mage-atlas.webp', { file: 'mage-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3476 mage atlas
   ['/ranger-atlas.webp', { file: 'ranger-atlas.webp', type: 'image/webp', cache: 'public, max-age=604800, stale-while-revalidate=86400' }], // v3479 ranger atlas

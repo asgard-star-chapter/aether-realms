@@ -7442,14 +7442,47 @@
       motif: p[0], color: p[1], spokes: p[2], spin: p[3], rings: p[4], scale: p[5],
       quality: { high: r.layers.length, medium: Math.min(2, r.layers.length), low: 1 } };
   }
-  function spawnSkillSignature(skillId, gx, gy, scaleMul) {
+  // v3692 three-class six-skill original VFX sheets (v1.1 packs, packed by
+  // scripts/pack-vfx-sheets.py; rows windup/release/impact/dissipate, 8 cols).
+  // Ground sheets are true circles: iso squash applied here, never pre-squashed.
+  // powerSaver falls back to the registry sigil (low quality degrade).
+  const VFX_SHEETS = {
+    cleave: { src: 'vfx-vanguard-cleave.webp?v=3692', cell: 384, space: 'ground_facing', phases: [5, 8, 7, 8], size: 310 },
+    whirl:  { src: 'vfx-vanguard-whirl.webp?v=3692',  cell: 384, space: 'ground_center', phases: [5, 8, 7, 8], size: 330 },
+    bolt:   { src: 'vfx-mage-bolt.webp?v=3692',       cell: 320, space: 'screen_facing', phases: [5, 8, 7, 8], size: 200 },
+    frost:  { src: 'vfx-mage-frost.webp?v=3692',      cell: 384, space: 'ground_center', phases: [5, 8, 7, 8], size: 310 },
+    multi:  { src: 'vfx-ranger-multi.webp?v=3692',    cell: 320, space: 'screen_facing', phases: [5, 8, 7, 8], size: 215 },
+    trap:   { src: 'vfx-ranger-trap.webp?v=3692',     cell: 384, space: 'ground_center', phases: [4, 7, 6, 6], size: 310 },
+  };
+  const _vfxSheetImgs = {};
+  function vfxSheetImg(skillId) {
+    const def = VFX_SHEETS[skillId]; if (!def) return null;
+    let rec = _vfxSheetImgs[skillId];
+    if (!rec) { rec = _vfxSheetImgs[skillId] = { img: new Image(), ok: false };
+      rec.img.onload = () => { rec.ok = true; }; rec.img.src = def.src; }
+    return rec.ok ? rec.img : null;
+  }
+  function spawnVfxSheet(skillId, gx, gy, duration, opts) {
+    const def = VFX_SHEETS[skillId];
+    if (!def || player.powerSaver) return false; // low quality: registry degrade
+    vfxSheetImg(skillId); // lazy preload; first cast may show registry layers only
+    const pos = gridToIso(gx, gy);
+    const from = (opts && opts.fromGx != null) ? gridToIso(opts.fromGx, opts.fromGy) : pos;
+    effects.push({ kind: 'vfxsheet', skillId, x: pos.x, y: pos.y - 6,
+      fx: from.x, fy: from.y - 34, angle: (opts && opts.angle) || 0,
+      life: duration, maxLife: duration });
+    return true;
+  }
+  function spawnSkillSignature(skillId, gx, gy, scaleMul, opts) {
     const e = skillVfxEntry(skillId);
     if (!e || player.hideSkillFx) return;
     const pos = gridToIso(gx, gy);
     const baseR = 84 * e.scale * (scaleMul || 1) * (player.powerSaver ? 0.8 : 1);
     const layerCount = player.powerSaver ? e.quality.low : e.quality.high; // v3679 quality tiers
+    const _sheet = spawnVfxSheet(skillId, gx, gy, e.duration, opts); // v3692
     e.layers.slice(0, layerCount).forEach((layer, li) => {
-      if (layer === 'sigil') {
+      if (layer === 'sigil' && _sheet) { /* v3692 sheet replaces generic sigil */
+      } else if (layer === 'sigil') {
         effects.push({ kind: 'sigil', x: pos.x, y: pos.y - 4, motif: e.motif, color: e.color,
           spokes: e.spokes, spin: e.spin, rings: e.rings, r: baseR * (e.representative ? 1.18 : 1),
           life: e.duration, maxLife: e.duration });
@@ -7487,8 +7520,12 @@
     const pIso = gridToIso(player.gx, player.gy);
     const tIso = t ? gridToIso(t.gx, t.gy) : pIso;
     const _vfx = skillVfxEntry(sk.id); // v3680 anchor: self/area at caster, target at target
-    spawnSkillSignature(sk.id, (_vfx && _vfx.anchor !== 'target') || !t ? player.gx : t.gx,
-      (_vfx && _vfx.anchor !== 'target') || !t ? player.gy : t.gy, 1);
+    const _selfAnchor = sk.id === 'cleave' || sk.id === 'whirl'; // v3692 cleave arc at caster, follows facing
+    const _ang = t ? Math.atan2(tIso.y - pIso.y, tIso.x - pIso.x)
+      : { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[player.facing] || 0;
+    spawnSkillSignature(sk.id, _selfAnchor || (_vfx && _vfx.anchor !== 'target') || !t ? player.gx : t.gx,
+      _selfAnchor || (_vfx && _vfx.anchor !== 'target') || !t ? player.gy : t.gy, 1,
+      { angle: _ang, fromGx: player.gx, fromGy: player.gy }); // v3692
 
     switch (sk.id) {
       case 'cleave': { // v3351 true frontal fan (140deg, range 2.5), not a circle
@@ -12131,6 +12168,30 @@
         }
         ctx.fillStyle = 'rgba(239,68,68,0.5)'; ctx.beginPath(); ctx.ellipse(0, 0, rx * (1 - ratio), ry * (1 - ratio), 0, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
+      } else if (ef.kind === 'vfxsheet') { // v3692 packed frame sheet
+        const def = VFX_SHEETS[ef.skillId], im = def && vfxSheetImg(ef.skillId);
+        if (im) {
+          const total = def.phases[0] + def.phases[1] + def.phases[2] + def.phases[3];
+          let fi = Math.min(total - 1, Math.floor((1 - ratio) * total));
+          if (window.innerWidth < 700) fi -= fi % 2; // medium quality: skip frames
+          let row = 0; while (fi >= def.phases[row]) { fi -= def.phases[row]; row++; }
+          const ground = def.space !== 'screen_facing' && row !== 2; // impact row is screen-space
+          let cx = ef.x, cy = ef.y;
+          if (def.space === 'screen_facing') { // projectile: windup at caster, release flies, impact at target
+            const wEnd = def.phases[0] / total, rEnd = (def.phases[0] + def.phases[1]) / total, p = 1 - ratio;
+            const k = p <= wEnd ? 0 : p >= rEnd ? 1 : (p - wEnd) / (rEnd - wEnd);
+            cx = ef.fx + (ef.x - ef.fx) * k; cy = ef.fy + ((ef.y - 26) - ef.fy) * k;
+          }
+          ctx.save(); ctx.translate(cx, cy);
+          if (def.space === 'ground_facing' && ground) { ctx.scale(1, 0.5); ctx.rotate(ef.angle); }
+          else if (ground) ctx.scale(1, 0.5); // 84:42 iso projection of true-circle art
+          else if (def.space === 'screen_facing') ctx.rotate(ef.angle);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = Math.min(1, ratio * 2.2);
+          const dw = def.size, dh = ground ? def.size : def.size;
+          ctx.drawImage(im, fi * def.cell, row * def.cell, def.cell, def.cell, -dw / 2, -dh / 2, dw, dh);
+          ctx.restore();
+        }
       } else if (ef.kind === 'sigil') { // v3674 per-skill signature ground sigil
         const _prog = 1 - ratio, _R = ef.r * (0.55 + _prog * 0.5);
         ctx.save(); ctx.translate(ef.x, ef.y);
@@ -21311,7 +21372,7 @@ async function economyPreSave() {
         } else if (msg.type === 'playerAction') {
           const rp = remotePlayers.get(msg.id);
           if (rp) {
-            if (msg.kind === 'cast') { rp.castAnim = 0.78; rp.castColor = msg.color || '#f5d68a'; if (msg.skillId) { try { spawnSkillSignature(msg.skillId, rp.gx, rp.gy, 1); } catch (e) {} } } // v3636+v3674
+            if (msg.kind === 'cast') { rp.castAnim = 0.78; rp.castColor = msg.color || '#f5d68a'; if (msg.skillId) { try { spawnSkillSignature(msg.skillId, rp.gx, rp.gy, 1, { angle: { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[rp.facing] || 0, fromGx: rp.gx, fromGy: rp.gy }); } catch (e) {} } } // v3636+v3674+v3692 remote sheet
             else if (msg.kind === 'emote') { rp.emote = msg.emote || '😄'; rp.emoteTimer = 3.2; rp.castAnim = 0.32; } // v3376
             else if (msg.kind === 'hurt') { rp.hurtAnim = 0.28; } // v3638 remote hurt pose
             else if (msg.kind === 'death') { rp.deadTimer = 2.4; rp.hpPct = 0; rp.castAnim = 0; rp.swingAnim = 0; } // v3639
@@ -23496,7 +23557,7 @@ async function economyPreSave() {
 
 <script>
 (function() {
-  const APP_RES_VERSION = 3691; // v3691 paladin 240-frame atlas wired (Blender paper-doll render, death frames live) // v3690 portal beam softened // v3689 guardian faith formation + fx lifetime caps + landscape declutter threshold // v3688 changelog fixes: spec categories, range-version sort, settings tag beside list tab, GM draft/preview/pin, public sanitize // v3687 paladin attack/hurt/cast/death keyframe animation (six actions 30f/direction, render proof, manifest; 240 atlas pack pending) // v3686 paladin idle/walk keyframe animation (20-bone rig, render proof, manifest) // v3685 paladin paper-doll equipment layers (armor/helm/cape/weapon/shield, Blender pipeline + manifest) // v3684 changelog panel load-loop fix + title unread dot loader // v3683 player changelog system (changelog.json + categories/search + unread dot + login/settings entry + GM announcements) // v3682 pet adopt toast/save fix when roster full // v3681 pet deployment switch P0: full roster replace-in-place, atomic swap, anti double-click, server-validated broadcast // v3678 P0 integration baseline + 240-frame allocation corrected to spec (idle4/walk8/attack6/hurt3/cast3/death6) with 168 fallback + layered golden hexagram formation // v3673 bright golden dense rune formation, radial glow, original runes // v3672 aura rune detail + soft glow, still line-art // v3671 aura true redraw line-art no fill no bloom // v3670 aura filigree outer rune band // v3669 phone-landscape HUD hard throttle round 4 // v3668 phone-landscape HUD declutter round 3 // v3667 aura white-block fix + readable hexagram // v3666 very-short landscape HUD + toast/damage merge fixes // v3665 grand counter-rotating hexagram ground aura // v3664 important-event immediate cloud save + disconnect/freeze/online flush // v3663 readable night all maps + monster nameplate declutter + float size fix // v3662 landscape HUD declutter + damage number merge // v3661 salvage legend confirm in-game modal // v3660 bulk salvage rarity checkboxes (rare/legend opt-in, locked excluded) // v3659 waypoint string-pulling + replan budget + locked-portal toast cooldown // v3658 portal intent radius 1.2 + town A* budget 6000 // v3657 north planters solid + dest-aware portal avoidance + portal label aligned + merchant west of fountain // v3654-v3656 town hi-res collision mask 320x180 + air-wall circles removed + radius sampling/fine A* // v3651-v3653 boss summon guards local authority + empty snapshot ghost clear + world boss kill settlement test // v3636-v3644 cast visibility + hurt/death sync + art batch 10 // v3633-v3635 roster merge-protect same-account alts // // v3630-v3632 server-authoritative appearance sync + vanguard art bible/manifest // // v3627-v3629 session claim race self-kick fix // v3621-v3626 immutable characterId + dual-key session + WS roster gate // v3618-v3620 remote player nameplate pill // v3615-v3617 economy idempotency + monster nameplate pill // v3612-v3614 roster session gate anti-bypass // v3609-v3611 concept-scale aura formation // v3606-v3608 starter weapon one-time grant + npc marker/monster hurt ring // v3603-v3605 aura five-color server gate + grandfather retained + power-saver lite degrade // v3600-v3602 bard SE cast climax frame distinct (168 unique) + 80-client mixed load verified // v3597-v3599 unique character session anti double-open // v3591-v3596 art polish epic/mythic frames + monster hp bar // v3588-v3590 big rotating aura + diamond cumulative unlocks + patron title // v3587 deep blue night // v3586 stronger night // v3585 weather overlay above world // v3579-v3584 art polish ambience/rarity/ui/crit // v3576-v3578 art polish telegraph/projectile/pet ring // v3573-v3575 art polish monster ring/loot beam/npc ring // v3570-v3572 premium rotating aura ring // v3567-v3569 GM device ban + login throttle // v3558-v3566 menu moves2 + monthly title // v3554-v3556 guardian tiers + zodiac pass // v3549-v3553 menu moves pet/gear/system/guild/playground // v3546-v3548 economy rules // v3543-v3545 novice protection // v3540-v3542 lancer/berserker/bard/druid cast frames 168 (9/9) // v3537-v3539 ranger/cleric/assassin cast frames 168 (5/9) // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
+  const APP_RES_VERSION = 3692; // v3692 three-class six-skill VFX sheets integrated (cleave/whirl/bolt/frost/multi/trap, ground iso projection, projectile flight, power-saver registry degrade) // v3691 paladin 240-frame atlas wired (Blender paper-doll render, death frames live) // v3690 portal beam softened // v3689 guardian faith formation + fx lifetime caps + landscape declutter threshold // v3688 changelog fixes: spec categories, range-version sort, settings tag beside list tab, GM draft/preview/pin, public sanitize // v3687 paladin attack/hurt/cast/death keyframe animation (six actions 30f/direction, render proof, manifest; 240 atlas pack pending) // v3686 paladin idle/walk keyframe animation (20-bone rig, render proof, manifest) // v3685 paladin paper-doll equipment layers (armor/helm/cape/weapon/shield, Blender pipeline + manifest) // v3684 changelog panel load-loop fix + title unread dot loader // v3683 player changelog system (changelog.json + categories/search + unread dot + login/settings entry + GM announcements) // v3682 pet adopt toast/save fix when roster full // v3681 pet deployment switch P0: full roster replace-in-place, atomic swap, anti double-click, server-validated broadcast // v3678 P0 integration baseline + 240-frame allocation corrected to spec (idle4/walk8/attack6/hurt3/cast3/death6) with 168 fallback + layered golden hexagram formation // v3673 bright golden dense rune formation, radial glow, original runes // v3672 aura rune detail + soft glow, still line-art // v3671 aura true redraw line-art no fill no bloom // v3670 aura filigree outer rune band // v3669 phone-landscape HUD hard throttle round 4 // v3668 phone-landscape HUD declutter round 3 // v3667 aura white-block fix + readable hexagram // v3666 very-short landscape HUD + toast/damage merge fixes // v3665 grand counter-rotating hexagram ground aura // v3664 important-event immediate cloud save + disconnect/freeze/online flush // v3663 readable night all maps + monster nameplate declutter + float size fix // v3662 landscape HUD declutter + damage number merge // v3661 salvage legend confirm in-game modal // v3660 bulk salvage rarity checkboxes (rare/legend opt-in, locked excluded) // v3659 waypoint string-pulling + replan budget + locked-portal toast cooldown // v3658 portal intent radius 1.2 + town A* budget 6000 // v3657 north planters solid + dest-aware portal avoidance + portal label aligned + merchant west of fountain // v3654-v3656 town hi-res collision mask 320x180 + air-wall circles removed + radius sampling/fine A* // v3651-v3653 boss summon guards local authority + empty snapshot ghost clear + world boss kill settlement test // v3636-v3644 cast visibility + hurt/death sync + art batch 10 // v3633-v3635 roster merge-protect same-account alts // // v3630-v3632 server-authoritative appearance sync + vanguard art bible/manifest // // v3627-v3629 session claim race self-kick fix // v3621-v3626 immutable characterId + dual-key session + WS roster gate // v3618-v3620 remote player nameplate pill // v3615-v3617 economy idempotency + monster nameplate pill // v3612-v3614 roster session gate anti-bypass // v3609-v3611 concept-scale aura formation // v3606-v3608 starter weapon one-time grant + npc marker/monster hurt ring // v3603-v3605 aura five-color server gate + grandfather retained + power-saver lite degrade // v3600-v3602 bard SE cast climax frame distinct (168 unique) + 80-client mixed load verified // v3597-v3599 unique character session anti double-open // v3591-v3596 art polish epic/mythic frames + monster hp bar // v3588-v3590 big rotating aura + diamond cumulative unlocks + patron title // v3587 deep blue night // v3586 stronger night // v3585 weather overlay above world // v3579-v3584 art polish ambience/rarity/ui/crit // v3576-v3578 art polish telegraph/projectile/pet ring // v3573-v3575 art polish monster ring/loot beam/npc ring // v3570-v3572 premium rotating aura ring // v3567-v3569 GM device ban + login throttle // v3558-v3566 menu moves2 + monthly title // v3554-v3556 guardian tiers + zodiac pass // v3549-v3553 menu moves pet/gear/system/guild/playground // v3546-v3548 economy rules // v3543-v3545 novice protection // v3540-v3542 lancer/berserker/bard/druid cast frames 168 (9/9) // v3537-v3539 ranger/cleric/assassin cast frames 168 (5/9) // v3522-v3524 GM anomaly scan // v3519-v3521 GM IP ban/trade ledger/forced update // v3518 world boss continuous attack toggle // v3517 report inline feedback // v3516 toast body-level // v3515 toast above modal + admin title // v3512-v3514 GM maintenance mode/chat filter/report tickets // v3509-v3511 GM pet/AI limits, diamond AI, restart schedule // v3506-v3508 GM global rates // v3503-v3505 GM snapshot restore/audit csv // v3502 druid atlas 9/9 // v3501 bard atlas // v3500 berserker atlas // v3497-v3499 gift codes // v3496 lancer atlas // v3493-v3495 GM roles/analytics/delete // v3489-v3492 GM backend batch2 // v3484 // v3481 // v3478 // v3475 // v3472 // v3469 // v3466 // v3463 // v3459 // v3456 // v3442 // v3401 // v3398 // v3395 // v3392 // v3389 // v3280 // v3193 // v3190 // v3186 // v3180 // v3174 // v3168 // v3162 // v3156 // v3150 // v3144 // v3138 // v3132 // v3126 // v3120 // v3114 // v3108 // v3102 // v3101 // v3100 // v3099 // v3098 // v3097 // 每次發佈新版時遞增（與 version.json 保持一致）
   const VERSION_KEY = 'ar_res_version';
 
   function fmtMB(bytes) {
