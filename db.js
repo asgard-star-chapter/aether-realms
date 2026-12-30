@@ -274,7 +274,11 @@ function normalizeServerOps(input) { // v3509 GM ops: pet/AI limits, diamond AI 
 // v3737 GM monster difficulty (AETHER-GM-MONSTER-DIFFICULTY-001): per-stat
 // HP/ATK/DEF multipliers from presets only, scoped global/map/type/single mob.
 // Priority mob > type > map > global, override (never stacked). Default x1.
-const MOB_DIFFICULTY_PRESETS = [1, 1.5, 2, 3, 5];
+// v3740 GM shortcut presets changed to x1/10/20/30/40/50 (default x1 unchanged).
+const MOB_DIFFICULTY_PRESETS = [1, 10, 20, 30, 40, 50];
+// Legacy stored values are preserved on non-strict load so an existing GM
+// setting is never silently reset; strict writes accept new presets only.
+const MOB_DIFFICULTY_LEGACY = [1.5, 2, 3, 5];
 function normalizeMobDifficulty(input, strict = false) {
   const src = (input && typeof input === 'object') ? input : {};
   const idOk = (v) => /^[A-Za-z0-9_-]{1,64}$/.test(String(v || ''));
@@ -285,7 +289,7 @@ function normalizeMobDifficulty(input, strict = false) {
       const n = e[k] === undefined ? 1 : Number(e[k]);
       if (!MOB_DIFFICULTY_PRESETS.includes(n)) {
         if (strict) throw new Error(`怪物強度倍率非法（${label} ${k}=${e[k]}），只允許 ${MOB_DIFFICULTY_PRESETS.join('／')}`);
-        out[k] = 1;
+        out[k] = MOB_DIFFICULTY_LEGACY.includes(n) ? n : 1; // v3740 keep legacy stored value
       } else out[k] = n;
     }
     return out;
@@ -1440,4 +1444,4 @@ function createStore(dataDir) {
   };
 }
 
-module.exports = { createStore, normalizeServerRates, normalizeServerOps, normalizeMobDifficulty, resolveMobDifficulty, MOB_DIFFICULTY_PRESETS }; // v3506 v3509 v3737
+module.exports = { createStore, normalizeServerRates, normalizeServerOps, normalizeMobDifficulty, resolveMobDifficulty, MOB_DIFFICULTY_PRESETS, MOB_DIFFICULTY_LEGACY }; // v3506 v3509 v3737 v3740
