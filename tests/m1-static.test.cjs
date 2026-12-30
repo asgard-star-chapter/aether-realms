@@ -2654,7 +2654,7 @@ test('readable night + monster nameplate declutter (v3663)', () => {
   assert.match(index, /rgba\(38,54,112,0\.27\)/); // night tint lightened from 0.50
   assert.match(index, /rgba\(10,16,52,0\.16\)/); // vignette lightened from 0.42
   assert.doesNotMatch(index, /rgba\(24,38,96,0\.50\)/);
-  assert.match(index, /const _showPlate = m\.isBoss \|\| \(!player\.hideMobHpBars && \(_shortLandPlate/);
+  assert.match(index, /const _showPlate = !player\.hideMobHpBars && \(m\.isBoss \|\| \(_shortLandPlate/); // v3726 boss plate hidden too
   assert.doesNotMatch(index, /spawnFloat\([^)]*, true\)/);
 });
 
@@ -3709,12 +3709,21 @@ test('live hp/mp sync + settings three items (v3724)', () => {
   assert.ok(cl.entries[0].version >= 3724);
 });
 
-test('mobhp toggle overhead only, boss+target retained (v3725)', () => {
-  assert.match(index, /APP_RES_VERSION = 3725/);
-  assert.match(index, /if \(!player\.hideMobHpBars \|\| m\.isBoss\)/);
-  assert.match(index, /const _showPlate = m\.isBoss \|\| \(!player\.hideMobHpBars &&/);
-  assert.match(index, /目標框與 BOSS 資訊保留/);
+test('mobhp toggle overhead only, boss+target retained (v3725, superseded by v3726)', () => {
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3725);
-  assert.equal(cl.entries[0].version, 3725);
+  assert.ok(cl.latestVersion >= 3725);
+  assert.ok(cl.entries[0].version >= 3725);
+});
+
+test('mobhp toggle hides all overhead incl boss, target frame retained (v3726)', () => {
+  assert.match(index, /APP_RES_VERSION = 3726/);
+  assert.match(index, /if \(!player\.hideMobHpBars\) \{ \/\/ v3726/);
+  assert.doesNotMatch(index, /!player\.hideMobHpBars \|\| m\.isBoss/);
+  assert.match(index, /const _showPlate = !player\.hideMobHpBars && \(m\.isBoss \|\|/);
+  assert.doesNotMatch(index, /const _showPlate = m\.isBoss \|\|/);
+  assert.match(index, /含 BOSS 頭頂；中央目標框與必要 BOSS 資訊保留/);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3726);
+  assert.equal(cl.entries[0].version, 3726);
 });
