@@ -2315,7 +2315,7 @@ test('art polish ambience/rarity/ui/crit (v3579-v3584)', () => {
 
 test('weather overlay above world (v3585)', () => { assert.match(index,/weather overlay above world/); assert.match(index,/APP_RES_VERSION = 3[67]\d\d/); });
 
-test('stronger night tint (v3586)', () => { assert.match(index,/stronger night tint \+ vignette/); assert.match(index,/APP_RES_VERSION = 3[67]\d\d/); });
+test('stronger night tint (v3586)', () => { assert.match(index,/brighter night after real-device/); assert.match(index,/APP_RES_VERSION = 3[67]\d\d/); });
 
 test('big rotating aura + diamond cumulative unlocks + patron title (v3588-v3590)', () => {
   assert.match(index,/layered golden hexagram formation/); // v3676 supersedes thick formation
@@ -2651,8 +2651,8 @@ test('very-short landscape HUD + merge fixes (v3666)', () => {
 
 test('readable night + monster nameplate declutter (v3663)', () => {
   assert.match(index, /APP_RES_VERSION = 3[67]\d\d/);
-  assert.match(index, /rgba\(38,54,112,0\.27\)/); // night tint lightened from 0.50
-  assert.match(index, /rgba\(10,16,52,0\.16\)/); // vignette lightened from 0.42
+  assert.match(index, /rgba\(38,54,112,0\.14\)/); // v3743 night tint (v3663 0.27, originally 0.50)
+  assert.match(index, /rgba\(10,16,52,0\.07\)/); // v3743 vignette (v3663 0.16, originally 0.42)
   assert.doesNotMatch(index, /rgba\(24,38,96,0\.50\)/);
   assert.match(index, /const _showPlate = !player\.hideMobHpBars && \(m\.isBoss \|\| \(_shortLandPlate/); // v3726 boss plate hidden too
   assert.doesNotMatch(index, /spawnFloat\([^)]*, true\)/);
@@ -4040,4 +4040,21 @@ test('target bar independent centre row below side HUDs (v3741)', () => {
   assert.ok(cl.latestVersion >= 3741);
   assert.match(cl.entries.find(e => e.version === 3741).items.join(' '), /獨立中央行/);
   assert.ok(index.includes("setProperty('position', 'fixed', 'important')"), 'v3742 fixed positioning');
+});
+
+test('night brightness regression fix (v3743)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3743);
+  // brighter than v3663 baseline on every night layer
+  assert.match(index, /rgba\(38,54,112,0\.14\)/); // tint 0.27 -> 0.14
+  assert.match(index, /rgba\(10,16,52,0\.07\)/); // vignette 0.16 -> 0.07
+  assert.match(index, /rgba\(255,196,110,0\.13\)/); // warm centre 0.09 -> 0.13
+  assert.doesNotMatch(index, /rgba\(38,54,112,0\.27\)/);
+  assert.doesNotMatch(index, /rgba\(24,38,96,0\.50\)/);
+  // effects off returns clear; residue guard resets alpha/filter
+  assert.match(index, /if \(player\.weatherOn === false\) return; \/\/ v3743/);
+  assert.match(index, /ctx\.globalAlpha = 1; try \{ ctx\.filter = 'none'; \} catch \(e\) \{\} \/\/ v3743/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3743);
+  assert.match(cl.entries.find(e => e.version === 3743).items.join(' '), /夜間/);
 });
