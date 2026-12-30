@@ -4096,3 +4096,20 @@ test('WB lifecycle: exit/switch/logout/disconnect clear boss HUD, stale WS dropp
   assert.ok(cl.latestVersion >= 3745);
   assert.match(cl.entries.find(e => e.version === 3745).items.join(' '), /世界王/);
 });
+
+test('WB duplicate leaderboard: stable character key, merged dmg, idempotent reward (v3746)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3746);
+  assert.match(server, /function wbStableCharKey\(p\)/);
+  assert.match(server, /char_\[0-9a-f\]\{16,\}/);
+  assert.match(server, /function wbRecordDamage\(p, amount\)/);
+  assert.match(server, /wbRecordDamage\(p, Math\.max\(applied, 1\)\)/);
+  assert.doesNotMatch(server, /worldBoss\.damageMap\.get\(p\.id\)/);
+  assert.doesNotMatch(server, /worldBoss\.damageMap\.set\(p\.id/);
+  assert.match(server, /participants: wbMergedEntries\(\)\.length/);
+  assert.match(server, /wb\.rewardedKeys\.has\(entry\.key\)/);
+  assert.match(server, /wb\.rewardedKeys\.add\(entry\.key\)/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3746);
+  assert.match(cl.entries.find(e => e.version === 3746).items.join(' '), /重複名次/);
+});

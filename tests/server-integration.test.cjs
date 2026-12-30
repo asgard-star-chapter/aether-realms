@@ -1034,3 +1034,77 @@ test('world boss kill settlement: spawn, shield phases, reward (v3653)', { timeo
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('world boss same character reconnect/dual-login merges into one row, reward once (v3746)', { timeout: 90000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aether-wbdup-'));
+  let server; const socks = [];
+  const suffix = Date.now().toString(36);
+  const join = async (name) => {
+    const c = socketClient(server.base); socks.push(c);
+    await once(c.ws, 'open');
+    c.send({ type: 'join', token: join.token, name, cls: 'vanguard', mapId: 'town', channel: 1 });
+    await c.take('welcome'); await c.take('authOk');
+    return c;
+  };
+  const hit = async (c) => { c.send({ type: 'worldboss_hit', dmg: 100000, isCrit: false }); await delay(150); };
+  try {
+    server = await start(dir, postgres);
+    const request = (...args) => server.request(...args);
+    const reg = await request('/api/auth/register', { body: { username: 'wbdup_' + suffix, password: 'test-password-123' } });
+    assert.equal(reg.status, 201);
+    join.token = reg.data.token;
+    const saved = await request('/api/character', { token: join.token, body: { data: roster(250, 500), expectedUpdatedAt: null } });
+    assert.equal(saved.status, 200);
+    const spawn = await request('/api/admin/worldboss/spawn', { adminKey: 'integration-admin-key', body: {} });
+    assert.equal(spawn.status, 200);
+    assert.equal(spawn.data.worldBoss.active, true);
+
+    // first connection hits, then disconnects (logout/reconnect path)
+    const c1 = await join('銀月奧丁');
+    await hit(c1); await hit(c1);
+    c1.ws.terminate(); await delay(300);
+
+    // reconnect as the same character: still one participant / one row
+    const c2 = await join('銀月奧丁');
+    await hit(c2);
+    let wb = (await request('/api/worldboss')).data.worldBoss;
+    assert.equal(wb.participants, 1, 'unique participant after reconnect');
+    assert.equal(wb.leaderboard.length, 1, 'one leaderboard row after reconnect');
+    assert.ok(wb.leaderboard[0].dmg >= 200000, 'damage merged across connections: ' + wb.leaderboard[0].dmg);
+
+    // dual login: newest connection replaces c2, damage still merges
+    const c3 = await join('銀月奧丁');
+    await hit(c3);
+    wb = (await request('/api/worldboss')).data.worldBoss;
+    assert.equal(wb.participants, 1, 'unique participant after dual login');
+    assert.equal(wb.leaderboard.length, 1, 'one leaderboard row after dual login');
+
+    // alt character is a separate participant
+    const alt = await join('星界旅人');
+    alt.send({ type: 'worldboss_hit', dmg: 1000, isCrit: false }); await delay(200);
+    wb = (await request('/api/worldboss')).data.worldBoss;
+    assert.equal(wb.participants, 2, 'alt counts separately');
+    assert.equal(new Set(wb.leaderboard.map(r => r.name)).size, wb.leaderboard.length, 'no duplicate names');
+
+    // kill the boss from c3; each character rewarded exactly once
+    let reward = null;
+    for (let i = 0; i < 220 && !reward; i++) {
+      c3.send({ type: 'worldboss_hit', dmg: 100000, isCrit: false });
+      await delay(135);
+      if (c3.has('worldBossReward')) reward = await c3.take('worldBossReward');
+    }
+    assert.ok(reward, 'main character rewarded');
+    assert.equal(reward.rank, 1);
+    await delay(600);
+    assert.equal(c3.has('worldBossReward'), false, 'no second reward for same character');
+    const altReward = await alt.take('worldBossReward');
+    assert.equal(altReward.rank, 2);
+    const end = await c3.take('worldBossEnd');
+    assert.equal(end.result.participants, 2);
+    assert.equal(end.result.ranking.length, 2);
+  } finally {
+    for (const c of socks) try { c.ws.terminate(); } catch {}
+    if (server) await server.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
