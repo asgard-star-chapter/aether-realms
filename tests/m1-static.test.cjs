@@ -3729,10 +3729,22 @@ test('mobhp toggle hides all overhead incl boss, target frame retained (v3726)',
 });
 
 test('char-select preview HP/MP/DEF same derived source as in-game (v3727)', () => {
-  assert.match(index, /APP_RES_VERSION = 3727/);
+  assert.match(index, /APP_RES_VERSION = 372\d/);
   assert.match(index, /v3727 preview HP\/MP\/DEF from the same getDerivedStats\(\)/);
   assert.match(index, /player = _pv;\s*\n\s*try \{ const d = getDerivedStats\(\); hp = d\.maxHp; mp = d\.maxMp; def = d\.def; \}\s*\n\s*finally \{ player = _prev; \}/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3727);
-  assert.equal(cl.entries[0].version, 3727);
+  assert.ok(cl.latestVersion >= 3727);
+  assert.ok(cl.entries[0].version >= 3727);
+});
+
+test('aura decor off fully hides formation/marker/sparkles (v3728)', () => {
+  assert.match(index, /APP_RES_VERSION = 3728/);
+  assert.doesNotMatch(index, /resident gold\/white double-triangle marker/);
+  assert.match(index, /v3728 aura decor off: no formation, no marker, no sparkles/);
+  assert.match(index, /if \(aura && !_hideAuraDecor\) \{ \/\/ v3728 sparkles are decor too/);
+  assert.match(index, /關閉時法陣與標記完全不顯示/);
+  assert.doesNotMatch(index, /關閉只留約身寬金白雙三角標記/);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3728);
+  assert.equal(cl.entries[0].version, 3728);
 });
