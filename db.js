@@ -271,6 +271,49 @@ function normalizeServerOps(input) { // v3509 GM ops: pet/AI limits, diamond AI 
     updatedAt: Math.max(0, Math.floor(Number(src.updatedAt) || 0)),
   };
 }
+// v3737 GM monster difficulty (AETHER-GM-MONSTER-DIFFICULTY-001): per-stat
+// HP/ATK/DEF multipliers from presets only, scoped global/map/type/single mob.
+// Priority mob > type > map > global, override (never stacked). Default x1.
+const MOB_DIFFICULTY_PRESETS = [1, 1.5, 2, 3, 5];
+function normalizeMobDifficulty(input, strict = false) {
+  const src = (input && typeof input === 'object') ? input : {};
+  const idOk = (v) => /^[A-Za-z0-9_-]{1,64}$/.test(String(v || ''));
+  const entry = (v, label) => {
+    const e = (v && typeof v === 'object') ? v : {};
+    const out = {};
+    for (const k of ['hp', 'atk', 'def']) {
+      const n = e[k] === undefined ? 1 : Number(e[k]);
+      if (!MOB_DIFFICULTY_PRESETS.includes(n)) {
+        if (strict) throw new Error(`怪物強度倍率非法（${label} ${k}=${e[k]}），只允許 ${MOB_DIFFICULTY_PRESETS.join('／')}`);
+        out[k] = 1;
+      } else out[k] = n;
+    }
+    return out;
+  };
+  const scoped = (v, label) => {
+    const out = {};
+    if (v && typeof v === 'object') {
+      const keys = Object.keys(v);
+      if (strict && keys.length > 200) throw new Error(`怪物強度${label}設定超過 200 筆上限`);
+      for (const k of keys.slice(0, 200)) {
+        if (!idOk(k)) { if (strict) throw new Error(`怪物強度${label}編號非法：${k}`); continue; }
+        out[k] = entry(v[k], `${label}:${k}`); // all-x1 kept: explicit override of a wider scope
+      }
+    }
+    return out;
+  };
+  return { global: entry(src.global, '全服'), maps: scoped(src.maps, '地圖'),
+    types: scoped(src.types, '類型'), mobs: scoped(src.mobs, '單怪'),
+    updatedAt: Math.max(0, Math.floor(Number(src.updatedAt) || 0)) };
+}
+function resolveMobDifficulty(config, sel = {}) {
+  const c = normalizeMobDifficulty(config || {});
+  const pick = (e, scope, key) => e ? { hp: e.hp, atk: e.atk, def: e.def, scope, key } : null;
+  return pick(sel.uid && c.mobs[String(sel.uid)], 'mob', String(sel.uid || ''))
+    || pick(sel.type && c.types[String(sel.type)], 'type', String(sel.type || ''))
+    || pick(sel.mapId && c.maps[String(sel.mapId)], 'map', String(sel.mapId || ''))
+    || { ...c.global, scope: 'global', key: '' };
+}
 function createStore(dataDir) {
   const databaseUrl = String(process.env.DATABASE_URL || '').trim();
   const usePg = databaseUrl.length > 0;
@@ -908,6 +951,17 @@ function createStore(dataDir) {
           [JSON.stringify(v), Date.now()]);
         return v;
       },
+      async getMobDifficulty() { // v3737
+        const { rows } = await pool.query("SELECT value FROM server_settings WHERE key = 'mob_difficulty' LIMIT 1");
+        return normalizeMobDifficulty(rows.length ? rows[0].value : {});
+      },
+      async setMobDifficulty(input) { // v3737 strict: illegal preset/id rejected, never clamped
+        const cfg = { ...normalizeMobDifficulty(input, true), updatedAt: Date.now() };
+        await pool.query(`INSERT INTO server_settings (key, value, updated_at) VALUES ('mob_difficulty', $1::jsonb, $2)
+          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`,
+          [JSON.stringify(cfg), cfg.updatedAt]);
+        return cfg;
+      },
       async getCounts() {
         const [uRes, cRes, tRes] = await Promise.all([
           pool.query('SELECT COUNT(*)::int AS cnt FROM users'),
@@ -1369,6 +1423,12 @@ function createStore(dataDir) {
       writeJsonAtomic(SETTINGS_FILE, settingsStore);
       return settingsStore.changelogAnnouncements;
     },
+    async getMobDifficulty() { return normalizeMobDifficulty(settingsStore.mobDifficulty || {}); }, // v3737
+    async setMobDifficulty(input) { // v3737 strict
+      const cfg = { ...normalizeMobDifficulty(input, true), updatedAt: Date.now() };
+      settingsStore.mobDifficulty = cfg; writeJsonAtomic(SETTINGS_FILE, settingsStore);
+      return cfg;
+    },
     async getCounts() {
       return {
         accounts: Object.keys(users).length,
@@ -1380,4 +1440,4 @@ function createStore(dataDir) {
   };
 }
 
-module.exports = { createStore, normalizeServerRates, normalizeServerOps }; // v3506 v3509
+module.exports = { createStore, normalizeServerRates, normalizeServerOps, normalizeMobDifficulty, resolveMobDifficulty, MOB_DIFFICULTY_PRESETS }; // v3506 v3509 v3737

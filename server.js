@@ -6,7 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
-const { createStore } = require('./db');
+const { createStore, resolveMobDifficulty, MOB_DIFFICULTY_PRESETS } = require('./db'); // v3737
 
 const PORT = Number(process.env.PORT || 8080);
 const CHANNELS = Math.max(1, Math.min(9, Number(process.env.CHANNELS || 3)));
@@ -88,6 +88,16 @@ const db = createStore(DATA_DIR);
 // v3506 GM global rates (exp/gold/drop/faith): server-authoritative, persisted,
 // scheduled window, broadcast live so online players see/feel it immediately.
 let serverRatesConfig = { exp: 1, gold: 1, drop: 1, faith: 1, label: '', startsAt: 0, endsAt: 0, updatedAt: 0 };
+// v3737 GM monster difficulty: server-authoritative, persisted, broadcast live.
+// Applies to newly spawned/respawned monsters only; rewards/CD/speed untouched.
+let serverMobDifficulty = { global: { hp: 1, atk: 1, def: 1 }, maps: {}, types: {}, mobs: {}, updatedAt: 0 };
+function mobDifficultyFor(mapId, type, uid) { return resolveMobDifficulty(serverMobDifficulty, { mapId, type, uid }); }
+function refreshMobDifficultyOnRespawn(m, mapId) { // v3737 newborn takes current config
+  const d = mobDifficultyFor(mapId || m.mapId || '', m.type, m.uid);
+  m.diff = { hp: d.hp, atk: d.atk, def: d.def };
+  if (m.baseHp > 0) m.maxHp = Math.max(1, Math.round(m.baseHp * d.hp)); // server-spawned only; seeded hp already includes it
+  return d;
+}
 function effectiveRates(now = Date.now()) {
   const c = serverRatesConfig;
   const active = (!c.startsAt || now >= c.startsAt) && (!c.endsAt || now < c.endsAt);
@@ -737,6 +747,7 @@ function publicMob(m) {
     uid: m.uid, type: m.type, name: m.name, lv: m.lv,
     gx: m.gx, gy: m.gy, hp: m.hp, maxHp: m.maxHp,
     shield: m.shield || 0, enraged: !!m.enraged, isBoss: !!m.isBoss,
+    diff: m.diff || { hp: 1, atk: 1, def: 1 }, // v3737 spawn-time difficulty
     exp: m.exp, gold: m.gold, faith: m.faith,
   };
 }
@@ -750,6 +761,7 @@ function getRoomMobsList(roomKey) {
   let alive = 0;
   for (const m of map.values()) {
     if (m.hp <= 0 && m.respawnAt > 0 && now >= m.respawnAt) {
+      refreshMobDifficultyOnRespawn(m, String(roomKey).split(':')[1] || ''); // v3737
       m.hp = m.maxHp; m.shield = 0; m.bossPhase70 = false; m.bossPhase35 = false; m.enraged = false;
       m.respawnAt = 0; m.damageMap.clear(); m.gx = m.homeX; m.gy = m.homeY;
     }
@@ -757,6 +769,7 @@ function getRoomMobsList(roomKey) {
   }
   if (alive === 0 && map.size > 0) {
     for (const m of map.values()) {
+      refreshMobDifficultyOnRespawn(m, String(roomKey).split(':')[1] || ''); // v3737
       m.hp = m.maxHp; m.shield = 0; m.bossPhase70 = false; m.bossPhase35 = false; m.enraged = false;
       m.respawnAt = 0; m.damageMap.clear(); m.gx = m.homeX; m.gy = m.homeY;
     }
@@ -787,13 +800,16 @@ function ensureRoomMobs(roomKey, mapId) {
   for (const [type, count] of def.spawns) {
     const t = SERVER_MOB_TABLE[type];
     if (!t) continue;
-    const hp = Math.min(t.hp, serverMobStatCaps(t.lv, t.isBoss).hp);
+    const baseHp = Math.min(t.hp, serverMobStatCaps(t.lv, t.isBoss).hp);
     for (let i = 0; i < count && map.size < MAX_MOBS_PER_ROOM; i++) {
       const gx = t.isBoss ? def.size / 2 : 2.6 + Math.random() * (def.size - 5.2);
       const gy = t.isBoss ? def.size * 0.36 : 2.6 + Math.random() * (def.size - 5.2);
       const uid = `s_${mapId}_${n++}`;
+      const diff = mobDifficultyFor(mapId, type, uid); // v3737
+      const hp = Math.max(1, Math.round(baseHp * diff.hp));
       map.set(uid, {
-        uid, type, name: t.name, lv: t.lv, gx, gy, homeX: gx, homeY: gy,
+        uid, type, name: t.name, lv: t.lv, gx, gy, homeX: gx, homeY: gy, mapId, baseHp,
+        diff: { hp: diff.hp, atk: diff.atk, def: diff.def },
         hp, maxHp: hp, shield: 0, bossPhase70: false, bossPhase35: false, enraged: false,
         isBoss: !!t.isBoss, exp: t.exp, gold: t.gold, faith: t.faith,
         respawnAt: 0, damageMap: new Map(),
@@ -826,13 +842,15 @@ function seedRoomMobs(roomKey, rawMobs) {
     const _lvCap = Math.max(1, Math.min(250, Math.round(Number(rm.lv) || 1)));
     const isBossSeed = !!rm.isBoss && bossSeeded < 2;
     if (isBossSeed) bossSeeded++;
-    const _hpCap = (200 + _lvCap * _lvCap * 8) * (isBossSeed ? 25 : 1);
+    const _seedDiff = mobDifficultyFor(String(roomKey).split(':')[1] || '', cleanText(rm.type || 'slime', 28) || 'slime', uid); // v3737
+    const _hpCap = (200 + _lvCap * _lvCap * 8) * (isBossSeed ? 25 : 1) * _seedDiff.hp;
     const maxHp = Math.max(1, Math.min(_hpCap, Math.round(Number(rm.maxHp || rm.hp) || 1)));
     const hp = Math.max(0, Math.min(maxHp, Math.round(Number(rm.hp) || maxHp)));
     const gx = Math.max(0, Math.min(40, Number.isFinite(Number(rm.gx)) ? Number(rm.gx) : 18)); // v3093 clamp to map bounds
     const gy = Math.max(0, Math.min(40, Number.isFinite(Number(rm.gy)) ? Number(rm.gy) : 18));
     map.set(uid, {
-      uid, type: cleanText(rm.type || 'slime', 28) || 'slime',
+      uid, mapId: String(roomKey).split(':')[1] || '', diff: { hp: _seedDiff.hp, atk: _seedDiff.atk, def: _seedDiff.def }, // v3737
+      type: cleanText(rm.type || 'slime', 28) || 'slime',
       name: cleanText(rm.name || '魔物', 24) || '魔物',
       lv: Math.max(1, Math.min(250, Math.round(Number(rm.lv) || 1))),
       gx, gy, homeX: gx, homeY: gy, hp, maxHp,
@@ -1214,6 +1232,7 @@ function sendRoomSnapshot(p, isWelcome = false) {
     channels: channelCounts(), maxPerChannel: MAX_PER_CHANNEL, channelCount: CHANNELS,
     players: mates, mobs: getRoomMobsList(p.roomKey),
     worldBoss: publicWorldBossState(), rates: publicRatesState(), ops: effectiveOpsFor(p.username), // v3506 v3509
+    mobDifficulty: serverMobDifficulty, // v3737
   });
 }
 
@@ -1455,6 +1474,18 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { ok: true, rates: publicRatesState() });
         return;
       }
+      if (reqUrl === '/api/admin/mob-difficulty' && req.method === 'GET') { // v3737 read all roles + preview
+        const q = new URL(req.url, 'http://x').searchParams;
+        const sel = { mapId: cleanText(q.get('mapId') || '', 64), type: cleanText(q.get('type') || '', 64), uid: cleanText(q.get('uid') || '', 64) };
+        const eff = mobDifficultyFor(sel.mapId, sel.type, sel.uid);
+        const t = SERVER_MOB_TABLE[sel.type];
+        const baseHp = t ? Math.min(t.hp, serverMobStatCaps(t.lv, t.isBoss).hp) : null;
+        sendJson(res, 200, { ok: true, difficulty: serverMobDifficulty, presets: MOB_DIFFICULTY_PRESETS,
+          catalog: { maps: Object.keys(SERVER_MAP_SPAWNS), types: Object.entries(SERVER_MOB_TABLE).map(([id, v]) => ({ id, name: v.name, lv: v.lv, isBoss: !!v.isBoss })) },
+          preview: { ...sel, ...eff, baseHp, effectiveHp: baseHp ? Math.max(1, Math.round(baseHp * eff.hp)) : null,
+            priority: '單怪 > 類型 > 地圖 > 全服（覆蓋不疊加）', appliesTo: '新生／重生怪物；不改冷卻、速度、掉落與獎勵' } });
+        return;
+      }
       if (reqUrl === '/api/admin/ops' && req.method === 'GET') { // v3509 GM ops (read: all roles)
         sendJson(res, 200, { ok: true, ops: serverOpsConfig, maintenance: maintenanceState() });
         return;
@@ -1667,6 +1698,32 @@ const server = http.createServer(async (req, res) => {
               ? `📅 全服倍率活動${st.config.label ? '【' + st.config.label + '】' : ''}已排程：${ratesText(st.config)}，${new Date(st.config.startsAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })} 開始。`
               : '全服倍率已調整（目前時段未生效，經驗／金幣／掉寶／信仰 ×1）。');
           sendJson(res, 200, { ok: true, rates: st });
+          return;
+        }
+        if (reqUrl === '/api/admin/mob-difficulty') { // v3737 super only, audited, broadcast; newborns only
+          const before = JSON.parse(JSON.stringify(serverMobDifficulty));
+          const next = JSON.parse(JSON.stringify(serverMobDifficulty));
+          const action = String(body.action || 'set');
+          const scope = String(body.scope || 'global');
+          const key = String(body.key || '').trim();
+          const bucket = { map: 'maps', type: 'types', mob: 'mobs' }[scope];
+          if (action === 'reset') { next.global = { hp: 1, atk: 1, def: 1 }; next.maps = {}; next.types = {}; next.mobs = {}; }
+          else if (scope === 'global') {
+            if (action === 'delete') next.global = { hp: 1, atk: 1, def: 1 };
+            else if (action === 'set') next.global = { hp: body.hp, atk: body.atk, def: body.def };
+            else throw new Error('未知的怪物強度操作');
+          } else if (bucket) {
+            if (!/^[A-Za-z0-9_-]{1,64}$/.test(key)) throw new Error('怪物強度編號非法（英數、底線、連字號，1-64 字）');
+            if (action === 'delete') delete next[bucket][key];
+            else if (action === 'set') next[bucket][key] = { hp: body.hp, atk: body.atk, def: body.def };
+            else throw new Error('未知的怪物強度操作');
+          } else throw new Error('未知的怪物強度範圍');
+          serverMobDifficulty = await db.setMobDifficulty(next); // strict: illegal preset rejected
+          await db.adminAudit('mob_difficulty_update', key, { action, scope, before, after: serverMobDifficulty, role: adminRole });
+          broadcastAll({ type: 'mobDifficulty', difficulty: serverMobDifficulty });
+          broadcastAll({ type: 'chat', scope: 'system', name: '📢 系統公告', from: '📢 系統公告',
+            text: '⚔️ GM 已調整怪物強度，新生／重生的怪物即刻適用（已在場怪物不變）。', at: Date.now() });
+          sendJson(res, 200, { ok: true, difficulty: serverMobDifficulty });
           return;
         }
         if (reqUrl === '/api/admin/ops') { // v3509 super only (not in GM_ALLOWED), audited, live broadcast
@@ -2777,6 +2834,7 @@ const respawnTimer = setInterval(() => {
   for (const [roomKey, mobs] of roomMobs.entries()) {
     for (const m of mobs.values()) {
       if (m.hp <= 0 && m.respawnAt > 0 && now >= m.respawnAt) {
+        refreshMobDifficultyOnRespawn(m, String(roomKey).split(':')[1] || ''); // v3737 newborn config
         m.hp = m.maxHp; m.shield = 0; m.bossPhase70 = false; m.bossPhase35 = false; m.enraged = false;
         m.respawnAt = 0; m.damageMap.clear();
         if (!m.isBoss) {
@@ -2813,6 +2871,7 @@ server.on('close', () => {
 (async () => {
   await db.init();
   try { serverOpsConfig = await db.getServerOps(); } catch (e) { console.error('ops load failed', e); } // v3509
+  try { serverMobDifficulty = await db.getMobDifficulty(); } catch (e) { console.error('mob difficulty load failed', e); } // v3737
   try { serverRatesConfig = await db.getServerRates(); _ratesSig = JSON.stringify(effectiveRates()) + '|' + publicRatesState().active; } catch (e) { console.error('rates load failed', e); } // v3506
   try { for (const g of await db.loadGuilds()) guilds.set(g.name, normalizeGuild({ name: g.name, leader: g.leader, members: new Set(g.members), notice: g.notice || '', extra: g.extra || {} })); } catch (e) { console.error('guild load failed', e); }
   server.listen(PORT, () => {

@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1p
 #msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
 small{color:#c9b98a}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3736 · 測試站 m1-test</small></h1> <span id="role"></span>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3737 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -39,6 +39,23 @@ small{color:#c9b98a}
 <button id="btnRatesLoad">載入目前倍率</button>
 <button id="btnRatesSave">儲存並即時生效</button>
 <button id="btnRatesReset" class="danger">恢復全部 ×1</button></div>
+<div class="card"><h2>⚔️ 怪物強度（GM 怪物難度，超管調整、留審計）</h2>
+<small>範圍：全服／地圖／類型／單怪 ID。優先序明示：<b>單怪 &gt; 類型 &gt; 地圖 &gt; 全服</b>，高優先<b>覆蓋不疊加</b>（例：全服 ×5、地圖設 ×1，該地圖新生怪就是 ×1）。倍率只允許 ×1／×1.5／×2／×3／×5，預設 ×1（100%）；非法值伺服器直接拒絕。只影響<b>新生／重生</b>怪物，已在場不變；不改冷卻、速度、掉落與獎勵。單怪 ID 為伺服器怪編號（例 s_meadow_0）。</small><br>
+<label>範圍 <select id="mdScope"><option value="global">全服</option><option value="map">地圖</option><option value="type">類型</option><option value="mob">單怪 ID</option></select></label>
+<label>編號 <input id="mdKey" size="20" list="mdKeys" placeholder="全服免填；地圖/類型/單怪填 ID"></label><datalist id="mdKeys"></datalist>
+<label>HP <select id="mdHp"></select></label><label>攻擊 <select id="mdAtk"></select></label><label>防禦 <select id="mdDef"></select></label>
+<span>直接倍率（三項同設）：<span id="mdDirect"></span></span><br>
+<button id="btnMdLoad">載入目前設定</button>
+<button id="btnMdSave">儲存（新生生效）</button>
+<button id="btnMdDelete">刪除此範圍設定（還原上一層）</button>
+<button id="btnMdReset" class="danger">全部還原 ×1</button>
+<div id="mdStatus">尚未載入</div>
+<hr>
+<label>預覽 地圖 <input id="mdPvMap" size="14" placeholder="meadow"></label>
+<label>類型 <input id="mdPvType" size="14" placeholder="slime"></label>
+<label>單怪 ID <input id="mdPvUid" size="16" placeholder="s_meadow_0"></label>
+<button id="btnMdPreview">預覽生效倍率</button>
+<div id="mdPreview"></div></div>
 <div class="card"><h2>⚙️ 寵物／AI 隊友上限與伺服器重啟（超管調整、即時生效、留審計）</h2>
 <div id="opsStatus">尚未載入</div>
 <label>出戰寵物上限 <input id="opsPet" type="number" min="1" max="8" style="width:60px"></label>
@@ -117,7 +134,7 @@ small{color:#c9b98a}
 <button id="btnSnapList">載入快照</button>
 <div id="snapshots"></div></div>
 <div class="card"><h2>🧾 審計日誌（最近 100 筆）</h2>
-<select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>auction_delist</option><option>worldboss_spawn</option><option>gift_create</option><option>gift_disable</option><option>gift_redeem</option><option>delete_character</option><option>snapshot_restore</option><option>rates_update</option><option>ops_update</option><option>server_restart</option><option>server_restart_cancel</option><option>report_create</option><option>report_resolve</option></select>
+<select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>auction_delist</option><option>worldboss_spawn</option><option>gift_create</option><option>gift_disable</option><option>gift_redeem</option><option>delete_character</option><option>snapshot_restore</option><option>rates_update</option><option>mob_difficulty_update</option><option>ops_update</option><option>server_restart</option><option>server_restart_cancel</option><option>report_create</option><option>report_resolve</option></select>
 <button id="btnAudit">載入</button><button id="btnAuditCsv">匯出 CSV（超管）</button><div id="audit"></div></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -461,4 +478,50 @@ async function clSubmit(status){const title=$('clTitle').value.trim(),body=$('cl
  msg(status==='draft'?'✅ 已存草稿（未公開）':'✅ 已發布到玩家更新紀錄');$('clTitle').value='';$('clBody').value='';$('clPin').checked=false;clLoad();}catch(e){msg(e.message,true);}}
 if($('btnClPublish'))$('btnClPublish').onclick=()=>clSubmit('published');
 if($('btnClDraft'))$('btnClDraft').onclick=()=>clSubmit('draft');
+
+// v3737 GM monster difficulty panel
+const MD_PRESETS=[1,1.5,2,3,5];
+for(const id of ['mdHp','mdAtk','mdDef']){const el=$(id); if(el) el.innerHTML=MD_PRESETS.map(v=>'<option value="'+v+'">×'+v+'</option>').join('');}
+if($('mdDirect')) $('mdDirect').innerHTML=MD_PRESETS.map(v=>'<button data-md-direct="'+v+'">×'+v+'</button>').join('');
+document.querySelectorAll('[data-md-direct]').forEach(b=>b.onclick=()=>{for(const id of ['mdHp','mdAtk','mdDef']) $(id).value=b.dataset.mdDirect;});
+function mdEntryText(e){return 'HP ×'+e.hp+'／攻 ×'+e.atk+'／防 ×'+e.def;}
+function mdRender(d){
+  const c=d.difficulty, rows=[['全服','',c.global]];
+  for(const [k,v] of Object.entries(c.maps||{})) rows.push(['地圖',k,v]);
+  for(const [k,v] of Object.entries(c.types||{})) rows.push(['類型',k,v]);
+  for(const [k,v] of Object.entries(c.mobs||{})) rows.push(['單怪',k,v]);
+  $('mdStatus').innerHTML='<table><tr><th>範圍</th><th>編號</th><th>倍率</th></tr>'
+    +rows.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1]||'—')+'</td><td>'+esc(mdEntryText(r[2]))+'</td></tr>').join('')+'</table>'
+    +'<small>優先序：單怪 &gt; 類型 &gt; 地圖 &gt; 全服（覆蓋不疊加）；新生／重生生效。</small>';
+  const keys=[...(d.catalog?d.catalog.maps:[]),...(d.catalog?d.catalog.types.map(t=>t.id):[])];
+  $('mdKeys').innerHTML=keys.map(k=>'<option value="'+esc(k)+'">').join('');
+}
+async function mdLoad(){try{mdRender(await api('/api/admin/mob-difficulty'));}catch(e){msg(e.message,true);}}
+if($('btnMdLoad')) $('btnMdLoad').onclick=mdLoad;
+if($('btnMdSave')) $('btnMdSave').onclick=async()=>{try{
+  const scope=$('mdScope').value, key=$('mdKey').value.trim();
+  if(scope!=='global'&&!key){msg('請填編號',true);return;}
+  const d=await api('/api/admin/mob-difficulty',{action:'set',scope,key,hp:Number($('mdHp').value),atk:Number($('mdAtk').value),def:Number($('mdDef').value)});
+  msg('✅ 怪物強度已儲存，新生／重生怪物生效（留審計 mob_difficulty_update）'); mdRender({difficulty:d.difficulty}); mdLoad();
+}catch(e){msg(e.message,true);}};
+if($('btnMdDelete')) $('btnMdDelete').onclick=async()=>{try{
+  const scope=$('mdScope').value, key=$('mdKey').value.trim();
+  if(!confirm('刪除此範圍設定，還原上一層倍率？'))return;
+  await api('/api/admin/mob-difficulty',{action:'delete',scope,key});
+  msg('✅ 已刪除，還原上一層'); mdLoad();
+}catch(e){msg(e.message,true);}};
+if($('btnMdReset')) $('btnMdReset').onclick=async()=>{try{
+  if(!confirm('全部還原 ×1（全服／地圖／類型／單怪）？'))return;
+  await api('/api/admin/mob-difficulty',{action:'reset'});
+  msg('✅ 怪物強度全部還原 ×1'); mdLoad();
+}catch(e){msg(e.message,true);}};
+if($('btnMdPreview')) $('btnMdPreview').onclick=async()=>{try{
+  const q=new URLSearchParams({mapId:$('mdPvMap').value.trim(),type:$('mdPvType').value.trim(),uid:$('mdPvUid').value.trim()});
+  const d=await api('/api/admin/mob-difficulty?'+q.toString()); const pv=d.preview;
+  const scopeName={mob:'單怪',type:'類型',map:'地圖',global:'全服'}[pv.scope]||pv.scope;
+  $('mdPreview').innerHTML='生效：<b>'+esc(mdEntryText(pv))+'</b>（來自'+esc(scopeName)+(pv.key?' '+esc(pv.key):'')+'）'
+    +(pv.baseHp?'；HP '+pv.baseHp+' → <b>'+pv.effectiveHp+'</b>':'；填已知類型可預覽 HP')
+    +'<br><small>'+esc(pv.priority)+'；'+esc(pv.appliesTo)+'</small>';
+  mdRender(d);
+}catch(e){msg(e.message,true);}};
 </script></body></html>
