@@ -4113,3 +4113,21 @@ test('WB duplicate leaderboard: stable character key, merged dmg, idempotent rew
   assert.ok(cl.latestVersion >= 3746);
   assert.match(cl.entries.find(e => e.version === 3746).items.join(' '), /重複名次/);
 });
+
+test('WB offline reward queued and delivered once on next login (v3747)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3747);
+  const db = read('db.js');
+  assert.match(db, /CREATE TABLE IF NOT EXISTS wb_pending_rewards/);
+  assert.match(db, /async queueWbReward\(rec\)/);
+  assert.match(db, /async claimWbRewards\(userId, characterId, nameLower\)/);
+  assert.match(db, /wb_pending_rewards\.json/);
+  assert.match(server, /db\.queueWbReward\(/);
+  assert.match(server, /offline: true/);
+  assert.match(server, /async function deliverPendingWbRewards\(p\)/);
+  assert.match(server, /await deliverPendingWbRewards\(p\)/);
+  assert.doesNotMatch(server, /if \(!p\) return;\n    wb\.rewardedKeys\.add/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3747);
+  assert.match(cl.entries.find(e => e.version === 3747).items.join(' '), /補發/);
+});

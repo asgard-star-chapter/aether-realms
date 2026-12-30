@@ -1108,3 +1108,70 @@ test('world boss same character reconnect/dual-login merges into one row, reward
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('world boss offline participant reward queued, delivered once to same character (v3747)', { timeout: 90000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aether-wboff-'));
+  let server; const socks = [];
+  const suffix = Date.now().toString(36);
+  const join = async (name) => {
+    const c = socketClient(server.base); socks.push(c);
+    await once(c.ws, 'open');
+    c.send({ type: 'join', token: join.token, name, cls: 'vanguard', mapId: 'town', channel: 1 });
+    await c.take('welcome'); await c.take('authOk');
+    return c;
+  };
+  try {
+    server = await start(dir, postgres);
+    const request = (...args) => server.request(...args);
+    const reg = await request('/api/auth/register', { body: { username: 'wboff_' + suffix, password: 'test-password-123' } });
+    assert.equal(reg.status, 201);
+    join.token = reg.data.token;
+    const saved = await request('/api/character', { token: join.token, body: { data: roster(250, 500), expectedUpdatedAt: null } });
+    assert.equal(saved.status, 200);
+    const spawn = await request('/api/admin/worldboss/spawn', { adminKey: 'integration-admin-key', body: {} });
+    assert.equal(spawn.status, 200);
+
+    // dual login, two different characters of one account: separate rows
+    const main = await join('銀月奧丁');
+    const alt = await join('星界旅人');
+    alt.send({ type: 'worldboss_hit', dmg: 1000, isCrit: false }); await delay(200);
+    main.send({ type: 'worldboss_hit', dmg: 100000, isCrit: false }); await delay(200);
+    let wb = (await request('/api/worldboss')).data.worldBoss;
+    assert.equal(wb.participants, 2, 'two characters count separately');
+
+    // alt disconnects before the kill; main finishes the boss
+    alt.ws.terminate(); await delay(300);
+    let reward = null;
+    for (let i = 0; i < 220 && !reward; i++) {
+      main.send({ type: 'worldboss_hit', dmg: 100000, isCrit: false });
+      await delay(135);
+      if (main.has('worldBossReward')) reward = await main.take('worldBossReward');
+    }
+    assert.ok(reward, 'online main rewarded');
+    assert.equal(reward.rank, 1);
+    await delay(800); // offline queue write settles
+
+    // main relogging must not claim the alt character's reward
+    main.ws.terminate(); await delay(300);
+    const main2 = await join('銀月奧丁');
+    await delay(500);
+    assert.equal(main2.has('worldBossReward'), false, 'other character cannot claim offline reward');
+
+    // alt relogs: offline reward delivered exactly once
+    const alt2 = await join('星界旅人');
+    const off = await alt2.take('worldBossReward');
+    assert.equal(off.rank, 2);
+    assert.equal(off.offline, true);
+    assert.ok(off.exp > 0 && off.gold > 0, 'offline reward carries exp/gold');
+    await delay(500);
+    assert.equal(alt2.has('worldBossReward'), false, 'no duplicate offline reward');
+    alt2.ws.terminate(); await delay(300);
+    const alt3 = await join('星界旅人');
+    await delay(500);
+    assert.equal(alt3.has('worldBossReward'), false, 'claimed reward not redelivered');
+  } finally {
+    for (const c of socks) try { c.ws.terminate(); } catch {}
+    if (server) await server.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
