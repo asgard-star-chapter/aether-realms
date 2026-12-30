@@ -3576,7 +3576,7 @@ test('GPT male paladin 240 trial fitting opt-in QA (v3715)', () => {
   assert.match(index, /MALE240_TRIAL = \{ src: 'male-paladin-atlas240-192\.webp\?v=3715', cell: 192, anchorX: 96, anchorY: 167, draw: 95 \}/);
   assert.match(index, /aetherMale240Trial/); // per-device opt-in, default off
   assert.match(index, /ccMale240OnBtn/); // appearance panel toggle
-  assert.match(index, /\(male240TrialOn\(\) \|\| _o\.male240\) && clsId === 'vanguard' && _trialGender !== 'f' && _hasW && _defaultLook/);
+  assert.match(index, /male240Eligible\(\{ trial: male240TrialOn\(\) \|\| _o\.male240, clsId, gender: _trialGender, hasWeapon: _hasW, hairStyle: _hairStyle \}\)/); // v3729 shared predicate
   assert.match(index, /vanguard: \{ src: 'vanguard-atlas\.webp\?v=3697'/); // female 168 unchanged
   const fs = require('fs'), path = require('path');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
@@ -3601,7 +3601,7 @@ test('trial toggle in appearance panel + gate fix (v3716)', () => {
   const btnAt = index.indexOf('id="ccMale240OnBtn"');
   assert.ok(btnAt > index.indexOf('function openAppearanceModal')); // in appearance modal, not auction
   assert.ok(btnAt < index.indexOf('id="ccSaveBtn"'));
-  assert.match(index, /if \(\(male240TrialOn\(\) \|\| _o\.male240\) && clsId === 'vanguard'/); // v3718 wearer opt-in sync
+  assert.match(index, /trial: male240TrialOn\(\) \|\| _o\.male240/); // v3718 wearer opt-in sync, v3729 predicate
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3716);
   assert.equal(cl.entries.find((e) => e.version === 3716).category, '錯誤修復');
@@ -3609,7 +3609,7 @@ test('trial toggle in appearance panel + gate fix (v3716)', () => {
 
 test('trial opt-in overrides hair colour gate (v3717)', () => {
   assert.match(index, /APP_RES_VERSION = 37\d\d/);
-  assert.match(index, /const _defaultLook = !_hairStyle \|\| _hairStyle === 'bow' \|\| _hairStyle === 'short';/);
+  assert.match(index, /!o\.hairStyle \|\| o\.hairStyle === 'bow' \|\| o\.hairStyle === 'short'/); // v3729 predicate default-look gate
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3717);
   assert.ok(cl.entries[0].version >= 3717);
@@ -3738,13 +3738,38 @@ test('char-select preview HP/MP/DEF same derived source as in-game (v3727)', () 
 });
 
 test('aura decor off fully hides formation/marker/sparkles (v3728)', () => {
-  assert.match(index, /APP_RES_VERSION = 3728/);
+  assert.match(index, /APP_RES_VERSION = 372\d/);
   assert.doesNotMatch(index, /resident gold\/white double-triangle marker/);
   assert.match(index, /v3728 aura decor off: no formation, no marker, no sparkles/);
   assert.match(index, /if \(aura && !_hideAuraDecor\) \{ \/\/ v3728 sparkles are decor too/);
   assert.match(index, /關閉時法陣與標記完全不顯示/);
   assert.doesNotMatch(index, /關閉只留約身寬金白雙三角標記/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3728);
-  assert.equal(cl.entries[0].version, 3728);
+  assert.ok(cl.latestVersion >= 3728);
+  assert.ok(cl.entries[0].version >= 3728);
+});
+
+test('male240 death path shares alive weapon/hairstyle eligibility (v3729)', () => {
+  assert.match(index, /APP_RES_VERSION = 3729/);
+  const m = index.match(/function male240Eligible\(o\) \{[\s\S]*?\n  \}/);
+  assert.ok(m, 'shared predicate exists');
+  const male240Eligible = eval('(' + m[0].replace('function male240Eligible', 'function') + ')');
+  const base = { trial: true, clsId: 'vanguard', gender: 'm', hasWeapon: true, hairStyle: 'short' };
+  assert.equal(male240Eligible(base), true);
+  assert.equal(male240Eligible({ ...base, hairStyle: 'bow' }), true);
+  assert.equal(male240Eligible({ ...base, hairStyle: null }), true);
+  assert.equal(male240Eligible({ ...base, hasWeapon: false }), false); // unequipped then die: no fixed armor
+  assert.equal(male240Eligible({ ...base, hairStyle: 'long' }), false); // custom hairstyle then die
+  assert.equal(male240Eligible({ ...base, gender: 'f' }), false);
+  assert.equal(male240Eligible({ ...base, clsId: 'mage' }), false);
+  assert.equal(male240Eligible({ ...base, trial: false }), false);
+  // both alive and death paths route through the predicate, death feeding
+  // remote opts (hasWeapon/hairStyle) with local player fallback
+  assert.equal((index.match(/male240Eligible\(\{ trial:/g) || []).length, 2);
+  assert.match(index, /const _dHasW = \(opts && opts\.hasWeapon !== undefined\)/);
+  assert.match(index, /const _dHairStyle = \(opts && opts\.hairStyle\)/);
+  assert.doesNotMatch(index, /_dGender !== 'f' && \(male240TrialOn\(\) \|\| \(opts && opts\.male240\)\) && MALE240_TRIAL\.ready/);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3729);
+  assert.equal(cl.entries[0].version, 3729);
 });
