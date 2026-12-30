@@ -141,3 +141,22 @@ test('bonus stats validation caps creation pool at 8 total (v3733)', () => {
     assert.throws(() => assertSafeWrite(null, m, null), { code: 'SAVE_CONFLICT' });
   }
 });
+
+test('item enhance/lv clamped on save, not rejected (v3735)', () => {
+  const m = make(20, 612);
+  m.characters[0].inventory = [
+    { name: 'x', lv: 99999, enh: 999, plus: 999, enhance: 999, atk: 99999999, price: 100 },
+    { name: 'y', lv: 18, enh: 7, plus: 7, atk: 50, price: 100 },
+    { name: 'z', level: -5, enh: 'junk', price: 100 },
+  ];
+  m.characters[0].equipment = { weapon: { name: 'w', lv: 300, plus: 42, atk: 10, price: 100 } };
+  assert.doesNotThrow(() => assertSafeWrite(null, m, null));
+  const [x, y, z] = m.characters[0].inventory;
+  assert.equal(x.lv, 250);
+  assert.equal(x.enh, 15); assert.equal(x.plus, 15); assert.equal(x.enhance, 15);
+  assert.ok(x.atk <= 100 + 250 * 250 * 5); // stat cap from clamped lv
+  assert.equal(y.lv, 18); assert.equal(y.enh, 7); assert.equal(y.plus, 7); assert.equal(y.atk, 50);
+  assert.equal(z.level, 1); assert.equal(z.enh, 0);
+  assert.equal(m.characters[0].equipment.weapon.lv, 250);
+  assert.equal(m.characters[0].equipment.weapon.plus, 15);
+});

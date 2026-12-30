@@ -3848,7 +3848,7 @@ test('passive Lv.10 cap clamp + unlock re-check (v3732)', () => {
 });
 
 test('creation bonusStats total-8 clamp (v3733)', () => {
-  assert.match(index, /APP_RES_VERSION = 373[34]/);
+  assert.match(index, /APP_RES_VERSION = 373[3-9]/);
   assert.match(index, /const BONUS_STATS_MAX_TOTAL = 8;/);
   assert.match(index, /function sanitizeBonusStats\(src\)/);
   assert.match(index, /player\.bonusStats = sanitizeBonusStats\(data\.bonusStats\);/);
@@ -3877,7 +3877,7 @@ test('creation bonusStats total-8 clamp (v3733)', () => {
 });
 
 test('tower/frost exit town landing outside fountain basin mask (v3734)', () => {
-  assert.match(index, /APP_RES_VERSION = 3734/);
+  assert.match(index, /APP_RES_VERSION = 373[45]/);
   // both exits + temple fallback land on the open south plaza
   assert.equal((index.match(/changeMap\('town', 18, 25\.2\)/g) || []).length, 2);
   assert.match(index, /mapId = 'town'; tx = 18; ty = 25\.2;/);
@@ -3908,6 +3908,28 @@ test('tower/frost exit town landing outside fountain basin mask (v3734)', () => 
   assert.equal(walkable(18, 20), false);   // old temple fallback likewise
   assert.equal(walkable(18, 25.2), true);  // new landing: no first-frame eject
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3734);
-  assert.equal(cl.entries[0].version, 3734);
+  assert.ok(cl.latestVersion >= 3734);
+  assert.ok(cl.entries[0].version >= 3734);
+});
+
+test('item enhance +15 clamp in score paths (v3735)', () => {
+  assert.match(index, /APP_RES_VERSION = 3735/);
+  assert.match(index, /function clampItemEnh\(v\)/);
+  assert.equal((index.match(/const enh = clampItemEnh\(item\.enh/g) || []).length, 2);
+  assert.match(index, /const mult = 1 \+ clampItemEnh\(it\.plus \|\| it\.enh\) \* 0\.12;/);
+  assert.match(index, /const nm = 1 \+ clampItemEnh\(newIt\.plus \|\| newIt\.enh\) \* 0\.12;/);
+  assert.doesNotMatch(index, /\(Number\(it\.plus\) \|\| 0\) \* 0\.12/);
+  assert.doesNotMatch(index, /Number\(item\.enh \|\| item\.enhance \|\| 0\)/);
+  const m = index.match(/function clampItemEnh\(v\) \{[^}]*\}/);
+  assert.ok(m);
+  const clampItemEnh = new Function(m[0] + '; return clampItemEnh;')();
+  assert.equal(clampItemEnh(999), 15);
+  assert.equal(clampItemEnh(15), 15);
+  assert.equal(clampItemEnh(7.9), 7);
+  assert.equal(clampItemEnh(-3), 0);
+  assert.equal(clampItemEnh('x'), 0);
+  assert.equal(clampItemEnh(undefined), 0);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3735);
+  assert.ok(cl.entries[0].version >= 3735);
 });
