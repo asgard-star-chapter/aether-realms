@@ -1058,6 +1058,13 @@ function wbRecordDamage(p, amount) { // v3746 merge same character across connec
   worldBoss.damageMap.set(key, entry);
   return entry;
 }
+async function deliverPendingWbRewards(p) { // v3747 claim-once delivery on login
+  if (!p || !p.accountId) return;
+  try {
+    const rewards = await db.claimWbRewards(p.accountId, p.characterId || '', String(p.name || '').trim().toLowerCase());
+    for (const r of rewards || []) if (r && r.type === 'worldBossReward') send(p.ws, r);
+  } catch (e) { console.error('claimWbRewards failed', e?.message || e); }
+}
 function wbMergedEntries() { // v3746 unique participants even if legacy dup keys linger
   if (!worldBoss) return [];
   const byKey = new Map();
@@ -1165,12 +1172,11 @@ function finishWorldBoss(defeated) {
   sorted.forEach((entry, idx) => {
     const rank = idx + 1;
     if (wb.rewardedKeys.has(entry.key)) return;
-    const p = [...players.values()].find(q => wbEntryMatchesPlayer(entry, q));
-    if (!p) return;
     wb.rewardedKeys.add(entry.key);
+    const p = [...players.values()].find(q => wbEntryMatchesPlayer(entry, q));
     const rankMult = rank === 1 ? 2.0 : rank === 2 ? 1.6 : rank === 3 ? 1.35 : rank <= 10 ? 1.15 : 0.85;
     const mult = defeated ? rankMult : rankMult * 0.45;
-    send(p.ws, {
+    const rewardMsg = {
       type: 'worldBossReward',
       bossName: wb.name,
       defeated,
@@ -1182,7 +1188,16 @@ function finishWorldBoss(defeated) {
       faith: Math.round(wb.faith * mult * effectiveRates().faith),
       legendChest: defeated && effectiveRates().drop > 0 && (rank <= 3 || (effectiveRates().drop >= 2 && rank <= 10)), // v3506 drop rate widens chest ranks
       fragments: defeated ? (rank === 1 ? 5 : rank <= 3 ? 4 : rank <= 10 ? 3 : 2) : 1, // v3087 pity fragments
-    });
+    };
+    if (p) send(p.ws, rewardMsg);
+    else if (entry.accountId) { // v3747 offline participant: queue for next login of same character
+      db.queueWbReward({
+        id: wb.id + ':' + entry.key, userId: entry.accountId,
+        characterId: entry.characterId || '',
+        nameLower: String(entry.name || '').trim().toLowerCase(),
+        payload: { ...rewardMsg, offline: true }, createdAt: Date.now(),
+      }).catch(e => console.error('queueWbReward failed', e?.message || e));
+    }
   });
 
   broadcastAll({ type: 'worldBossEnd', result: lastWorldBossResult, nextSpawnAt: nextWorldBossAt });
@@ -2084,6 +2099,7 @@ wss.on('connection', (ws) => {
       if (players.get(id) !== p || p.replaced) return; // replaced while verifying identity
       sendRoomSnapshot(p, true);
       if (auth) send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un }, sessionId: p.sessionId || null, characterId: p.characterId || null });
+      if (auth) await deliverPendingWbRewards(p); // v3747
       broadcastRoom(roomKey, { type: 'playerJoin', player: publicState(p) }, id);
       broadcastChannels();
       return;
@@ -2107,6 +2123,7 @@ wss.on('connection', (ws) => {
       registerCharIdKey(p); // v3627
       try { const u = await db.findUserByUsername(auth.un); p.mutedUntil = u ? (u.mutedUntil || 0) : 0; } catch {} // v3490
       send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un }, sessionId: p.sessionId || null, characterId: p.characterId || null });
+      await deliverPendingWbRewards(p); // v3747
       return;
     }
     if (msg.type === 'save_char') {

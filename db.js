@@ -404,6 +404,7 @@ function createStore(dataDir) {
             gold BIGINT NOT NULL DEFAULT 0,
             updated_at BIGINT NOT NULL
           );
+          CREATE TABLE IF NOT EXISTS wb_pending_rewards (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, character_id TEXT NOT NULL DEFAULT '', name_lower TEXT NOT NULL DEFAULT '', payload JSONB NOT NULL, created_at BIGINT NOT NULL); -- v3747 offline world-boss rewards
         `);
       },
       async findUserByUsername(username) {
@@ -538,6 +539,21 @@ function createStore(dataDir) {
       async getPendingPayout(sellerId) {
         const { rows } = await pool.query('SELECT gold FROM seller_payouts WHERE seller_id = $1', [sellerId]);
         return Number(rows[0]?.gold || 0);
+      },
+      async queueWbReward(rec) { // v3747 idempotent by boss+character id
+        await pool.query(
+          `INSERT INTO wb_pending_rewards (id, user_id, character_id, name_lower, payload, created_at)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6) ON CONFLICT (id) DO NOTHING`,
+          [rec.id, rec.userId, rec.characterId || '', rec.nameLower || '', JSON.stringify(rec.payload), rec.createdAt || Date.now()]);
+      },
+      async claimWbRewards(userId, characterId, nameLower) { // v3747 delete-returning: claimed once
+        const { rows } = await pool.query(
+          `DELETE FROM wb_pending_rewards WHERE id IN (
+             SELECT id FROM wb_pending_rewards WHERE user_id = $1
+               AND ((character_id <> '' AND character_id = $2) OR (character_id = '' AND name_lower = $3))
+             ORDER BY created_at LIMIT 20) RETURNING payload, created_at`,
+          [userId, characterId || '', nameLower || '']);
+        return rows.sort((a, b) => Number(a.created_at) - Number(b.created_at)).map(r => r.payload);
       },
       async claimPayout(sellerId) {
         return this.runInTransaction(async (client) => {
@@ -997,6 +1013,7 @@ function createStore(dataDir) {
   const SETTINGS_FILE = path.join(dataDir, 'server_settings.json'); // v3506 GM rates
   const REPORTS_FILE = path.join(dataDir, 'player_reports.json'); // v3514 player reports
   const LOGIN_LOGS_FILE = path.join(dataDir, 'login_logs.json'); // v3525 login logs
+  const WB_REWARDS_FILE = path.join(dataDir, 'wb_pending_rewards.json'); // v3747 offline world-boss rewards
 
   function ensureDir() {
     if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
@@ -1027,6 +1044,7 @@ function createStore(dataDir) {
   const settingsStore = readJson(SETTINGS_FILE, {}); // v3506
   const reportStore = readJson(REPORTS_FILE, []); // v3514
   const loginLogStore = readJson(LOGIN_LOGS_FILE, []); // v3525
+  const wbRewardStore = readJson(WB_REWARDS_FILE, []); // v3747
   if (!giftStore.codes) giftStore.codes = {}; if (!Array.isArray(giftStore.redemptions)) giftStore.redemptions = [];
 
   return {
@@ -1109,6 +1127,20 @@ function createStore(dataDir) {
     },
     async getPendingPayout(sellerId) {
       return Number(payouts[sellerId] || 0);
+    },
+    async queueWbReward(rec) { // v3747 idempotent by boss+character id
+      if (wbRewardStore.some(r => r.id === rec.id)) return;
+      wbRewardStore.push(rec);
+      writeJsonAtomic(WB_REWARDS_FILE, wbRewardStore);
+    },
+    async claimWbRewards(userId, characterId, nameLower) { // v3747 claimed once
+      const mine = wbRewardStore.filter(r => r.userId === userId &&
+        ((r.characterId && characterId && r.characterId === characterId) || (!r.characterId && r.nameLower === nameLower)));
+      if (!mine.length) return [];
+      const ids = new Set(mine.slice(0, 20).map(r => r.id));
+      for (let i = wbRewardStore.length - 1; i >= 0; i--) if (ids.has(wbRewardStore[i].id)) wbRewardStore.splice(i, 1);
+      writeJsonAtomic(WB_REWARDS_FILE, wbRewardStore);
+      return mine.slice(0, 20).map(r => r.payload);
     },
     async claimPayout(sellerId) {
       const amt = Number(payouts[sellerId] || 0);
