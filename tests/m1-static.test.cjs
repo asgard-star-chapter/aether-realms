@@ -3775,7 +3775,7 @@ test('male240 death path shares alive weapon/hairstyle eligibility (v3729)', () 
 });
 
 test('perf QA counters count successful renders, p95 and errors (v3730)', () => {
-  assert.match(index, /APP_RES_VERSION = 3730/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   // counters + snapshot percentile math actually evaluated
   const m = index.match(/const _perf = \{[\s\S]*?\n  \}\n\n  function loop/);
   assert.ok(m, 'perf block exists');
@@ -3806,6 +3806,19 @@ test('perf QA counters count successful renders, p95 and errors (v3730)', () => 
   assert.match(index, /window\.__AR_QA__\.measurePerf\(550\)/);
   assert.match(index, /成功 render \$\{perf\.renders\}/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3730);
-  assert.equal(cl.entries[0].version, 3730);
+  assert.ok(cl.latestVersion >= 3730);
+  assert.ok(cl.entries[0].version >= 3730);
+});
+
+test('QA panel 20s perf measure button for battle window (v3731)', () => {
+  assert.match(index, /APP_RES_VERSION = 3731/);
+  assert.match(index, /id="arQaPerfBtn"[^>]*>⏱ 20 秒效能量測（戰鬥中按）<\/button>/);
+  assert.match(index, /getElementById\('arQaPerfBtn'\)\?\.addEventListener\('click', async/);
+  assert.match(index, /await window\.__AR_QA__\.measurePerf\(20000\)/);
+  assert.match(index, /20 秒效能量測完成：/);
+  assert.match(index, /JSON\.stringify\(perf, null, 1\)/);
+  assert.match(index, /btn\.disabled = true;[\s\S]*?btn\.disabled = false;/);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3731);
+  assert.equal(cl.entries[0].version, 3731);
 });
