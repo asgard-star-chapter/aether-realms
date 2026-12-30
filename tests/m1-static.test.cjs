@@ -3961,27 +3961,27 @@ test('combat HUD combo + float toggles (v3736)', () => {
   assert.ok(cl.entries[0].version >= 3736);
 });
 
-test('COMBO right-mid measured slot + GM difficulty completion (v3738)', () => {
+test('COMBO below-minimap final slot + GM difficulty completion (v3738/v3739)', () => {
   const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
-  assert.ok(appV >= 3738);
-  // COMBO: right-mid small slot, smaller font, no top-centre rule left
+  assert.ok(appV >= 3739);
+  // COMBO v3739 final: below top-right minimap card, right-aligned, 8px gap, no star
   assert.match(index, /#comboHud\{position:fixed;right:calc\(env\(safe-area-inset-right/);
-  assert.match(index, /#comboHud\{[^}]*top:42%;[^}]*font-size:15px/);
+  assert.match(index, /#comboHud\{[^}]*top:158px;[^}]*font-size:15px/); // CSS fallback; JS measures shell
   assert.doesNotMatch(index, /#comboHud\{[^}]*left:50%/);
+  assert.doesNotMatch(index, /#comboHud\{[^}]*top:42%/); // right-mid slot superseded
   assert.match(index, /max-height:560px\)\{#comboHud\{font-size:12px/); // short landscape even smaller
-  // DOM-measured avoidance (not just z-index/top): minimap/target/quest/skill/chat/rail
   assert.match(index, /function placeComboHud\(el\)/);
-  assert.match(index, /getBoundingClientRect\(\)/);
-  for (const sel of ['#miniMapCanvas', '#targetBarWrap', '.quest-card', '#skillBar', '#mmoChatBox', '#rightRail'])
-    assert.ok(index.includes("'" + sel + "'"), 'combo blocker ' + sel);
+  assert.ok(index.includes("document.querySelector('.minimap-shell')"), 'measures minimap card');
   assert.match(index, /placeComboHud\(el\);/);
-  const m = index.match(/function comboHudAvoidTop\(preferredTop, height, viewportH, blockers\) \{[\s\S]*?\n  \}/);
+  assert.ok(index.includes("'COMBO ×3!'"), 'combo x3 text');
+  assert.ok(!index.includes('COMBO x3! ✨'), 'gold star removed');
+  assert.match(index, /setTimeout\(\(\) => el\.classList\.remove\('show'\), 950\)/); // fade unchanged
+  const m = index.match(/function comboHudBelowMinimap\(shell, viewportW, gap\) \{[\s\S]*?\n  \}/);
   assert.ok(m);
-  const avoid = new Function(m[0] + '; return comboHudAvoidTop;')();
-  assert.equal(avoid(300, 24, 800, []), 300); // free: preferred 42% slot kept
-  assert.equal(avoid(300, 24, 800, [{ top: 290, bottom: 340 }]), 260); // nearest free side
-  assert.equal(avoid(790, 24, 800, []), 768); // clamped inside safe area
-  assert.equal(avoid(300, 24, 400, [{ top: 0, bottom: 400 }]), 300); // fully blocked: clamped fallback
+  const below = new Function(m[0] + '; return comboHudBelowMinimap;')();
+  assert.deepEqual(below({ bottom: 150, right: 1180 }, 1200, 8), { top: 158, right: 20 }); // 8px below, right-aligned
+  assert.deepEqual(below({ bottom: 96, right: 386 }, 390), { top: 104, right: 4 }); // default gap, portrait
+  assert.deepEqual(below({ bottom: 80, right: 820 }, 800, 8), { top: 88, right: 0 }); // never negative right
   // four float toggles untouched (v3736 pins retained)
   for (const k of ['floatFaith','floatGold','floatExp','floatCrit']) assert.ok(index.includes("tog('" + k + "'"), k);
   for (const f of ['hideFaithFloat','hideGoldFloat','hideExpFloat','hideCritFloat'])
@@ -3994,17 +3994,17 @@ test('COMBO right-mid measured slot + GM difficulty completion (v3738)', () => {
   assert.match(server, /baseAtk, effectiveAtk/); // preview atk/def
   assert.match(server, /非完整伺服器權威結算/);
   const admin = fs.readFileSync(path.join(root, 'admin.html'), 'utf8');
-  assert.match(admin, /v3738 · 測試站/);
+  assert.match(admin, /v3739 · 測試站/);
   assert.match(admin, /世界王已納入/);
   assert.match(admin, /pv\.effectiveAtk/);
   const vj = JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8'));
   assert.equal(vj.version, appV);
   assert.equal(vj.totalBytes, fs.statSync(path.join(root, 'index.html')).size);
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
-  assert.ok(cl.latestVersion >= 3738);
-  assert.ok(cl.entries[0].version >= 3738);
+  assert.ok(cl.latestVersion >= 3739);
+  assert.ok(cl.entries[0].version >= 3739);
   assert.equal(cl.entries[0].category, '錯誤修復');
-  assert.match(cl.entries[0].items.join(' '), /右側中段/);
-  assert.match(cl.entries[0].items.join(' '), /世界王新生/);
-  assert.match(cl.entries[0].items.join(' '), /不宣稱完整權威/);
+  assert.match(cl.entries[0].items.join(' '), /小地圖卡片正下方/);
+  assert.match(cl.entries[0].items.join(' '), /移除金色星星/);
+  assert.match(cl.entries[0].items.join(' '), /8px/);
 });
