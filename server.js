@@ -1058,12 +1058,19 @@ function wbRecordDamage(p, amount) { // v3746 merge same character across connec
   worldBoss.damageMap.set(key, entry);
   return entry;
 }
-async function deliverPendingWbRewards(p) { // v3747 claim-once delivery on login
+const WB_REWARD_RETRY_MS = Math.max(250, Number(process.env.WB_REWARD_RETRY_MS) || 20000); // v3748 unacked replay interval
+async function deliverPendingWbRewards(p, tries = 0) { // v3748 peek+send; row deleted only on client ack after save
   if (!p || !p.accountId) return;
   try {
-    const rewards = await db.claimWbRewards(p.accountId, p.characterId || '', String(p.name || '').trim().toLowerCase());
-    for (const r of rewards || []) if (r && r.type === 'worldBossReward') send(p.ws, r);
-  } catch (e) { console.error('claimWbRewards failed', e?.message || e); }
+    const rewards = await db.listWbRewards(p.accountId, p.characterId || '', String(p.name || '').trim().toLowerCase());
+    let sent = 0;
+    for (const r of rewards || []) if (r && r.type === 'worldBossReward') { send(p.ws, r); sent++; }
+    if (sent && tries < 6 && players.get(p.id) === p && !p.replaced) { // timeout replay; client credit is idempotent by rewardId
+      if (p._wbRetryTimer) clearTimeout(p._wbRetryTimer);
+      p._wbRetryTimer = setTimeout(() => { if (players.get(p.id) === p && !p.replaced) deliverPendingWbRewards(p, tries + 1); }, WB_REWARD_RETRY_MS);
+      if (p._wbRetryTimer.unref) p._wbRetryTimer.unref();
+    }
+  } catch (e) { console.error('listWbRewards failed', e?.message || e); }
 }
 function wbMergedEntries() { // v3746 unique participants even if legacy dup keys linger
   if (!worldBoss) return [];
@@ -1189,15 +1196,16 @@ function finishWorldBoss(defeated) {
       legendChest: defeated && effectiveRates().drop > 0 && (rank <= 3 || (effectiveRates().drop >= 2 && rank <= 10)), // v3506 drop rate widens chest ranks
       fragments: defeated ? (rank === 1 ? 5 : rank <= 3 ? 4 : rank <= 10 ? 3 : 2) : 1, // v3087 pity fragments
     };
-    if (p) send(p.ws, rewardMsg);
-    else if (entry.accountId) { // v3747 offline participant: queue for next login of same character
+    if (entry.accountId) { // v3748 every account reward is persisted first (unique boss+character key), then delivered; ack deletes
+      const rewardId = wb.id + ':' + entry.key;
       db.queueWbReward({
-        id: wb.id + ':' + entry.key, userId: entry.accountId,
+        id: rewardId, userId: entry.accountId,
         characterId: entry.characterId || '',
         nameLower: String(entry.name || '').trim().toLowerCase(),
-        payload: { ...rewardMsg, offline: true }, createdAt: Date.now(),
-      }).catch(e => console.error('queueWbReward failed', e?.message || e));
-    }
+        payload: { ...rewardMsg, rewardId, offline: !p }, createdAt: Date.now(),
+      }).then(() => { if (p && players.get(p.id) === p && !p.replaced) return deliverPendingWbRewards(p); })
+        .catch(e => console.error('queueWbReward failed', e?.message || e));
+    } else if (p) send(p.ws, rewardMsg); // guest: no account to persist against
   });
 
   broadcastAll({ type: 'worldBossEnd', result: lastWorldBossResult, nextSpawnAt: nextWorldBossAt });
@@ -2124,6 +2132,10 @@ wss.on('connection', (ws) => {
       try { const u = await db.findUserByUsername(auth.un); p.mutedUntil = u ? (u.mutedUntil || 0) : 0; } catch {} // v3490
       send(ws, { type: 'authOk', user: { id: auth.uid, username: auth.un }, sessionId: p.sessionId || null, characterId: p.characterId || null });
       await deliverPendingWbRewards(p); // v3747
+      return;
+    }
+    if (msg.type === 'wb_reward_ack') { // v3748 client saved the credit; now the pending row may be deleted
+      if (p.accountId) db.ackWbReward(p.accountId, String(msg.rewardId || '').slice(0, 200)).catch(e => console.error('ackWbReward failed', e?.message || e));
       return;
     }
     if (msg.type === 'save_char') {

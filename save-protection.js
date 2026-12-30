@@ -17,7 +17,7 @@ function conflict(reason) {
   error.code = 'SAVE_CONFLICT';
   throw error;
 }
-function assertSafeWrite(previous, incoming, expectedUpdatedAt) {
+function assertSafeWrite(previous, incoming, expectedUpdatedAt, goldAllowance) { // v3748 goldAllowance: {charName: gold} from server-pending WB rewards
   if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
     conflict('Invalid character save');
   }
@@ -135,7 +135,8 @@ function assertSafeWrite(previous, incoming, expectedUpdatedAt) {
       }
       if (Number.isFinite(oldLevel) && level > oldLevel + 3) conflict('Level gain too large');
       const goldGain = Number(current.gold || 0) - Number(before.gold || 0);
-      if (goldGain > 10000 + level * level * 50) conflict('Gold gain too large');
+      const wbGold = Math.max(0, Number(goldAllowance && goldAllowance[current.name]) || 0); // v3748 credited WB reward gold is server-issued
+      if (goldGain > 10000 + level * level * 50 + wbGold) conflict('Gold gain too large');
       const diaGain = Number(current.diamond ?? current.diamonds ?? 0) - Number(before.diamond ?? before.diamonds ?? 0);
       if (diaGain > 200) conflict('Diamond gain too large');
     }

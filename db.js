@@ -4,6 +4,28 @@ const fs = require('fs');
 const path = require('path');
 const { assertSafeWrite } = require('./save-protection');
 
+// v3748: gold allowance for a save that newly credits pending world-boss
+// rewards. Only ids the server actually queued (rows) and that were not in
+// the previous save count, matched to the same character; forged ids get 0.
+function wbGoldAllowance(rows, previousData, incomingData) {
+  const rosterOf = d => (!d || typeof d !== 'object' ? [] : Array.isArray(d.characters) ? d.characters : (d.name ? [d] : []));
+  const prevIds = new Map();
+  for (const c of rosterOf(previousData)) if (c && c.name) prevIds.set(c.name, new Set(Array.isArray(c.wbRewardIds) ? c.wbRewardIds : []));
+  const allowance = {};
+  for (const c of rosterOf(incomingData)) {
+    if (!c || !c.name || !Array.isArray(c.wbRewardIds)) continue;
+    const seen = prevIds.get(c.name) || new Set();
+    for (const id of c.wbRewardIds) {
+      if (seen.has(id)) continue;
+      const row = (rows || []).find(r => r.id === id &&
+        ((r.characterId && c.characterId && r.characterId === c.characterId) ||
+         (!r.characterId && r.nameLower === String(c.name).trim().toLowerCase())));
+      if (row) allowance[c.name] = (allowance[c.name] || 0) + Math.max(0, Number(row.gold) || 0);
+    }
+  }
+  return allowance;
+}
+
 /**
  * Dual-mode persistence layer:
  * - If process.env.DATABASE_URL is set -> PostgreSQL / Supabase (pg.Pool + JSONB + ACID transactions)
@@ -443,7 +465,10 @@ function createStore(dataDir) {
           const { rows } = await client.query(
             'SELECT data, updated_at FROM characters WHERE user_id = $1 FOR UPDATE', [userId]);
           const previous = rows.length ? { data: rows[0].data, updatedAt: Number(rows[0].updated_at) } : null;
-          assertSafeWrite(previous, data, expectedUpdatedAt);
+          const wbRows = (await client.query(
+            'SELECT id, character_id, name_lower, payload FROM wb_pending_rewards WHERE user_id = $1', [userId]))
+            .rows.map(r => ({ id: r.id, characterId: r.character_id, nameLower: r.name_lower, gold: r.payload && r.payload.gold }));
+          assertSafeWrite(previous, data, expectedUpdatedAt, wbGoldAllowance(wbRows, previous && previous.data, data)); // v3748
           const updatedAt = Math.max(Date.now(), (previous?.updatedAt || 0) + 1);
           if (previous) {
             await client.query(
@@ -546,14 +571,16 @@ function createStore(dataDir) {
            VALUES ($1, $2, $3, $4, $5::jsonb, $6) ON CONFLICT (id) DO NOTHING`,
           [rec.id, rec.userId, rec.characterId || '', rec.nameLower || '', JSON.stringify(rec.payload), rec.createdAt || Date.now()]);
       },
-      async claimWbRewards(userId, characterId, nameLower) { // v3747 delete-returning: claimed once
+      async listWbRewards(userId, characterId, nameLower) { // v3748 peek only: row survives until client ack after save
         const { rows } = await pool.query(
-          `DELETE FROM wb_pending_rewards WHERE id IN (
-             SELECT id FROM wb_pending_rewards WHERE user_id = $1
-               AND ((character_id <> '' AND character_id = $2) OR (character_id = '' AND name_lower = $3))
-             ORDER BY created_at LIMIT 20) RETURNING payload, created_at`,
+          `SELECT id, payload FROM wb_pending_rewards WHERE user_id = $1
+             AND ((character_id <> '' AND character_id = $2) OR (character_id = '' AND name_lower = $3))
+           ORDER BY created_at LIMIT 20`,
           [userId, characterId || '', nameLower || '']);
-        return rows.sort((a, b) => Number(a.created_at) - Number(b.created_at)).map(r => r.payload);
+        return rows.map(r => ({ ...r.payload, rewardId: r.id }));
+      },
+      async ackWbReward(userId, rewardId) { // v3748 delete only own row, only after client saved the credit
+        await pool.query('DELETE FROM wb_pending_rewards WHERE id = $1 AND user_id = $2', [rewardId, userId]);
       },
       async claimPayout(sellerId) {
         return this.runInTransaction(async (client) => {
@@ -1077,7 +1104,9 @@ function createStore(dataDir) {
     },
     async saveCharacter(userId, data, expectedUpdatedAt) {
       const previous = Object.hasOwn(characters, userId) ? characters[userId] : null;
-      assertSafeWrite(previous, data, expectedUpdatedAt);
+      const wbRows = wbRewardStore.filter(r => r.userId === userId)
+        .map(r => ({ id: r.id, characterId: r.characterId, nameLower: r.nameLower, gold: r.payload && r.payload.gold }));
+      assertSafeWrite(previous, data, expectedUpdatedAt, wbGoldAllowance(wbRows, previous && previous.data, data)); // v3748
       const updatedAt = Math.max(Date.now(), (previous?.updatedAt || 0) + 1);
       if (previous) {
         const records = [...(history[userId] || []), { ...previous, archivedAt: updatedAt }].slice(-100);
@@ -1133,14 +1162,16 @@ function createStore(dataDir) {
       wbRewardStore.push(rec);
       writeJsonAtomic(WB_REWARDS_FILE, wbRewardStore);
     },
-    async claimWbRewards(userId, characterId, nameLower) { // v3747 claimed once
-      const mine = wbRewardStore.filter(r => r.userId === userId &&
-        ((r.characterId && characterId && r.characterId === characterId) || (!r.characterId && r.nameLower === nameLower)));
-      if (!mine.length) return [];
-      const ids = new Set(mine.slice(0, 20).map(r => r.id));
-      for (let i = wbRewardStore.length - 1; i >= 0; i--) if (ids.has(wbRewardStore[i].id)) wbRewardStore.splice(i, 1);
+    async listWbRewards(userId, characterId, nameLower) { // v3748 peek only: survives until ack
+      return wbRewardStore.filter(r => r.userId === userId &&
+        ((r.characterId && characterId && r.characterId === characterId) || (!r.characterId && r.nameLower === nameLower)))
+        .slice(0, 20).map(r => ({ ...r.payload, rewardId: r.id }));
+    },
+    async ackWbReward(userId, rewardId) { // v3748 delete only own row after client save
+      const i = wbRewardStore.findIndex(r => r.id === rewardId && r.userId === userId);
+      if (i < 0) return;
+      wbRewardStore.splice(i, 1);
       writeJsonAtomic(WB_REWARDS_FILE, wbRewardStore);
-      return mine.slice(0, 20).map(r => r.payload);
     },
     async claimPayout(sellerId) {
       const amt = Number(payouts[sellerId] || 0);
