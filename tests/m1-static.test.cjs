@@ -2654,7 +2654,7 @@ test('readable night + monster nameplate declutter (v3663)', () => {
   assert.match(index, /rgba\(38,54,112,0\.27\)/); // night tint lightened from 0.50
   assert.match(index, /rgba\(10,16,52,0\.16\)/); // vignette lightened from 0.42
   assert.doesNotMatch(index, /rgba\(24,38,96,0\.50\)/);
-  assert.match(index, /const _showPlate = m\.isBoss \|\| \(_shortLandPlate/);
+  assert.match(index, /const _showPlate = !player\.hideMobHpBars && \(m\.isBoss \|\| \(_shortLandPlate/);
   assert.doesNotMatch(index, /spawnFloat\([^)]*, true\)/);
 });
 
@@ -3076,7 +3076,7 @@ test('changelog fixes: spec categories, range sort, settings tag, GM draft/previ
 
 test('guardian formation + fx lifetime caps + landscape threshold (v3689)', () => {
   const fs = require('fs'), path = require('path');
-  assert.match(index, /if \(aura && !_auraColor\) drawAuraRing\(c, aura, globalTime\);/);
+  assert.match(index, /if \(aura && !_auraColor && !_hideAuraDecor\) drawAuraRing\(c, aura, globalTime\);/);
   assert.ok(!index.includes('ellipse(0, 4, 26 + Math.sin(globalTime * 3) * 2, 12'), 'small guardian ring removed');
   const upd = index.indexOf('function update(dt)');
   assert.ok(index.indexOf("ef.kind === 'pillar' && ef.life > 1.2", upd) < index.indexOf('if (hitStopTimer > 0)', upd), 'fx decay before hitStop return');
@@ -3677,8 +3677,8 @@ test('passive talent entry reachable from magic book (v3721)', () => {
 
 test('inventory HP/MP current/max unified with HUD (v3722)', () => {
   assert.match(index, /APP_RES_VERSION = 37\d\d/);
-  assert.match(index, /asgard-stat-k">HP<\/span><span class="asgard-stat-v">\$\{Math\.ceil\(player\.hp\)\}\/\$\{player\.maxHp\}/);
-  assert.match(index, /asgard-stat-k">MP<\/span><span class="asgard-stat-v">\$\{Math\.ceil\(player\.mp\)\}\/\$\{player\.maxMp\}/);
+  assert.match(index, /asgard-stat-k">HP<\/span><span class="asgard-stat-v"( data-live-hp)?>\$\{Math\.ceil\(player\.hp\)\}\/\$\{player\.maxHp\}/);
+  assert.match(index, /asgard-stat-k">MP<\/span><span class="asgard-stat-v"( data-live-mp)?>\$\{Math\.ceil\(player\.mp\)\}\/\$\{player\.maxMp\}/);
   assert.doesNotMatch(index, /asgard-stat-v">\$\{player\.maxMp\}<\/span>/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3722);
@@ -3686,9 +3686,25 @@ test('inventory HP/MP current/max unified with HUD (v3722)', () => {
 });
 
 test('no stray comment text in inventory stat column (v3723)', () => {
-  assert.match(index, /APP_RES_VERSION = 3723/);
+  assert.match(index, /APP_RES_VERSION = 372\d/);
   assert.doesNotMatch(index, /current\/max same source as HUD/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3723);
-  assert.equal(cl.entries[0].version, 3723);
+  assert.ok(cl.latestVersion >= 3723);
+  assert.ok(cl.entries[0].version >= 3723);
+});
+
+test('live hp/mp sync + settings three items (v3724)', () => {
+  assert.match(index, /APP_RES_VERSION = 3724/);
+  assert.match(index, /function syncLiveVitals\(\)/);
+  assert.match(index, /syncLiveVitals\(\); \/\/ v3724 keep HUD\/panels/);
+  assert.match(index, /data-live-hp/); assert.match(index, /data-live-mp/);
+  assert.doesNotMatch(index, /\['summon','🐾 召喚'\]/);
+  assert.match(index, /if \(tab === 'summon'\) tab = 'pet'/);
+  assert.match(index, /tog\('auradecor'/);
+  assert.match(index, /hideAuraDecor: !!player\.hideAuraDecor/);
+  assert.match(index, /player\.hideAuraDecor = !!data\.hideAuraDecor/);
+  assert.match(index, /const _showPlate = !player\.hideMobHpBars &&/);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3724);
+  assert.equal(cl.entries[0].version, 3724);
 });
