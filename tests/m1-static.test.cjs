@@ -4018,7 +4018,7 @@ test('COMBO below-minimap final slot + GM difficulty completion (v3738/v3739)', 
 
 test('target bar independent centre row below side HUDs (v3741)', () => {
   const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
-  assert.ok(appV >= 3741);
+  assert.ok(appV >= 3742);
   assert.match(index, /function placeTargetBar\(wrap\)/);
   assert.ok(index.includes("document.getElementById('questBox')"), 'measures quest card');
   assert.ok(index.includes("document.getElementById('wbBanner')"), 'avoids world-boss bar');
@@ -4038,5 +4038,6 @@ test('target bar independent centre row below side HUDs (v3741)', () => {
   for (const k of ['floatFaith','floatGold','floatExp','floatCrit']) assert.ok(index.includes("tog('" + k + "'"), k);
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3741);
-  assert.match(cl.entries[0].items.join(' '), /獨立中央行/);
+  assert.match(cl.entries.find(e => e.version === 3741).items.join(' '), /獨立中央行/);
+  assert.ok(index.includes("setProperty('position', 'fixed', 'important')"), 'v3742 fixed positioning');
 });
