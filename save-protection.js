@@ -6,6 +6,11 @@ function roster(data) {
   if (!data || typeof data !== 'object') return [];
   return Array.isArray(data.characters) ? data.characters : [data];
 }
+const PASSIVE_IDS = new Set([
+  'pv1','pv2','pv3','pm1','pm2','pm3','pr1','pr2','pr3',
+  'pc1','pc2','pc3','pa1','pa2','pa3','pl1','pl2','pl3',
+  'pb1','pb2','pb3','pbd1','pbd2','pbd3','pd1','pd2','pd3'
+]);
 function conflict(reason) {
   const error = new Error(reason);
   error.code = 'SAVE_CONFLICT';
@@ -35,6 +40,18 @@ function assertSafeWrite(previous, incoming, expectedUpdatedAt) {
       if (c[k] !== undefined && (!Number.isFinite(Number(c[k])) || Number(c[k]) < 0)) conflict('Invalid currency field');
     }
     if (Number(c.gold || 0) > 2000000000) conflict('Gold cap exceeded');
+    // v3732 passive talents cap at Lv.10; abnormal saves must not keep
+    // over-cap bonus. Known ids mirror CLASS_PASSIVES in index.html
+    // (9 classes x 3). Reject bad type/range/unknown key; the v3732
+    // client sanitizes on load so legit players self-heal before saving.
+    if (c.passiveLevels !== undefined) {
+      const pl = c.passiveLevels;
+      if (!pl || typeof pl !== 'object' || Array.isArray(pl)) conflict('Invalid passive levels');
+      for (const [k, v] of Object.entries(pl)) {
+        if (!PASSIVE_IDS.has(k)) conflict('Invalid passive levels');
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 10) conflict('Invalid passive levels');
+      }
+    }
     const inv = Array.isArray(c.inventory) ? c.inventory : [];
     // v3423 clamp/trim instead of rejecting the whole save forever: one
     // over-cap item or a full bag must not permanently block cloud saving.
