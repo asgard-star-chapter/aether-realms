@@ -3801,26 +3801,19 @@ test('perf QA counters count successful renders, p95 and errors (v3730)', () => 
   assert.match(index, /_perf\.skipped\+\+;/);
   assert.match(index, /render\(\);\s*\n\s*_perfNoteRender\(ts\);/);
   assert.match(index, /\} catch \(err\) \{\s*\n\s*_perf\.errors\+\+;/);
-  // QA bridge + panel use measurePerf, not raw rAF alone
-  assert.match(index, /async measurePerf\(ms\)/);
-  assert.match(index, /window\.__AR_QA__\.measurePerf\(550\)/);
-  assert.match(index, /成功 render \$\{perf\.renders\}/);
+  // v3744: QA bridge/panel removed; internal perf counters retained, not exposed
+  assert.doesNotMatch(index, /__AR_QA__|measurePerf/);
+  assert.match(index, /function _perfSnapshot\(\)/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3730);
   assert.ok(cl.entries[0].version >= 3730);
 });
 
-test('QA panel 20s perf measure button for battle window (v3731)', () => {
-  assert.match(index, /APP_RES_VERSION = 37\d\d/);
-  assert.match(index, /id="arQaPerfBtn"[^>]*>⏱ 20 秒效能量測（戰鬥中按）<\/button>/);
-  assert.match(index, /getElementById\('arQaPerfBtn'\)\?\.addEventListener\('click', async/);
-  assert.match(index, /await window\.__AR_QA__\.measurePerf\(20000\)/);
-  assert.match(index, /20 秒效能量測完成：/);
-  assert.match(index, /JSON\.stringify\(perf, null, 1\)/);
-  assert.match(index, /btn\.disabled = true;[\s\S]*?btn\.disabled = false;/);
+test('QA panel removed, perf counters internal only (v3731 superseded by v3744)', () => {
+  assert.doesNotMatch(read('index.html'), /arQaPerfBtn|arQaPanel|20 秒效能量測/); // index var appends changelog (old entries mention it)
+  assert.match(index, /function _perfReset\(\)/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.ok(cl.latestVersion >= 3731);
-  assert.ok(cl.entries[0].version >= 3731);
+  assert.ok(cl.latestVersion >= 3744);
 });
 
 test('passive Lv.10 cap clamp + unlock re-check (v3732)', () => {
@@ -4057,4 +4050,22 @@ test('night brightness regression fix (v3743)', () => {
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3743);
   assert.match(cl.entries.find(e => e.version === 3743).items.join(' '), /夜間/);
+});
+
+test('QA panel private: no player panel/button/URL/global/query privilege (v3744)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3744);
+  for (const k of ['arQaPanel','supOpenQaBtn','openQaPanel','runQaSuite','__AR_QA__','qa=1','自動試玩檢測'])
+    assert.ok(!read('index.html').includes(k), 'removed: ' + k);
+  // no query-based bypass: start requires cloud session, saves not skipped by URL
+  assert.match(index, /if \(!\(typeof hasCloudSession === 'function' && hasCloudSession\(\)\)\) \{/);
+  assert.doesNotMatch(index, /isQa|_isQa/);
+  // support modal kept (report ticket + template), server-auth GM admin kept
+  assert.match(index, /id="repSubmitBtn"/);
+  assert.match(index, /id="supCopyTplBtn"/);
+  const admin = fs.readFileSync(path.join(root, 'admin.html'), 'utf8');
+  assert.match(admin, /GM 後台/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3744);
+  assert.match(cl.entries.find(e => e.version === 3744).items.join(' '), /客服面板/);
 });
