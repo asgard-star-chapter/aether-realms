@@ -3848,7 +3848,7 @@ test('passive Lv.10 cap clamp + unlock re-check (v3732)', () => {
 });
 
 test('creation bonusStats total-8 clamp (v3733)', () => {
-  assert.match(index, /APP_RES_VERSION = 3733/);
+  assert.match(index, /APP_RES_VERSION = 373[34]/);
   assert.match(index, /const BONUS_STATS_MAX_TOTAL = 8;/);
   assert.match(index, /function sanitizeBonusStats\(src\)/);
   assert.match(index, /player\.bonusStats = sanitizeBonusStats\(data\.bonusStats\);/);
@@ -3872,6 +3872,42 @@ test('creation bonusStats total-8 clamp (v3733)', () => {
   assert.deepEqual(sanitizeBonusStats([8, 8]),
     { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 });
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3733);
-  assert.equal(cl.entries[0].version, 3733);
+  assert.ok(cl.latestVersion >= 3733);
+  assert.ok(cl.entries[0].version >= 3733);
+});
+
+test('tower/frost exit town landing outside fountain basin mask (v3734)', () => {
+  assert.match(index, /APP_RES_VERSION = 3734/);
+  // both exits + temple fallback land on the open south plaza
+  assert.equal((index.match(/changeMap\('town', 18, 25\.2\)/g) || []).length, 2);
+  assert.match(index, /mapId = 'town'; tx = 18; ty = 25\.2;/);
+  assert.doesNotMatch(index, /changeMap\('town', 18, 21\.2\)/);
+  // replicate town hi-res mask walkability (feet-disc radius sampling)
+  const rle = index.match(/const TOWN_HI_MASK_RLE = "([^"]+)"/)[1];
+  const rows = rle.split('/').map((r) => {
+    let out = '', walk = '1';
+    for (const c of r.split(',')) { out += walk.repeat(+c); walk = walk === '1' ? '0' : '1'; }
+    return out;
+  });
+  const bgW = Math.round(36 * 84 * 1.12), bgH = Math.round(bgW * 9 / 16);
+  const bx = -bgW / 2, by = 756 - bgH / 2 - 20;
+  const portals = [[33.2,18],[18,2.8],[2.8,18],[18,33.2],[25.5,21.5]];
+  const npcs = [[12.6,16.4],[23.6,14.8],[17.6,13.8],[18,26.4]];
+  const walkable = (gx, gy) => {
+    if (portals.some(([x,y]) => Math.hypot(gx-x,gy-y) < 1.8)) return true;
+    if (npcs.some(([x,y]) => Math.hypot(gx-x,gy-y) < 1.4)) return true;
+    const off = 0.36 * 0.72;
+    for (const [x,y] of [[gx,gy],[gx+off,gy],[gx-off,gy],[gx,gy+off],[gx,gy-off]]) {
+      const u = ((x-y)*42 - bx) / bgW, v = ((x+y)*21 - by) / bgH;
+      if (v < 0.11) return false;
+      if (rows[Math.floor(v*180)][Math.floor(u*320)] === '0') return false;
+    }
+    return true;
+  };
+  assert.equal(walkable(18, 21.2), false); // old landing inside basin solid
+  assert.equal(walkable(18, 20), false);   // old temple fallback likewise
+  assert.equal(walkable(18, 25.2), true);  // new landing: no first-frame eject
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3734);
+  assert.equal(cl.entries[0].version, 3734);
 });
