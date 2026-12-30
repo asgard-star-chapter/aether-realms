@@ -11,6 +11,7 @@ const PASSIVE_IDS = new Set([
   'pc1','pc2','pc3','pa1','pa2','pa3','pl1','pl2','pl3',
   'pb1','pb2','pb3','pbd1','pbd2','pbd3','pd1','pd2','pd3'
 ]);
+const BONUS_STAT_KEYS = new Set(['str', 'dex', 'con', 'int', 'wis', 'cha']);
 function conflict(reason) {
   const error = new Error(reason);
   error.code = 'SAVE_CONFLICT';
@@ -51,6 +52,21 @@ function assertSafeWrite(previous, incoming, expectedUpdatedAt) {
         if (!PASSIVE_IDS.has(k)) conflict('Invalid passive levels');
         if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 10) conflict('Invalid passive levels');
       }
+    }
+    // v3733 creation bonus pool is a fixed 8 points total (CC_MAX_BONUS)
+    // and never grows; abnormal saves must not keep inflated stats.
+    // Reject bad type/unknown key/non-integer/out-of-range/over-total;
+    // the v3733 client sanitizes on load so legit players self-heal.
+    if (c.bonusStats !== undefined) {
+      const bs = c.bonusStats;
+      if (!bs || typeof bs !== 'object' || Array.isArray(bs)) conflict('Invalid bonus stats');
+      let total = 0;
+      for (const [k, v] of Object.entries(bs)) {
+        if (!BONUS_STAT_KEYS.has(k)) conflict('Invalid bonus stats');
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 8) conflict('Invalid bonus stats');
+        total += v;
+      }
+      if (total > 8) conflict('Invalid bonus stats');
     }
     const inv = Array.isArray(c.inventory) ? c.inventory : [];
     // v3423 clamp/trim instead of rejecting the whole save forever: one
