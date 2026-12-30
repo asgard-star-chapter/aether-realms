@@ -4120,14 +4120,36 @@ test('WB offline reward queued and delivered once on next login (v3747)', () => 
   const db = read('db.js');
   assert.match(db, /CREATE TABLE IF NOT EXISTS wb_pending_rewards/);
   assert.match(db, /async queueWbReward\(rec\)/);
-  assert.match(db, /async claimWbRewards\(userId, characterId, nameLower\)/);
+  assert.match(db, /async listWbRewards\(userId, characterId, nameLower\)/); // v3748 peek, not claim-delete
   assert.match(db, /wb_pending_rewards\.json/);
   assert.match(server, /db\.queueWbReward\(/);
-  assert.match(server, /offline: true/);
-  assert.match(server, /async function deliverPendingWbRewards\(p\)/);
+  assert.match(server, /offline: !p/); // v3748 queued for online too
+  assert.match(server, /async function deliverPendingWbRewards\(p, tries = 0\)/);
   assert.match(server, /await deliverPendingWbRewards\(p\)/);
   assert.doesNotMatch(server, /if \(!p\) return;\n    wb\.rewardedKeys\.add/);
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3747);
   assert.match(cl.entries.find(e => e.version === 3747).items.join(' '), /補發/);
+});
+
+test('WB reward reliable delivery: persisted key, replay until ack-after-save (v3748)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3748);
+  const db = read('db.js');
+  assert.match(db, /async listWbRewards\(userId, characterId, nameLower\)/);
+  assert.match(db, /async ackWbReward\(userId, rewardId\)/);
+  assert.match(db, /DELETE FROM wb_pending_rewards WHERE id = \$1 AND user_id = \$2/);
+  assert.doesNotMatch(db, /claimWbRewards/);
+  assert.doesNotMatch(server, /claimWbRewards/);
+  assert.match(server, /rewardId = wb\.id \+ ':' \+ entry\.key/);
+  assert.match(server, /WB_REWARD_RETRY_MS/);
+  assert.match(server, /msg\.type === 'wb_reward_ack'/);
+  assert.match(server, /db\.ackWbReward\(p\.accountId/);
+  assert.match(index, /player\.wbRewardIds\.includes\(rewardId\)/);
+  assert.match(index, /wbRewardIds: Array\.isArray\(player\.wbRewardIds\)/);
+  assert.match(index, /player\.wbRewardIds = Array\.isArray\(data\.wbRewardIds\)/);
+  assert.match(index, /type: 'wb_reward_ack', rewardId/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3748);
+  assert.match(cl.entries.find(e => e.version === 3748).items.join(' '), /只入帳一次/);
 });

@@ -927,7 +927,7 @@ test('server-authoritative appearance sync (v3630-v3632)', { timeout: 60000 }, a
     const c = socketClient(server.base); socks.push(c);
     await once(c.ws, 'open');
     c.send({ type: 'join', token: reg.data.token, name: '銀月奧丁', cls: 'mage', gender: 'm', heightScale: 9, widthScale: 9, mapId: 'town', channel: 1 });
-    await c.take('welcome'); await c.take('authOk');
+    await c.take('welcome'); c.sessionId = (await c.take('authOk')).sessionId;
     const joined = await obs.take('playerJoin', m => m.player && m.player.name === '銀月奧丁');
     assert.equal(joined.player.cls, 'vanguard', 'class from cloud save, not join claim');
     assert.equal(joined.player.gender, 'f');
@@ -999,7 +999,7 @@ test('world boss kill settlement: spawn, shield phases, reward (v3653)', { timeo
     const c = socketClient(server.base); socks.push(c);
     await once(c.ws, 'open');
     c.send({ type: 'join', token: reg.data.token, name: '銀月奧丁', cls: 'vanguard', mapId: 'town', channel: 1 });
-    await c.take('welcome'); await c.take('authOk');
+    await c.take('welcome'); c.sessionId = (await c.take('authOk')).sessionId;
     const spawn = await request('/api/admin/worldboss/spawn', { adminKey: 'integration-admin-key', body: {} });
     assert.equal(spawn.status, 200);
     assert.equal(spawn.data.worldBoss.active, true);
@@ -1043,7 +1043,7 @@ test('world boss same character reconnect/dual-login merges into one row, reward
     const c = socketClient(server.base); socks.push(c);
     await once(c.ws, 'open');
     c.send({ type: 'join', token: join.token, name, cls: 'vanguard', mapId: 'town', channel: 1 });
-    await c.take('welcome'); await c.take('authOk');
+    await c.take('welcome'); c.sessionId = (await c.take('authOk')).sessionId;
     return c;
   };
   const hit = async (c) => { c.send({ type: 'worldboss_hit', dmg: 100000, isCrit: false }); await delay(150); };
@@ -1109,7 +1109,7 @@ test('world boss same character reconnect/dual-login merges into one row, reward
   }
 });
 
-test('world boss offline participant reward queued, delivered once to same character (v3747)', { timeout: 90000 }, async () => {
+test('world boss reward reliable delivery: replay until ack after save (v3747/v3748)', { timeout: 120000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aether-wboff-'));
   let server; const socks = [];
   const suffix = Date.now().toString(36);
@@ -1117,9 +1117,10 @@ test('world boss offline participant reward queued, delivered once to same chara
     const c = socketClient(server.base); socks.push(c);
     await once(c.ws, 'open');
     c.send({ type: 'join', token: join.token, name, cls: 'vanguard', mapId: 'town', channel: 1 });
-    await c.take('welcome'); await c.take('authOk');
+    await c.take('welcome'); c.sessionId = (await c.take('authOk')).sessionId;
     return c;
   };
+  process.env.WB_REWARD_RETRY_MS = '1500'; // v3748 timeout replay observable in-test
   try {
     server = await start(dir, postgres);
     const request = (...args) => server.request(...args);
@@ -1149,6 +1150,8 @@ test('world boss offline participant reward queued, delivered once to same chara
     }
     assert.ok(reward, 'online main rewarded');
     assert.equal(reward.rank, 1);
+    assert.ok(reward.rewardId, 'online reward carries persistent unique key');
+    main.send({ type: 'wb_reward_ack', rewardId: reward.rewardId }); // client saved, then ack
     await delay(800); // offline queue write settles
 
     // main relogging must not claim the alt character's reward
@@ -1157,19 +1160,42 @@ test('world boss offline participant reward queued, delivered once to same chara
     await delay(500);
     assert.equal(main2.has('worldBossReward'), false, 'other character cannot claim offline reward');
 
-    // alt relogs: offline reward delivered exactly once
+    // alt relogs: offline reward delivered; no ack yet (save not confirmed)
     const alt2 = await join('星界旅人');
     const off = await alt2.take('worldBossReward');
     assert.equal(off.rank, 2);
     assert.equal(off.offline, true);
+    assert.ok(off.rewardId, 'offline reward carries persistent unique key');
     assert.ok(off.exp > 0 && off.gold > 0, 'offline reward carries exp/gold');
-    await delay(500);
-    assert.equal(alt2.has('worldBossReward'), false, 'no duplicate offline reward');
+    // timeout replay while still connected and unacked: same key, client credits once
+    const replay = await alt2.take('worldBossReward');
+    assert.equal(replay.rewardId, off.rewardId, 'timeout replay uses same unique key');
+    // disconnect without ack, then server restart: reward must survive and replay
     alt2.ws.terminate(); await delay(300);
+    await server.stop();
+    server = await start(dir, postgres);
     const alt3 = await join('星界旅人');
+    const off2 = await alt3.take('worldBossReward');
+    assert.equal(off2.rewardId, off.rewardId, 'unacked reward replayed after restart');
+    // client credits, persists the key in the actual save, then acks
+    const cur = await request('/api/character', { token: join.token });
+    const data = cur.data.character;
+    const altChar = data.characters.find(c => c.name === '星界旅人');
+    altChar.wbRewardIds = [off.rewardId];
+    altChar.gold = (altChar.gold || 0) + off.gold;
+    data.save = altChar; data.activeCharSlot = 1; // real client: save points at the active character
+    const saved2 = await request('/api/character', { token: join.token, body: { data, expectedUpdatedAt: cur.data.updatedAt, sessionId: alt3.sessionId, activeCharName: '星界旅人' } }); // v3748 real client saves with its char session
+    assert.equal(saved2.status, 200, JSON.stringify(saved2.data));
+    const verify = await request('/api/character', { token: join.token });
+    assert.deepEqual(verify.data.character.characters.find(c => c.name === '星界旅人').wbRewardIds, [off.rewardId], 'reward key persisted in save');
+    alt3.send({ type: 'wb_reward_ack', rewardId: off.rewardId });
     await delay(500);
-    assert.equal(alt3.has('worldBossReward'), false, 'claimed reward not redelivered');
+    alt3.ws.terminate(); await delay(300);
+    const alt4 = await join('星界旅人');
+    await delay(2000); // past one retry interval
+    assert.equal(alt4.has('worldBossReward'), false, 'acked reward not redelivered');
   } finally {
+    delete process.env.WB_REWARD_RETRY_MS;
     for (const c of socks) try { c.ws.terminate(); } catch {}
     if (server) await server.stop();
     fs.rmSync(dir, { recursive: true, force: true });
