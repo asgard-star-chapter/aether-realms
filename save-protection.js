@@ -77,6 +77,14 @@ function assertSafeWrite(previous, incoming, expectedUpdatedAt) {
     }
     for (const it of [...(c.inventory || []), ...Object.values(c.equipment || c.equip || {})]) {
       if (!it || typeof it !== 'object') continue;
+      // v3735 item level never exceeds the Lv.250 character cap and
+      // enhancement caps at +15; clamp abnormal saves instead of
+      // letting ilv inflate the stat cap or plus inflate multipliers.
+      if (it.lv !== undefined) it.lv = Math.max(1, Math.min(250, Math.floor(Number(it.lv) || 1)));
+      if (it.level !== undefined) it.level = Math.max(1, Math.min(250, Math.floor(Number(it.level) || 1)));
+      for (const k of ['enh', 'plus', 'enhance']) {
+        if (it[k] !== undefined) it[k] = Math.max(0, Math.min(15, Math.floor(Number(it[k]) || 0)));
+      }
       const ilv = Math.max(1, Number(it.lv || it.level || 1));
       const cap = 100 + ilv * ilv * 5;
       // v3426 normalize missing/invalid sell price so clients never see NaN
