@@ -124,3 +124,20 @@ test('passive levels validation caps at Lv.10 (v3732)', () => {
     assert.throws(() => assertSafeWrite(null, m, null), { code: 'SAVE_CONFLICT' });
   }
 });
+
+test('bonus stats validation caps creation pool at 8 total (v3733)', () => {
+  const ok = make(20, 612); ok.characters[0].bonusStats = { str: 5, dex: 3, con: 0 };
+  assert.doesNotThrow(() => assertSafeWrite(null, ok, null));
+  const empty = make(20, 612); empty.characters[0].bonusStats = {};
+  assert.doesNotThrow(() => assertSafeWrite(null, empty, null));
+  for (const bad of [{ str: 9 }, { str: 999999 }, { str: 5, dex: 4 },
+                     { str: -1 }, { str: 2.5 }, { str: '5' }, { str: null },
+                     { vit: 5 }, { nope: 5 }, { str: NaN }]) {
+    const m = make(20, 612); m.characters[0].bonusStats = bad;
+    assert.throws(() => assertSafeWrite(null, m, null), { code: 'SAVE_CONFLICT' }, JSON.stringify(bad));
+  }
+  for (const bad of [[8], 'str', 8, null]) {
+    const m = make(20, 612); m.characters[0].bonusStats = bad;
+    assert.throws(() => assertSafeWrite(null, m, null), { code: 'SAVE_CONFLICT' });
+  }
+});

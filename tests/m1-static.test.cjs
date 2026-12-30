@@ -1311,7 +1311,7 @@ test('close buttons use universal times glyph (v3301)', () => {
 
 test('captureSaveData includes bonusStats + unified gender (v3302)', () => {
   const cap = index.slice(index.indexOf('function captureSaveData'), index.indexOf('function applySaveData'));
-  assert.match(cap, /bonusStats: Object\.assign\(\{ str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 \}, player\.bonusStats/);
+  assert.match(cap, /bonusStats: sanitizeBonusStats\(player\.bonusStats\)/); // v3733
   assert.match(cap, /gender: player\.gender === 'f' \? 'f' : 'm'/);
   assert.doesNotMatch(index, /player\.gender = data\.gender === 'm' \? 'm' : 'f'/);
 });
@@ -3824,7 +3824,7 @@ test('QA panel 20s perf measure button for battle window (v3731)', () => {
 });
 
 test('passive Lv.10 cap clamp + unlock re-check (v3732)', () => {
-  assert.match(index, /APP_RES_VERSION = 3732/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   assert.match(index, /const PASSIVE_MAX_LV = 10;/);
   assert.match(index, /function clampPassiveLv\(v\) \{[\s\S]*?Math\.min\(PASSIVE_MAX_LV, Math\.max\(0, n\)\)/);
   assert.match(index, /function sanitizePassiveLevels\(src\)/);
@@ -3843,6 +3843,35 @@ test('passive Lv.10 cap clamp + unlock re-check (v3732)', () => {
   assert.equal(clampPassiveLv('x'), 0);
   assert.equal(clampPassiveLv(undefined), 0);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3732);
-  assert.equal(cl.entries[0].version, 3732);
+  assert.ok(cl.latestVersion >= 3732);
+  assert.ok(cl.entries[0].version >= 3732);
+});
+
+test('creation bonusStats total-8 clamp (v3733)', () => {
+  assert.match(index, /APP_RES_VERSION = 3733/);
+  assert.match(index, /const BONUS_STATS_MAX_TOTAL = 8;/);
+  assert.match(index, /function sanitizeBonusStats\(src\)/);
+  assert.match(index, /player\.bonusStats = sanitizeBonusStats\(data\.bonusStats\);/);
+  assert.match(index, /bonusStats: sanitizeBonusStats\(player\.bonusStats\),/);
+  assert.match(index, /bonusStats: sanitizeBonusStats\(sv\.bonusStats\),/);
+  assert.doesNotMatch(index, /bonusStats: Object\.assign\(\{ str: 0/);
+  // eval the sanitizer: legit creation pool preserved, abnormal clamped
+  const m = index.match(/const BONUS_STATS_MAX_TOTAL = 8;[\s\S]*?const PASSIVE_MAX_LV/);
+  assert.ok(m);
+  const sanitizeBonusStats = new Function(m[0].replace(/const PASSIVE_MAX_LV$/, '') + '; return sanitizeBonusStats;')();
+  assert.deepEqual(sanitizeBonusStats({ str: 5, dex: 3 }),
+    { str: 5, dex: 3, con: 0, int: 0, wis: 0, cha: 0 });
+  assert.deepEqual(sanitizeBonusStats({ str: 999999 }),
+    { str: 8, dex: 0, con: 0, int: 0, wis: 0, cha: 0 });
+  assert.deepEqual(sanitizeBonusStats({ str: 8, dex: 8, con: 8 }),
+    { str: 8, dex: 0, con: 0, int: 0, wis: 0, cha: 0 });
+  assert.deepEqual(sanitizeBonusStats({ str: -3, dex: 2.9, int: 'x', nope: 8 }),
+    { str: 0, dex: 2, con: 0, int: 0, wis: 0, cha: 0 });
+  assert.deepEqual(sanitizeBonusStats(null),
+    { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 });
+  assert.deepEqual(sanitizeBonusStats([8, 8]),
+    { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 });
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3733);
+  assert.equal(cl.entries[0].version, 3733);
 });
