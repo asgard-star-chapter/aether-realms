@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1p
 #msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
 small{color:#c9b98a}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3737 · 測試站 m1-test</small></h1> <span id="role"></span>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3738 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -40,7 +40,7 @@ small{color:#c9b98a}
 <button id="btnRatesSave">儲存並即時生效</button>
 <button id="btnRatesReset" class="danger">恢復全部 ×1</button></div>
 <div class="card"><h2>⚔️ 怪物強度（GM 怪物難度，超管調整、留審計）</h2>
-<small>範圍：全服／地圖／類型／單怪 ID。優先序明示：<b>單怪 &gt; 類型 &gt; 地圖 &gt; 全服</b>，高優先<b>覆蓋不疊加</b>（例：全服 ×5、地圖設 ×1，該地圖新生怪就是 ×1）。倍率只允許 ×1／×1.5／×2／×3／×5，預設 ×1（100%）；非法值伺服器直接拒絕。只影響<b>新生／重生</b>怪物，已在場不變；不改冷卻、速度、掉落與獎勵。單怪 ID 為伺服器怪編號（例 s_meadow_0）。</small><br>
+<small>範圍：全服／地圖／類型／單怪 ID。優先序明示：<b>單怪 &gt; 類型 &gt; 地圖 &gt; 全服</b>，高優先<b>覆蓋不疊加</b>（例：全服 ×5、地圖設 ×1，該地圖新生怪就是 ×1）。倍率只允許 ×1／×1.5／×2／×3／×5，預設 ×1（100%）；非法值伺服器直接拒絕。只影響<b>新生／重生</b>怪物，已在場不變；不改冷卻、速度、掉落與獎勵。單怪 ID 為伺服器怪編號（例 s_meadow_0）。<b>世界王已納入</b>：新生時依類型 &gt; 地圖 &gt; 全服套用 HP（世界王無攻防戰鬥路徑，攻／防倍率僅記錄）；種子怪重生亦以基礎 HP × 目前倍率重算。地圖／類型／單怪編號不在目錄內會直接拒絕（不儲存）。攻／防倍率隨新生怪物下發、由戰鬥端套用，<b>非完整伺服器權威結算</b>。</small><br>
 <label>範圍 <select id="mdScope"><option value="global">全服</option><option value="map">地圖</option><option value="type">類型</option><option value="mob">單怪 ID</option></select></label>
 <label>編號 <input id="mdKey" size="20" list="mdKeys" placeholder="全服免填；地圖/類型/單怪填 ID"></label><datalist id="mdKeys"></datalist>
 <label>HP <select id="mdHp"></select></label><label>攻擊 <select id="mdAtk"></select></label><label>防禦 <select id="mdDef"></select></label>
@@ -520,8 +520,10 @@ if($('btnMdPreview')) $('btnMdPreview').onclick=async()=>{try{
   const d=await api('/api/admin/mob-difficulty?'+q.toString()); const pv=d.preview;
   const scopeName={mob:'單怪',type:'類型',map:'地圖',global:'全服'}[pv.scope]||pv.scope;
   $('mdPreview').innerHTML='生效：<b>'+esc(mdEntryText(pv))+'</b>（來自'+esc(scopeName)+(pv.key?' '+esc(pv.key):'')+'）'
-    +(pv.baseHp?'；HP '+pv.baseHp+' → <b>'+pv.effectiveHp+'</b>':'；填已知類型可預覽 HP')
-    +'<br><small>'+esc(pv.priority)+'；'+esc(pv.appliesTo)+'</small>';
+    +(pv.baseHp?'；HP '+pv.baseHp+' → <b>'+pv.effectiveHp+'</b>':'；填已知類型可預覽 HP／攻／防')
+    +(pv.baseAtk!=null?'；攻 '+pv.baseAtk+' → <b>'+pv.effectiveAtk+'</b>':'')
+    +(pv.baseDef!=null?'；防 '+pv.baseDef+' → <b>'+pv.effectiveDef+'</b>':'')
+    +'<br><small>'+esc(pv.priority)+'；'+esc(pv.appliesTo)+(pv.authorityNote?' '+esc(pv.authorityNote):'')+'</small>';
   mdRender(d);
 }catch(e){msg(e.message,true);}};
 </script></body></html>
