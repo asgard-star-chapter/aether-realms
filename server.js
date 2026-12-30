@@ -1022,14 +1022,58 @@ let worldBossWarnedFor = 0;
 let lastWbBroadcastAt = 0;
 let lastWorldBossResult = null;
 
+// v3746 stable character identity for world-boss participation: connection
+// ids change on switch/logout/reconnect/dual-login, characterId does not.
+function wbStableCharKey(p) {
+  if (!p || !p.accountId) return null;
+  const cid = String(p.characterId || '');
+  if (/^char_[0-9a-f]{16,}$/.test(cid)) return 'id:' + p.accountId + ':' + cid;
+  return 'name:' + p.accountId + ':' + String(p.name || '').trim().toLowerCase();
+}
+function wbEntryKey(e) {
+  const cid = String(e.characterId || '');
+  if (/^char_[0-9a-f]{16,}$/.test(cid)) return 'id:' + e.accountId + ':' + cid;
+  return 'name:' + e.accountId + ':' + String(e.name || '').trim().toLowerCase();
+}
+function wbEntryMatchesPlayer(e, p) {
+  if (!e || !p || e.accountId !== p.accountId) return false;
+  if (e.characterId && p.characterId) return e.characterId === p.characterId;
+  return String(e.name || '').trim().toLowerCase() === String(p.name || '').trim().toLowerCase();
+}
+function wbRecordDamage(p, amount) { // v3746 merge same character across connections
+  const key = wbStableCharKey(p);
+  if (!key || !worldBoss) return null;
+  let entry = worldBoss.damageMap.get(key) || null;
+  for (const [k, e] of [...worldBoss.damageMap.entries()]) {
+    if (k !== key && wbEntryMatchesPlayer(e, p)) { // name-key before id known, or vice versa
+      if (!entry) entry = e; else entry.dmg += e.dmg;
+      worldBoss.damageMap.delete(k);
+    }
+  }
+  if (!entry) entry = { id: p.id, accountId: p.accountId, characterId: p.characterId || null, name: p.name, cls: p.cls, dmg: 0, rewarded: false };
+  entry.id = p.id; entry.accountId = p.accountId;
+  if (p.characterId) entry.characterId = p.characterId;
+  entry.name = p.name; entry.cls = p.cls;
+  entry.dmg += amount;
+  worldBoss.damageMap.set(key, entry);
+  return entry;
+}
+function wbMergedEntries() { // v3746 unique participants even if legacy dup keys linger
+  if (!worldBoss) return [];
+  const byKey = new Map();
+  for (const e of worldBoss.damageMap.values()) {
+    const k = wbEntryKey(e);
+    const cur = byKey.get(k);
+    if (!cur) byKey.set(k, { ...e, key: k });
+    else { cur.dmg += e.dmg; cur.id = e.id; if (e.characterId) cur.characterId = e.characterId; }
+  }
+  return [...byKey.values()];
+}
 function getWorldBossLeaderboard(limit = 10) {
   if (!worldBoss) return [];
-  const entries = [];
+  const entries = wbMergedEntries(); // v3746 one row per character
   let total = 0;
-  for (const rec of worldBoss.damageMap.values()) {
-    total += rec.dmg;
-    entries.push(rec);
-  }
+  for (const rec of entries) total += rec.dmg;
   entries.sort((a, b) => b.dmg - a.dmg);
   return entries.slice(0, limit).map((e, i) => ({
     rank: i + 1,
@@ -1058,7 +1102,7 @@ function publicWorldBossState() {
     enraged: worldBoss.enraged,
     startedAt: worldBoss.startedAt,
     endsAt: worldBoss.endsAt,
-    participants: worldBoss.damageMap.size,
+    participants: wbMergedEntries().length, // v3746 unique characters
     baseMaxHp: worldBoss.baseMaxHp || worldBoss.maxHp, // v3738 pre-multiplier HP
     diff: worldBoss.diff || { hp: 1, atk: 1, def: 1 },
     leaderboard: getWorldBossLeaderboard(10),
@@ -1104,22 +1148,26 @@ function finishWorldBoss(defeated) {
   const wb = worldBoss;
   const ranking = getWorldBossLeaderboard(10);
   let totalDmg = 0;
-  for (const r of wb.damageMap.values()) totalDmg += r.dmg;
+  for (const r of wbMergedEntries()) totalDmg += r.dmg; // v3746
 
   lastWorldBossResult = {
     name: wb.name,
     defeated,
     endedAt: Date.now(),
-    participants: wb.damageMap.size,
+    participants: wbMergedEntries().length, // v3746 unique characters
     ranking,
   };
 
-  // Send individual rewards to all participants
-  const sorted = [...wb.damageMap.values()].sort((a, b) => b.dmg - a.dmg);
+  // Send individual rewards to all participants (v3746: one per character,
+  // idempotent via rewardedKeys, delivered to its current connection)
+  if (!wb.rewardedKeys) wb.rewardedKeys = new Set();
+  const sorted = wbMergedEntries().sort((a, b) => b.dmg - a.dmg);
   sorted.forEach((entry, idx) => {
     const rank = idx + 1;
-    const p = players.get(entry.id);
+    if (wb.rewardedKeys.has(entry.key)) return;
+    const p = [...players.values()].find(q => wbEntryMatchesPlayer(entry, q));
     if (!p) return;
+    wb.rewardedKeys.add(entry.key);
     const rankMult = rank === 1 ? 2.0 : rank === 2 ? 1.6 : rank === 3 ? 1.35 : rank <= 10 ? 1.15 : 0.85;
     const mult = defeated ? rankMult : rankMult * 0.45;
     send(p.ws, {
@@ -2270,10 +2318,7 @@ wss.on('connection', (ws) => {
       const applied = Math.min(worldBoss.hp, Math.max(0, dmg));
       worldBoss.hp -= applied;
 
-      const prev = worldBoss.damageMap.get(p.id) || { id: p.id, name: p.name, cls: p.cls, dmg: 0 };
-      prev.name = p.name; prev.cls = p.cls;
-      prev.dmg += Math.max(applied, 1);
-      worldBoss.damageMap.set(p.id, prev);
+      wbRecordDamage(p, Math.max(applied, 1)); // v3746 stable character key, merged across connections
 
       if (worldBoss.hp > 0) {
         const pct = worldBoss.hp / worldBoss.maxHp;
