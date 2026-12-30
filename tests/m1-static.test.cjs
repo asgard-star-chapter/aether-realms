@@ -2654,7 +2654,7 @@ test('readable night + monster nameplate declutter (v3663)', () => {
   assert.match(index, /rgba\(38,54,112,0\.27\)/); // night tint lightened from 0.50
   assert.match(index, /rgba\(10,16,52,0\.16\)/); // vignette lightened from 0.42
   assert.doesNotMatch(index, /rgba\(24,38,96,0\.50\)/);
-  assert.match(index, /const _showPlate = !player\.hideMobHpBars && \(m\.isBoss \|\| \(_shortLandPlate/);
+  assert.match(index, /const _showPlate = m\.isBoss \|\| \(!player\.hideMobHpBars && \(_shortLandPlate/);
   assert.doesNotMatch(index, /spawnFloat\([^)]*, true\)/);
 });
 
@@ -3694,7 +3694,7 @@ test('no stray comment text in inventory stat column (v3723)', () => {
 });
 
 test('live hp/mp sync + settings three items (v3724)', () => {
-  assert.match(index, /APP_RES_VERSION = 3724/);
+  assert.match(index, /APP_RES_VERSION = 372\d/);
   assert.match(index, /function syncLiveVitals\(\)/);
   assert.match(index, /syncLiveVitals\(\); \/\/ v3724 keep HUD\/panels/);
   assert.match(index, /data-live-hp/); assert.match(index, /data-live-mp/);
@@ -3703,8 +3703,18 @@ test('live hp/mp sync + settings three items (v3724)', () => {
   assert.match(index, /tog\('auradecor'/);
   assert.match(index, /hideAuraDecor: !!player\.hideAuraDecor/);
   assert.match(index, /player\.hideAuraDecor = !!data\.hideAuraDecor/);
-  assert.match(index, /const _showPlate = !player\.hideMobHpBars &&/);
+  assert.match(index, /hideMobHpBars/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3724);
-  assert.equal(cl.entries[0].version, 3724);
+  assert.ok(cl.latestVersion >= 3724);
+  assert.ok(cl.entries[0].version >= 3724);
+});
+
+test('mobhp toggle overhead only, boss+target retained (v3725)', () => {
+  assert.match(index, /APP_RES_VERSION = 3725/);
+  assert.match(index, /if \(!player\.hideMobHpBars \|\| m\.isBoss\)/);
+  assert.match(index, /const _showPlate = m\.isBoss \|\| \(!player\.hideMobHpBars &&/);
+  assert.match(index, /目標框與 BOSS 資訊保留/);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3725);
+  assert.equal(cl.entries[0].version, 3725);
 });
