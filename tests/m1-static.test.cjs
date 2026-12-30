@@ -3717,13 +3717,22 @@ test('mobhp toggle overhead only, boss+target retained (v3725, superseded by v37
 });
 
 test('mobhp toggle hides all overhead incl boss, target frame retained (v3726)', () => {
-  assert.match(index, /APP_RES_VERSION = 3726/);
+  assert.match(index, /APP_RES_VERSION = 372\d/);
   assert.match(index, /if \(!player\.hideMobHpBars\) \{ \/\/ v3726/);
   assert.doesNotMatch(index, /!player\.hideMobHpBars \|\| m\.isBoss/);
   assert.match(index, /const _showPlate = !player\.hideMobHpBars && \(m\.isBoss \|\|/);
   assert.doesNotMatch(index, /const _showPlate = m\.isBoss \|\|/);
   assert.match(index, /含 BOSS 頭頂；中央目標框與必要 BOSS 資訊保留/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3726);
-  assert.equal(cl.entries[0].version, 3726);
+  assert.ok(cl.latestVersion >= 3726);
+  assert.ok(cl.entries[0].version >= 3726);
+});
+
+test('char-select preview HP/MP/DEF same derived source as in-game (v3727)', () => {
+  assert.match(index, /APP_RES_VERSION = 3727/);
+  assert.match(index, /v3727 preview HP\/MP\/DEF from the same getDerivedStats\(\)/);
+  assert.match(index, /player = _pv;\s*\n\s*try \{ const d = getDerivedStats\(\); hp = d\.maxHp; mp = d\.maxMp; def = d\.def; \}\s*\n\s*finally \{ player = _prev; \}/);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3727);
+  assert.equal(cl.entries[0].version, 3727);
 });
