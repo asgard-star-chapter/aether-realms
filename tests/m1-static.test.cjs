@@ -3686,7 +3686,7 @@ test('inventory HP/MP current/max unified with HUD (v3722)', () => {
 });
 
 test('no stray comment text in inventory stat column (v3723)', () => {
-  assert.match(index, /APP_RES_VERSION = 372\d/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   assert.doesNotMatch(index, /current\/max same source as HUD/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3723);
@@ -3694,7 +3694,7 @@ test('no stray comment text in inventory stat column (v3723)', () => {
 });
 
 test('live hp/mp sync + settings three items (v3724)', () => {
-  assert.match(index, /APP_RES_VERSION = 372\d/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   assert.match(index, /function syncLiveVitals\(\)/);
   assert.match(index, /syncLiveVitals\(\); \/\/ v3724 keep HUD\/panels/);
   assert.match(index, /data-live-hp/); assert.match(index, /data-live-mp/);
@@ -3717,7 +3717,7 @@ test('mobhp toggle overhead only, boss+target retained (v3725, superseded by v37
 });
 
 test('mobhp toggle hides all overhead incl boss, target frame retained (v3726)', () => {
-  assert.match(index, /APP_RES_VERSION = 372\d/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   assert.match(index, /if \(!player\.hideMobHpBars\) \{ \/\/ v3726/);
   assert.doesNotMatch(index, /!player\.hideMobHpBars \|\| m\.isBoss/);
   assert.match(index, /const _showPlate = !player\.hideMobHpBars && \(m\.isBoss \|\|/);
@@ -3729,7 +3729,7 @@ test('mobhp toggle hides all overhead incl boss, target frame retained (v3726)',
 });
 
 test('char-select preview HP/MP/DEF same derived source as in-game (v3727)', () => {
-  assert.match(index, /APP_RES_VERSION = 372\d/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   assert.match(index, /v3727 preview HP\/MP\/DEF from the same getDerivedStats\(\)/);
   assert.match(index, /player = _pv;\s*\n\s*try \{ const d = getDerivedStats\(\); hp = d\.maxHp; mp = d\.maxMp; def = d\.def; \}\s*\n\s*finally \{ player = _prev; \}/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
@@ -3738,7 +3738,7 @@ test('char-select preview HP/MP/DEF same derived source as in-game (v3727)', () 
 });
 
 test('aura decor off fully hides formation/marker/sparkles (v3728)', () => {
-  assert.match(index, /APP_RES_VERSION = 372\d/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   assert.doesNotMatch(index, /resident gold\/white double-triangle marker/);
   assert.match(index, /v3728 aura decor off: no formation, no marker, no sparkles/);
   assert.match(index, /if \(aura && !_hideAuraDecor\) \{ \/\/ v3728 sparkles are decor too/);
@@ -3750,7 +3750,7 @@ test('aura decor off fully hides formation/marker/sparkles (v3728)', () => {
 });
 
 test('male240 death path shares alive weapon/hairstyle eligibility (v3729)', () => {
-  assert.match(index, /APP_RES_VERSION = 3729/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   const m = index.match(/function male240Eligible\(o\) \{[\s\S]*?\n  \}/);
   assert.ok(m, 'shared predicate exists');
   const male240Eligible = eval('(' + m[0].replace('function male240Eligible', 'function') + ')');
@@ -3770,6 +3770,42 @@ test('male240 death path shares alive weapon/hairstyle eligibility (v3729)', () 
   assert.match(index, /const _dHairStyle = \(opts && opts\.hairStyle\)/);
   assert.doesNotMatch(index, /_dGender !== 'f' && \(male240TrialOn\(\) \|\| \(opts && opts\.male240\)\) && MALE240_TRIAL\.ready/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3729);
-  assert.equal(cl.entries[0].version, 3729);
+  assert.ok(cl.latestVersion >= 3729);
+  assert.ok(cl.entries[0].version >= 3729);
+});
+
+test('perf QA counters count successful renders, p95 and errors (v3730)', () => {
+  assert.match(index, /APP_RES_VERSION = 3730/);
+  // counters + snapshot percentile math actually evaluated
+  const m = index.match(/const _perf = \{[\s\S]*?\n  \}\n\n  function loop/);
+  assert.ok(m, 'perf block exists');
+  const body = m[0].replace(/\n\n  function loop$/, '');
+  const api = eval(body + '; ({ _perf, _perfReset, _perfNoteRender, _perfSnapshot })');
+  api._perfReset();
+  // 101 renders at 16.7ms, then 5 slow 100ms frames; power-saver skips apart
+  let t = 1000;
+  api._perfNoteRender(t);
+  for (let i = 0; i < 100; i++) { t += 16.7; api._perfNoteRender(t); }
+  for (let i = 0; i < 5; i++) { t += 100; api._perfNoteRender(t); }
+  api._perf.raf = 400; api._perf.skipped = 294; api._perf.errors = 2;
+  const snap = api._perfSnapshot();
+  assert.equal(snap.renders, 106);
+  assert.equal(snap.skipped, 294);
+  assert.equal(snap.errors, 2);
+  assert.equal(snap.intervalCount, 105);
+  assert.ok(snap.intervalP50Ms >= 16 && snap.intervalP50Ms <= 17.5, 'p50 ~16.7: ' + snap.intervalP50Ms);
+  assert.equal(snap.intervalMaxMs, 100);
+  assert.ok(snap.renderFps > 40 && snap.renderFps < 60, 'renderFps from renders/duration: ' + snap.renderFps);
+  // loop wiring: gate skips counted, render success noted, catch counted
+  assert.match(index, /_perf\.raf\+\+;\s*\n\s*if \(player && player\.powerSaver/);
+  assert.match(index, /_perf\.skipped\+\+;/);
+  assert.match(index, /render\(\);\s*\n\s*_perfNoteRender\(ts\);/);
+  assert.match(index, /\} catch \(err\) \{\s*\n\s*_perf\.errors\+\+;/);
+  // QA bridge + panel use measurePerf, not raw rAF alone
+  assert.match(index, /async measurePerf\(ms\)/);
+  assert.match(index, /window\.__AR_QA__\.measurePerf\(550\)/);
+  assert.match(index, /成功 render \$\{perf\.renders\}/);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3730);
+  assert.equal(cl.entries[0].version, 3730);
 });
