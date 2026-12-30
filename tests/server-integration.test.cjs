@@ -517,6 +517,48 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     const resetRates = await request('/api/admin/rates', { adminKey: 'integration-admin-key',
       body: { label: '', exp: 1, gold: 1, drop: 1, faith: 1, startsAt: 0, endsAt: 0 } });
     assert.equal(resetRates.data.rates.effective.exp, 1);
+    // v3737 GM monster difficulty: presets only, mob>type>map>global override, newborns, audit, reset
+    const { normalizeMobDifficulty, resolveMobDifficulty } = require('../db');
+    assert.throws(() => normalizeMobDifficulty({ global: { hp: 4 } }, true), /非法/);
+    assert.throws(() => normalizeMobDifficulty({ maps: { 'bad key!': { hp: 2 } } }, true), /非法/);
+    const mdCfg = { global: { hp: 5, atk: 5, def: 5 }, maps: { meadow: { hp: 1, atk: 1, def: 1 } },
+      types: { slime: { hp: 3, atk: 2, def: 1.5 } }, mobs: { s_meadow_0: { hp: 1.5, atk: 1, def: 1 } } };
+    assert.equal(resolveMobDifficulty(mdCfg, { mapId: 'meadow', type: 'slime', uid: 's_meadow_0' }).scope, 'mob');
+    assert.equal(resolveMobDifficulty(mdCfg, { mapId: 'meadow', type: 'slime' }).hp, 3); // type beats map, no stacking
+    assert.equal(resolveMobDifficulty(mdCfg, { mapId: 'meadow', type: 'shroom' }).hp, 1); // explicit map x1 overrides global x5
+    assert.equal(resolveMobDifficulty(mdCfg, { mapId: 'ruins', type: 'golem' }).hp, 5);
+    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-gm-key', body: { action: 'set', scope: 'global', hp: 2, atk: 2, def: 2 } })).status, 403);
+    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-support-key', body: { action: 'reset' } })).status, 403);
+    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'set', scope: 'global', hp: 4, atk: 1, def: 1 } })).status, 400); // illegal preset rejected
+    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'set', scope: 'map', key: 'bad key!', hp: 2, atk: 1, def: 1 } })).status, 400);
+    for (const body of [
+      { action: 'set', scope: 'global', hp: 2, atk: 1.5, def: 1 },
+      { action: 'set', scope: 'map', key: 'meadow', hp: 5, atk: 1, def: 1 },
+      { action: 'set', scope: 'type', key: 'slime', hp: 3, atk: 2, def: 1.5 },
+      { action: 'set', scope: 'mob', key: 's_meadow_0', hp: 1.5, atk: 1, def: 1 },
+    ]) assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body })).status, 200);
+    const mdPreview = await request('/api/admin/mob-difficulty?mapId=meadow&type=slime&uid=s_meadow_0', { adminKey: 'integration-admin-key' });
+    assert.equal(mdPreview.data.preview.scope, 'mob');
+    assert.equal(mdPreview.data.preview.effectiveHp, 51); // 34 x1.5
+    const mdSocket = socketClient(server.base);
+    await once(mdSocket.ws, 'open');
+    mdSocket.send({ type: 'join', token, name: '銀月奧丁', cls: 'vanguard', mapId: 'meadow', channel: 3 });
+    const mdWelcome = await mdSocket.take('welcome');
+    assert.equal(mdWelcome.mobDifficulty.global.hp, 2);
+    const mdSlime = mdWelcome.mobs.find(m => m.uid === 's_meadow_1');
+    assert.equal(mdSlime.maxHp, 102); // type hp x3 beats map x5/global x2
+    assert.deepEqual(mdSlime.diff, { hp: 3, atk: 2, def: 1.5 });
+    assert.equal(mdWelcome.mobs.find(m => m.uid === 's_meadow_0').maxHp, 51); // single-mob override
+    assert.equal(mdWelcome.mobs.find(m => m.type === 'shroom').maxHp, 270); // map hp x5
+    mdSocket.ws.close();
+    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'delete', scope: 'mob', key: 's_meadow_0' } })).status, 200);
+    const mdPreview2 = await request('/api/admin/mob-difficulty?mapId=meadow&type=slime&uid=s_meadow_0', { adminKey: 'integration-admin-key' });
+    assert.equal(mdPreview2.data.preview.scope, 'type'); // delete restores wider scope
+    const mdAudit = await request('/api/admin/audit?action=mob_difficulty_update', { adminKey: 'integration-admin-key' });
+    assert.ok(mdAudit.data.entries.length >= 5);
+    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'reset' } })).status, 200);
+    const mdPreview3 = await request('/api/admin/mob-difficulty?mapId=meadow&type=slime', { adminKey: 'integration-admin-key' });
+    assert.deepEqual([mdPreview3.data.preview.hp, mdPreview3.data.preview.atk, mdPreview3.data.preview.def], [1, 1, 1]);
     // v3509-v3511 GM ops: pet/AI limits + override, diamond price/power, daily restart, immediate restart cancel
     const pubOps = await request('/api/server-ops');
     assert.equal(pubOps.status, 200); assert.equal(pubOps.data.ops.petLimit, 4);
