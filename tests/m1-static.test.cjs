@@ -3811,7 +3811,7 @@ test('perf QA counters count successful renders, p95 and errors (v3730)', () => 
 });
 
 test('QA panel 20s perf measure button for battle window (v3731)', () => {
-  assert.match(index, /APP_RES_VERSION = 3731/);
+  assert.match(index, /APP_RES_VERSION = 37\d\d/);
   assert.match(index, /id="arQaPerfBtn"[^>]*>⏱ 20 秒效能量測（戰鬥中按）<\/button>/);
   assert.match(index, /getElementById\('arQaPerfBtn'\)\?\.addEventListener\('click', async/);
   assert.match(index, /await window\.__AR_QA__\.measurePerf\(20000\)/);
@@ -3819,6 +3819,30 @@ test('QA panel 20s perf measure button for battle window (v3731)', () => {
   assert.match(index, /JSON\.stringify\(perf, null, 1\)/);
   assert.match(index, /btn\.disabled = true;[\s\S]*?btn\.disabled = false;/);
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
-  assert.equal(cl.latestVersion, 3731);
-  assert.equal(cl.entries[0].version, 3731);
+  assert.ok(cl.latestVersion >= 3731);
+  assert.ok(cl.entries[0].version >= 3731);
+});
+
+test('passive Lv.10 cap clamp + unlock re-check (v3732)', () => {
+  assert.match(index, /APP_RES_VERSION = 3732/);
+  assert.match(index, /const PASSIVE_MAX_LV = 10;/);
+  assert.match(index, /function clampPassiveLv\(v\) \{[\s\S]*?Math\.min\(PASSIVE_MAX_LV, Math\.max\(0, n\)\)/);
+  assert.match(index, /function sanitizePassiveLevels\(src\)/);
+  assert.match(index, /player\.passiveLevels = sanitizePassiveLevels\(data\.passiveLevels\);/);
+  assert.match(index, /passiveLevels: sanitizePassiveLevels\(player\.passiveLevels\),/);
+  assert.match(index, /if \(player\.lv < p\.lv\) \{ toast\(`需要達到 Lv\.\$\{p\.lv\} 才能升級/);
+  assert.match(index, /if \(lv >= PASSIVE_MAX_LV\) \{ toast\('被動已滿級！'/);
+  // eval the clamp: over-cap abnormal save clamps to 10, junk to 0
+  const m = index.match(/const PASSIVE_MAX_LV = 10;[\s\S]*?function getPassiveLv/);
+  assert.ok(m);
+  const clampPassiveLv = new Function(m[0].replace(/function getPassiveLv$/, '') + '; return clampPassiveLv;')();
+  assert.equal(clampPassiveLv(99), 10);
+  assert.equal(clampPassiveLv(10), 10);
+  assert.equal(clampPassiveLv(3.9), 3);
+  assert.equal(clampPassiveLv(-5), 0);
+  assert.equal(clampPassiveLv('x'), 0);
+  assert.equal(clampPassiveLv(undefined), 0);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.equal(cl.latestVersion, 3732);
+  assert.equal(cl.entries[0].version, 3732);
 });

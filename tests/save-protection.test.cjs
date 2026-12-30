@@ -108,3 +108,19 @@ test('rebirth resets to true Lv.0, server-validated anti re-claim (v3705)', () =
   assert.doesNotThrow(() => assertSafeWrite({ data: mk(0, 1, 0), updatedAt: 5 }, mk(1, 1, 20), 5));
   assert.doesNotThrow(() => assertSafeWrite({ data: mk(0, 1, 100), updatedAt: 5 }, mk(0, 1, 150), 5));
 });
+
+test('passive levels validation caps at Lv.10 (v3732)', () => {
+  const ok = make(20, 612); ok.characters[0].passiveLevels = { pv1: 10, pv2: 2 };
+  assert.doesNotThrow(() => assertSafeWrite(null, ok, null));
+  const empty = make(20, 612); empty.characters[0].passiveLevels = {};
+  assert.doesNotThrow(() => assertSafeWrite(null, empty, null));
+  for (const bad of [{ pv1: 11 }, { pv1: 99 }, { pv1: -1 }, { pv1: 2.5 },
+                     { pv1: '5' }, { pv1: null }, { nope: 5 }, { pv1: NaN }]) {
+    const m = make(20, 612); m.characters[0].passiveLevels = bad;
+    assert.throws(() => assertSafeWrite(null, m, null), { code: 'SAVE_CONFLICT' }, JSON.stringify(bad));
+  }
+  for (const bad of [[1, 2], 'pv1', 5, null]) {
+    const m = make(20, 612); m.characters[0].passiveLevels = bad;
+    assert.throws(() => assertSafeWrite(null, m, null), { code: 'SAVE_CONFLICT' });
+  }
+});
