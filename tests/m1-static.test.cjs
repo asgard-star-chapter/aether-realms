@@ -4069,3 +4069,30 @@ test('QA panel private: no player panel/button/URL/global/query privilege (v3744
   assert.ok(cl.latestVersion >= 3744);
   assert.match(cl.entries.find(e => e.version === 3744).items.join(' '), /客服面板/);
 });
+
+test('WB lifecycle: exit/switch/logout/disconnect clear boss HUD, stale WS dropped (v3745)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3745);
+  // unified clear: boss state, rank, auto timer, banner, COMBO, target
+  assert.match(index, /function clearWorldBossLifecycle\(reason\)/);
+  assert.match(index, /mmoWorldBoss = \{ active: false, nextSpawnAt: 0 \};\s*\n\s*wbRankOpen = false;/);
+  assert.match(index, /if \(wbAutoTimer\) \{ clearInterval\(wbAutoTimer\); wbAutoTimer = null; \}/);
+  assert.match(index, /rk\.classList\.remove\('open'\); rk\.innerHTML = '';/);
+  assert.match(index, /combo\.classList\.remove\('show'\); combo\.textContent = '';/);
+  assert.match(index, /player\.targetId = null; player\.comboStep = 0; player\.comboTimer = 0;/);
+  // banner never renders outside a started game
+  assert.match(index, /if \(!gameStarted \|\| mmoStatus !== 'online' \|\| !mmoWorldBoss/);
+  // disconnect detaches every handler and cancels reconnect
+  assert.match(index, /mmoWs\.onopen = null; mmoWs\.onmessage = null; mmoWs\.onerror = null; mmoWs\.onclose = null;/);
+  assert.match(index, /clearTimeout\(window\.__mmoReconnectTimer\)/);
+  // generation guard on all four socket handlers
+  assert.equal((index.match(/if \(_wsStale\(\)\) return;/g) || []).length, 4);
+  // switch character disconnects the old session before char select
+  assert.match(index, /disconnectMmo\(\); \/\/ v3745 old character session/);
+  // welcome without boss snapshot resets inactive; session-replaced clears HUD
+  assert.match(index, /else if \(msg\.type === 'welcome'\) \{ mmoWorldBoss = \{ active: false, nextSpawnAt: 0 \};/);
+  assert.match(index, /clearWorldBossLifecycle\('角色已在其他連線登入/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3745);
+  assert.match(cl.entries.find(e => e.version === 3745).items.join(' '), /世界王/);
+});
