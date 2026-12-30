@@ -3994,7 +3994,7 @@ test('COMBO below-minimap final slot + GM difficulty completion (v3738/v3739)', 
   assert.match(server, /baseAtk, effectiveAtk/); // preview atk/def
   assert.match(server, /非完整伺服器權威結算/);
   const admin = fs.readFileSync(path.join(root, 'admin.html'), 'utf8');
-  assert.match(admin, /v3740 · 測試站/);
+  assert.match(admin, /v37\d\d · 測試站/); // v3741 pin relaxed
   assert.match(admin, /世界王已納入/);
   assert.match(admin, /pv\.effectiveAtk/);
   const vj = JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8'));
@@ -4003,8 +4003,9 @@ test('COMBO below-minimap final slot + GM difficulty completion (v3738/v3739)', 
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3740);
   assert.ok(cl.entries[0].version >= 3740);
-  assert.match(cl.entries[0].items.join(' '), /×1／×10／×20／×30／×40／×50/);
-  assert.match(cl.entries[0].items.join(' '), /預設仍為 ×1/);
+  const cl3740 = cl.entries.find(e => e.version === 3740);
+  assert.match(cl3740.items.join(' '), /×1／×10／×20／×30／×40／×50/);
+  assert.match(cl3740.items.join(' '), /預設仍為 ×1/);
   // v3740 GM shortcut presets synced: admin UI, server whitelist, client spawn
   assert.match(admin, /const MD_PRESETS=\[1,10,20,30,40,50\]/);
   assert.match(admin, /倍率快捷只允許 ×1／×10／×20／×30／×40／×50，預設 ×1/);
@@ -4013,4 +4014,29 @@ test('COMBO below-minimap final slot + GM difficulty completion (v3738/v3739)', 
   assert.match(dbSrc, /MOB_DIFFICULTY_LEGACY\.includes\(n\) \? n : 1/); // stored legacy kept
   assert.ok(index.includes('[1, 1.5, 2, 3, 5, 10, 20, 30, 40, 50]'), 'client local spawn presets');
   assert.ok(index.includes('[1,1.5,2,3,5,10,20,30,40,50].includes(Number(sm.diff.hp))'), 'server mob diff presets');
+});
+
+test('target bar independent centre row below side HUDs (v3741)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3741);
+  assert.match(index, /function placeTargetBar\(wrap\)/);
+  assert.ok(index.includes("document.getElementById('questBox')"), 'measures quest card');
+  assert.ok(index.includes("document.getElementById('wbBanner')"), 'avoids world-boss bar');
+  assert.ok(index.includes("combo.classList.contains('show')"), 'avoids visible COMBO');
+  assert.match(index, /placeTargetBar\(wrap\); \/\/ v3741/); // wired in updateTargetBar
+  assert.match(index, /_targetBarPlacedAt = 0; placeTargetBar\(tw\)/); // COMBO show re-places row
+  const m = index.match(/function targetBarRowTop\(rects, gap\) \{[\s\S]*?\n  \}/);
+  assert.ok(m);
+  const rowTop = new Function(m[0] + '; return targetBarRowTop;')();
+  // quest bottom 120, minimap+COMBO bottom 176 -> row at 186 (10px gap), zero intersection
+  assert.equal(rowTop([{bottom:120},{bottom:150},{bottom:176}], 10), 186);
+  assert.equal(rowTop([{bottom:96},{bottom:140}]), 150); // default gap 10
+  assert.equal(rowTop([{bottom:200},{bottom:150}], 10), 210); // world-boss bar pushes row below it
+  assert.equal(rowTop([], 10), 10);
+  // COMBO slot + four toggles unchanged
+  assert.match(index, /comboHudBelowMinimap\(r, vw, 8\)/);
+  for (const k of ['floatFaith','floatGold','floatExp','floatCrit']) assert.ok(index.includes("tog('" + k + "'"), k);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3741);
+  assert.match(cl.entries[0].items.join(' '), /獨立中央行/);
 });
