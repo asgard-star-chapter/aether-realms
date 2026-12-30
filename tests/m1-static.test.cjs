@@ -3877,7 +3877,7 @@ test('creation bonusStats total-8 clamp (v3733)', () => {
 });
 
 test('tower/frost exit town landing outside fountain basin mask (v3734)', () => {
-  assert.match(index, /APP_RES_VERSION = 373[45]/);
+  assert.ok(Number(index.match(/APP_RES_VERSION = (\d+)/)[1]) >= 3734);
   // both exits + temple fallback land on the open south plaza
   assert.equal((index.match(/changeMap\('town', 18, 25\.2\)/g) || []).length, 2);
   assert.match(index, /mapId = 'town'; tx = 18; ty = 25\.2;/);
@@ -3913,7 +3913,7 @@ test('tower/frost exit town landing outside fountain basin mask (v3734)', () => 
 });
 
 test('item enhance +15 clamp in score paths (v3735)', () => {
-  assert.match(index, /APP_RES_VERSION = 3735/);
+  assert.ok(Number(index.match(/APP_RES_VERSION = (\d+)/)[1]) >= 3735);
   assert.match(index, /function clampItemEnh\(v\)/);
   assert.equal((index.match(/const enh = clampItemEnh\(item\.enh/g) || []).length, 2);
   assert.match(index, /const mult = 1 \+ clampItemEnh\(it\.plus \|\| it\.enh\) \* 0\.12;/);
@@ -3932,4 +3932,31 @@ test('item enhance +15 clamp in score paths (v3735)', () => {
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3735);
   assert.ok(cl.entries[0].version >= 3735);
+});
+
+test('combat HUD combo + float toggles (v3736)', () => {
+  assert.ok(Number(index.match(/APP_RES_VERSION = (\d+)/)[1]) >= 3736);
+  assert.match(index, /id="comboHud"/);
+  assert.match(index, /#comboHud\{position:fixed;left:50%/);
+  assert.match(index, /showComboHud\(player\.comboStep\)/);
+  assert.doesNotMatch(index, /spawnFloat\(player\.gx, player\.gy - 0\.45, player\.comboStep/);
+  for (const k of ['floatFaith','floatGold','floatExp','floatCrit']) assert.ok(index.includes("tog('" + k + "'"), k);
+  for (const f of ['hideFaithFloat','hideGoldFloat','hideExpFloat','hideCritFloat']) {
+    assert.ok(index.includes(f + ': !!player.' + f), 'capture ' + f);
+    assert.ok(index.includes('player.' + f + ' = !!data.' + f), 'apply ' + f);
+  }
+  const m = index.match(/function classifyFloatText\(text\) \{[\s\S]*?\n  \}/);
+  assert.ok(m);
+  const classify = new Function(m[0] + '; return classifyFloatText;')();
+  assert.equal(classify('暴擊 1,234!'), 'crit');
+  assert.equal(classify('PK 暴擊 500!'), 'crit');
+  assert.equal(classify('+120 EXP'), 'exp');
+  assert.equal(classify('+12信仰'), 'faith');
+  assert.equal(classify('+1,500G'), 'gold');
+  assert.equal(classify('🐾 +88G'), 'gold');
+  assert.equal(classify('1234'), null);
+  assert.equal(classify('+50 HP'), null);
+  const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3736);
+  assert.ok(cl.entries[0].version >= 3736);
 });
