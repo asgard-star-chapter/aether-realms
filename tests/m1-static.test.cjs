@@ -3848,7 +3848,7 @@ test('passive Lv.10 cap clamp + unlock re-check (v3732)', () => {
 });
 
 test('creation bonusStats total-8 clamp (v3733)', () => {
-  assert.match(index, /APP_RES_VERSION = 373[3-9]/);
+  assert.ok(Number(index.match(/APP_RES_VERSION = (\d+)/)[1]) >= 3733);
   assert.match(index, /const BONUS_STATS_MAX_TOTAL = 8;/);
   assert.match(index, /function sanitizeBonusStats\(src\)/);
   assert.match(index, /player\.bonusStats = sanitizeBonusStats\(data\.bonusStats\);/);
@@ -3994,17 +3994,23 @@ test('COMBO below-minimap final slot + GM difficulty completion (v3738/v3739)', 
   assert.match(server, /baseAtk, effectiveAtk/); // preview atk/def
   assert.match(server, /非完整伺服器權威結算/);
   const admin = fs.readFileSync(path.join(root, 'admin.html'), 'utf8');
-  assert.match(admin, /v3739 · 測試站/);
+  assert.match(admin, /v3740 · 測試站/);
   assert.match(admin, /世界王已納入/);
   assert.match(admin, /pv\.effectiveAtk/);
   const vj = JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8'));
   assert.equal(vj.version, appV);
   assert.equal(vj.totalBytes, fs.statSync(path.join(root, 'index.html')).size);
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
-  assert.ok(cl.latestVersion >= 3739);
-  assert.ok(cl.entries[0].version >= 3739);
-  assert.equal(cl.entries[0].category, '錯誤修復');
-  assert.match(cl.entries[0].items.join(' '), /小地圖卡片正下方/);
-  assert.match(cl.entries[0].items.join(' '), /移除金色星星/);
-  assert.match(cl.entries[0].items.join(' '), /8px/);
+  assert.ok(cl.latestVersion >= 3740);
+  assert.ok(cl.entries[0].version >= 3740);
+  assert.match(cl.entries[0].items.join(' '), /×1／×10／×20／×30／×40／×50/);
+  assert.match(cl.entries[0].items.join(' '), /預設仍為 ×1/);
+  // v3740 GM shortcut presets synced: admin UI, server whitelist, client spawn
+  assert.match(admin, /const MD_PRESETS=\[1,10,20,30,40,50\]/);
+  assert.match(admin, /倍率快捷只允許 ×1／×10／×20／×30／×40／×50，預設 ×1/);
+  const dbSrc = fs.readFileSync(path.join(root, 'db.js'), 'utf8');
+  assert.match(dbSrc, /const MOB_DIFFICULTY_PRESETS = \[1, 10, 20, 30, 40, 50\]/);
+  assert.match(dbSrc, /MOB_DIFFICULTY_LEGACY\.includes\(n\) \? n : 1/); // stored legacy kept
+  assert.ok(index.includes('[1, 1.5, 2, 3, 5, 10, 20, 30, 40, 50]'), 'client local spawn presets');
+  assert.ok(index.includes('[1,1.5,2,3,5,10,20,30,40,50].includes(Number(sm.diff.hp))'), 'server mob diff presets');
 });

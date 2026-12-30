@@ -520,36 +520,40 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     // v3737 GM monster difficulty: presets only, mob>type>map>global override, newborns, audit, reset
     const { normalizeMobDifficulty, resolveMobDifficulty } = require('../db');
     assert.throws(() => normalizeMobDifficulty({ global: { hp: 4 } }, true), /非法/);
-    assert.throws(() => normalizeMobDifficulty({ maps: { 'bad key!': { hp: 2 } } }, true), /非法/);
-    const mdCfg = { global: { hp: 5, atk: 5, def: 5 }, maps: { meadow: { hp: 1, atk: 1, def: 1 } },
-      types: { slime: { hp: 3, atk: 2, def: 1.5 } }, mobs: { s_meadow_0: { hp: 1.5, atk: 1, def: 1 } } };
+    assert.throws(() => normalizeMobDifficulty({ maps: { 'bad key!': { hp: 10 } } }, true), /非法/);
+    assert.throws(() => normalizeMobDifficulty({ global: { hp: 5 } }, true), /非法/); // v3740 legacy preset not writable
+    assert.equal(normalizeMobDifficulty({ global: { hp: 5, atk: 50, def: 1 } }).global.hp, 5); // stored legacy preserved
+    assert.equal(normalizeMobDifficulty({}).global.hp, 1); // default unchanged
+    const mdCfg = { global: { hp: 50, atk: 50, def: 50 }, maps: { meadow: { hp: 1, atk: 1, def: 1 } },
+      types: { slime: { hp: 30, atk: 20, def: 10 } }, mobs: { s_meadow_0: { hp: 10, atk: 1, def: 1 } } };
     assert.equal(resolveMobDifficulty(mdCfg, { mapId: 'meadow', type: 'slime', uid: 's_meadow_0' }).scope, 'mob');
-    assert.equal(resolveMobDifficulty(mdCfg, { mapId: 'meadow', type: 'slime' }).hp, 3); // type beats map, no stacking
-    assert.equal(resolveMobDifficulty(mdCfg, { mapId: 'meadow', type: 'shroom' }).hp, 1); // explicit map x1 overrides global x5
-    assert.equal(resolveMobDifficulty(mdCfg, { mapId: 'ruins', type: 'golem' }).hp, 5);
-    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-gm-key', body: { action: 'set', scope: 'global', hp: 2, atk: 2, def: 2 } })).status, 403);
+    assert.equal(resolveMobDifficulty(mdCfg, { mapId: 'meadow', type: 'slime' }).hp, 30); // type beats map, no stacking
+    assert.equal(resolveMobDifficulty(mdCfg, { mapId: 'meadow', type: 'shroom' }).hp, 1); // explicit map x1 overrides global x50
+    assert.equal(resolveMobDifficulty(mdCfg, { mapId: 'ruins', type: 'golem' }).hp, 50);
+    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-gm-key', body: { action: 'set', scope: 'global', hp: 10, atk: 10, def: 10 } })).status, 403);
     assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-support-key', body: { action: 'reset' } })).status, 403);
     assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'set', scope: 'global', hp: 4, atk: 1, def: 1 } })).status, 400); // illegal preset rejected
-    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'set', scope: 'map', key: 'bad key!', hp: 2, atk: 1, def: 1 } })).status, 400);
+    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'set', scope: 'map', key: 'bad key!', hp: 10, atk: 1, def: 1 } })).status, 400);
     for (const body of [
-      { action: 'set', scope: 'global', hp: 2, atk: 1.5, def: 1 },
-      { action: 'set', scope: 'map', key: 'meadow', hp: 5, atk: 1, def: 1 },
-      { action: 'set', scope: 'type', key: 'slime', hp: 3, atk: 2, def: 1.5 },
-      { action: 'set', scope: 'mob', key: 's_meadow_0', hp: 1.5, atk: 1, def: 1 },
+      { action: 'set', scope: 'global', hp: 20, atk: 10, def: 1 },
+      { action: 'set', scope: 'map', key: 'meadow', hp: 50, atk: 1, def: 1 },
+      { action: 'set', scope: 'type', key: 'slime', hp: 30, atk: 20, def: 10 },
+      { action: 'set', scope: 'mob', key: 's_meadow_0', hp: 10, atk: 1, def: 1 },
     ]) assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body })).status, 200);
     const mdPreview = await request('/api/admin/mob-difficulty?mapId=meadow&type=slime&uid=s_meadow_0', { adminKey: 'integration-admin-key' });
     assert.equal(mdPreview.data.preview.scope, 'mob');
-    assert.equal(mdPreview.data.preview.effectiveHp, 51); // 34 x1.5
+    assert.equal(mdPreview.data.preview.effectiveHp, 340); // 34 x10
+    assert.deepEqual(mdPreview.data.presets, [1, 10, 20, 30, 40, 50]); // v3740
     const mdSocket = socketClient(server.base);
     await once(mdSocket.ws, 'open');
     mdSocket.send({ type: 'join', token, name: '銀月奧丁', cls: 'vanguard', mapId: 'meadow', channel: 3 });
     const mdWelcome = await mdSocket.take('welcome');
-    assert.equal(mdWelcome.mobDifficulty.global.hp, 2);
+    assert.equal(mdWelcome.mobDifficulty.global.hp, 20);
     const mdSlime = mdWelcome.mobs.find(m => m.uid === 's_meadow_1');
-    assert.equal(mdSlime.maxHp, 102); // type hp x3 beats map x5/global x2
-    assert.deepEqual(mdSlime.diff, { hp: 3, atk: 2, def: 1.5 });
-    assert.equal(mdWelcome.mobs.find(m => m.uid === 's_meadow_0').maxHp, 51); // single-mob override
-    assert.equal(mdWelcome.mobs.find(m => m.type === 'shroom').maxHp, 270); // map hp x5
+    assert.equal(mdSlime.maxHp, 1020); // type hp x30 beats map x50/global x20
+    assert.deepEqual(mdSlime.diff, { hp: 30, atk: 20, def: 10 });
+    assert.equal(mdWelcome.mobs.find(m => m.uid === 's_meadow_0').maxHp, 340); // single-mob override
+    assert.equal(mdWelcome.mobs.find(m => m.type === 'shroom').maxHp, 2700); // map hp x50, no overflow/clamp
     mdSocket.ws.close();
     assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'delete', scope: 'mob', key: 's_meadow_0' } })).status, 200);
     const mdPreview2 = await request('/api/admin/mob-difficulty?mapId=meadow&type=slime&uid=s_meadow_0', { adminKey: 'integration-admin-key' });
@@ -562,25 +566,25 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     // v3738 GM difficulty completion: unknown ids rejected, preview atk/def,
     // seed baseHp respawn, world boss spawn multiplier (isolated, reset after)
     for (const body of [
-      { action: 'set', scope: 'map', key: 'nosuchmap38', hp: 2, atk: 1, def: 1 },
-      { action: 'set', scope: 'type', key: 'nosuchtype38', hp: 2, atk: 1, def: 1 },
-      { action: 'set', scope: 'mob', key: 's_meadow_999', hp: 2, atk: 1, def: 1 },
-      { action: 'set', scope: 'mob', key: 'whatever-1', hp: 2, atk: 1, def: 1 },
+      { action: 'set', scope: 'map', key: 'nosuchmap38', hp: 10, atk: 1, def: 1 },
+      { action: 'set', scope: 'type', key: 'nosuchtype38', hp: 10, atk: 1, def: 1 },
+      { action: 'set', scope: 'mob', key: 's_meadow_999', hp: 10, atk: 1, def: 1 },
+      { action: 'set', scope: 'mob', key: 'whatever-1', hp: 10, atk: 1, def: 1 },
     ]) assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body })).status, 400, 'unknown id rejected: ' + body.key);
     const mdAfterBad = await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key' });
     assert.deepEqual([mdAfterBad.data.difficulty.maps, mdAfterBad.data.difficulty.types, mdAfterBad.data.difficulty.mobs], [{}, {}, {}]); // nothing stored
     assert.ok(mdAfterBad.data.catalog.maps.includes('tower') && mdAfterBad.data.catalog.maps.includes('frostlamp')); // client-only maps in catalog
-    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'set', scope: 'map', key: 'tower', hp: 2, atk: 1, def: 1 } })).status, 200);
+    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'set', scope: 'map', key: 'tower', hp: 10, atk: 1, def: 1 } })).status, 200);
     assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'delete', scope: 'map', key: 'tower' } })).status, 200);
-    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'set', scope: 'global', hp: 2, atk: 3, def: 1.5 } })).status, 200);
+    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'set', scope: 'global', hp: 20, atk: 30, def: 10 } })).status, 200);
     const mdPv38 = await request('/api/admin/mob-difficulty?mapId=meadow&type=slime', { adminKey: 'integration-admin-key' });
-    assert.deepEqual([mdPv38.data.preview.baseHp, mdPv38.data.preview.effectiveHp], [34, 68]);
-    assert.deepEqual([mdPv38.data.preview.baseAtk, mdPv38.data.preview.effectiveAtk], [6, 18]); // min(8, cap 6) x3
-    assert.deepEqual([mdPv38.data.preview.baseDef, mdPv38.data.preview.effectiveDef], [2, 3]);
+    assert.deepEqual([mdPv38.data.preview.baseHp, mdPv38.data.preview.effectiveHp], [34, 680]);
+    assert.deepEqual([mdPv38.data.preview.baseAtk, mdPv38.data.preview.effectiveAtk], [6, 180]); // min(8, cap 6) x30
+    assert.deepEqual([mdPv38.data.preview.baseDef, mdPv38.data.preview.effectiveDef], [2, 20]);
     assert.match(mdPv38.data.preview.authorityNote, /非完整伺服器權威/);
     assert.match(mdPv38.data.preview.appliesTo, /世界王新生/);
-    // seed mob: seeded under global hp x2 (hp 200 = base 100 x2), then global
-    // hp x3, kill it, respawn must recompute maxHp = baseHp 100 x3 = 300
+    // seed mob: seeded under global hp x20 (hp 200 = base 10 x20), then global
+    // hp x30, kill it, respawn must recompute maxHp = baseHp 10 x30 = 300
     const seedSocket = socketClient(server.base);
     await once(seedSocket.ws, 'open');
     seedSocket.send({ type: 'join', token, name: '銀月奧丁', cls: 'vanguard', mapId: 'seeddiff38', channel: 3 });
@@ -588,22 +592,23 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     seedSocket.send({ type: 'seed_mobs', seedMobs: [{ uid: 'seed38-1', type: 'slime', name: '種子史萊姆', lv: 5, gx: 18, gy: 18, hp: 200, maxHp: 200, isBoss: false, exp: 1, gold: 1, faith: 1 }] });
     const seedSnap38 = await seedSocket.take('mobSnapshot', m => m.mobs.some(x => x.uid === 'seed38-1'));
     const seedMob38 = seedSnap38.mobs.find(x => x.uid === 'seed38-1');
-    assert.deepEqual([seedMob38.maxHp, seedMob38.baseHp, seedMob38.diff.hp], [200, 100, 2]);
-    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'set', scope: 'global', hp: 3, atk: 1, def: 1 } })).status, 200);
+    assert.deepEqual([seedMob38.maxHp, seedMob38.baseHp, seedMob38.diff.hp], [200, 10, 20]);
+    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'set', scope: 'global', hp: 30, atk: 1, def: 1 } })).status, 200);
     seedSocket.send({ type: 'mob_hit', uid: 'seed38-1', dmg: 99999, gx: 18, gy: 18 });
     await seedSocket.take('mobDead', m => m.uid === 'seed38-1');
     const respawn38 = await seedSocket.take('mobSpawn', m => m.mob && m.mob.uid === 'seed38-1');
-    assert.deepEqual([respawn38.mob.maxHp, respawn38.mob.hp, respawn38.mob.baseHp, respawn38.mob.diff.hp], [300, 300, 100, 3]);
+    assert.deepEqual([respawn38.mob.maxHp, respawn38.mob.hp, respawn38.mob.baseHp, respawn38.mob.diff.hp], [300, 300, 10, 30]);
     seedSocket.ws.close();
     // world boss spawn takes global multiplier (type > map > global)
-    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'set', scope: 'global', hp: 2, atk: 2, def: 2 } })).status, 200);
+    assert.equal((await request('/api/admin/mob-difficulty', { adminKey: 'integration-admin-key', body: { action: 'set', scope: 'global', hp: 50, atk: 50, def: 50 } })).status, 200); // v3740 x50 isolated
     const wbBefore38 = await request('/api/worldboss');
     if (!wbBefore38.data.worldBoss.active) {
       const wbSpawn38 = await request('/api/admin/worldboss/spawn', { adminKey: 'integration-admin-key', body: {} });
       assert.equal(wbSpawn38.status, 200);
-      assert.equal(wbSpawn38.data.worldBoss.diff.hp, 2);
+      assert.equal(wbSpawn38.data.worldBoss.diff.hp, 50);
       assert.ok(wbSpawn38.data.worldBoss.baseMaxHp >= 540000);
-      assert.equal(wbSpawn38.data.worldBoss.maxHp, wbSpawn38.data.worldBoss.baseMaxHp * 2);
+      assert.equal(wbSpawn38.data.worldBoss.maxHp, wbSpawn38.data.worldBoss.baseMaxHp * 50);
+      assert.ok(Number.isSafeInteger(wbSpawn38.data.worldBoss.maxHp)); // x50 no overflow
       assert.equal(wbSpawn38.data.worldBoss.hp, wbSpawn38.data.worldBoss.maxHp);
     } else {
       assert.ok(wbBefore38.data.worldBoss.diff, 'world boss state carries spawn difficulty');
