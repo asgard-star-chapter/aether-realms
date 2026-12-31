@@ -443,6 +443,17 @@ function createStore(dataDir) {
         const r = await pool.query('UPDATE users SET salt = $2, hash = $3 WHERE id = $1', [userId, salt, hash]);
         return r.rowCount > 0;
       },
+      async adminRenameUser(userId, newUsername) { // v3752 GM rename login account; id/saves untouched
+        const cur = await pool.query('SELECT id, username FROM users WHERE id = $1 LIMIT 1', [userId]);
+        if (!cur.rows.length) return { ok: false, code: 'NOT_FOUND' };
+        const oldUsername = cur.rows[0].username;
+        if (oldUsername.toLowerCase() === newUsername.toLowerCase()) return { ok: false, code: 'SAME_NAME', oldUsername };
+        try {
+          const r = await pool.query('UPDATE users SET username = $2, username_lower = $3 WHERE id = $1', [userId, newUsername, newUsername.toLowerCase()]);
+          if (!r.rowCount) return { ok: false, code: 'NOT_FOUND' };
+        } catch (e) { if (e && e.code === '23505') return { ok: false, code: 'NAME_TAKEN', oldUsername }; throw e; }
+        return { ok: true, oldUsername, newUsername };
+      },
       async createUser(user) {
         await pool.query(
           'INSERT INTO users (id, username, username_lower, salt, hash, created_at) VALUES ($1, $2, $3, $4, $5, $6)',
@@ -1087,6 +1098,17 @@ function createStore(dataDir) {
       u.salt = salt; u.hash = hash;
       writeJsonAtomic(USERS_FILE, users);
       return true;
+    },
+    async adminRenameUser(userId, newUsername) { // v3752 GM rename; rekey login name only, id/characters untouched
+      const entry = Object.entries(users).find(([, x]) => x && x.id === userId);
+      if (!entry) return { ok: false, code: 'NOT_FOUND' };
+      const [oldKey, u] = entry; const oldUsername = u.username;
+      const newKey = newUsername.toLowerCase();
+      if (oldKey === newKey) return { ok: false, code: 'SAME_NAME', oldUsername };
+      if (users[newKey]) return { ok: false, code: 'NAME_TAKEN', oldUsername };
+      delete users[oldKey]; u.username = newUsername; users[newKey] = u;
+      writeJsonAtomic(USERS_FILE, users);
+      return { ok: true, oldUsername, newUsername };
     },
     async createUser(user) {
       const key = user.username.toLowerCase();
