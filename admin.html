@@ -15,8 +15,14 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1p
 .stat{background:#2b1f42;border-radius:10px;padding:12px}.stat b{font-size:22px;color:#f5c85b;display:block}
 #msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
 small{color:#c9b98a}
+#gmInlineOverlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:99;align-items:center;justify-content:center;padding:16px}
+#gmInlinePanel{background:#221a33;border:1px solid #f5c85b;border-radius:14px;padding:18px;max-width:420px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+#gmInlinePanel h3{margin:0 0 8px;color:#f5c85b;font-size:17px}
+#gmInlineDesc{font-size:13px;line-height:1.6;color:#e8dcc0;margin-bottom:10px}
+#gmInlineInput{width:100%;box-sizing:border-box;font-size:15px;padding:10px}
+.gmInlineBtns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3752 · 測試站 m1-test</small></h1> <span id="role"></span>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3753 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -136,10 +142,28 @@ small{color:#c9b98a}
 <div class="card"><h2>🧾 審計日誌（最近 100 筆）</h2>
 <select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>rename_account</option><option>auction_delist</option><option>worldboss_spawn</option><option>gift_create</option><option>gift_disable</option><option>gift_redeem</option><option>delete_character</option><option>snapshot_restore</option><option>rates_update</option><option>mob_difficulty_update</option><option>ops_update</option><option>server_restart</option><option>server_restart_cancel</option><option>report_create</option><option>report_resolve</option></select>
 <button id="btnAudit">載入</button><button id="btnAuditCsv">匯出 CSV（超管）</button><div id="audit"></div></div>
+<div id="gmInlineOverlay"><div id="gmInlinePanel" role="dialog" aria-modal="true">
+<h3 id="gmInlineTitle"></h3><div id="gmInlineDesc"></div>
+<input id="gmInlineInput" autocomplete="off">
+<div class="gmInlineBtns"><button id="gmInlineCancel" type="button">取消</button><button id="gmInlineOk" type="button">確認</button></div>
+</div></div>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function msg(t,err){$('msg').textContent=t;$('msg').className=err?'err':'';}
+// v3753 inline input panel (replaces prompt()/confirm() for rename/reset: automation & some browsers auto-cancel native dialogs)
+function gmInlineInput(opts){return new Promise(resolve=>{
+  const ov=$('gmInlineOverlay'),inp=$('gmInlineInput');
+  $('gmInlineTitle').textContent=opts.title;$('gmInlineDesc').textContent=opts.desc||'';
+  inp.type=opts.type||'text';inp.value=opts.value||'';inp.placeholder=opts.placeholder||'';
+  inp.maxLength=opts.maxLength||64;$('gmInlineOk').textContent=opts.okText||'確認';
+  ov.style.display='flex';setTimeout(()=>{inp.focus();inp.select();},30);
+  const done=v=>{ov.style.display='none';inp.value='';$('gmInlineOk').onclick=null;$('gmInlineCancel').onclick=null;ov.onclick=null;inp.onkeydown=null;resolve(v);};
+  $('gmInlineOk').onclick=()=>done(inp.value);
+  $('gmInlineCancel').onclick=()=>done(null);
+  ov.onclick=e=>{if(e.target===ov)done(null);};
+  inp.onkeydown=e=>{if(e.key==='Enter')done(inp.value);if(e.key==='Escape')done(null);};
+});}
 async function api(path,body){
   const key=sessionStorage.getItem('ar_admin_key')||'';
   const r=await fetch(path,{method:body===undefined?'GET':'POST',
@@ -255,11 +279,9 @@ $('users').onclick=async ev=>{
       await api('/api/admin/mute',{userId:id,hours:Number(hours)});msg('✅ 已禁言');}
     if(b.dataset.act==='unmute'){if(!confirm('確定解除禁言？'))return;
       await api('/api/admin/mute',{userId:id,hours:0});msg('✅ 已解除禁言');}
-    if(b.dataset.act==='renameacct'){const nn=prompt('新登入帳號（2-20個中英數字或底線；角色與存檔保留，舊帳號與舊登入立即失效）：',b.dataset.name||'');if(!nn)return;
-      if(!confirm('確定把登入帳號改為 '+nn.trim()+'？玩家需用新帳號重新登入。'))return;
+    if(b.dataset.act==='renameacct'){const nn=await gmInlineInput({title:'改登入帳號',desc:'目前帳號：'+(b.dataset.name||'')+'。新帳號 2-20 個中英數字或底線；角色與存檔保留，舊帳號與舊登入立即失效，玩家需用新帳號重新登入。',value:b.dataset.name||'',placeholder:'新登入帳號',maxLength:20,okText:'確定改帳號'});if(nn===null||!nn.trim())return;
       const d=await api('/api/admin/rename-account',{userId:id,newUsername:nn.trim()});msg('✅ 帳號已改為 '+d.newUsername);}
-    if(b.dataset.act==='resetpw'){const pw=prompt('設定新密碼（4-64字，請透過安全管道告知玩家，勿在聊天傳送）：');if(!pw)return;
-      if(!confirm('確定重置此帳號密碼？舊密碼與舊登入立即失效。'))return;
+    if(b.dataset.act==='resetpw'){const pw=await gmInlineInput({title:'重置密碼',desc:'設定新密碼（4-64字）。舊密碼與舊登入立即失效；請透過安全管道告知玩家，勿在聊天傳送。',type:'password',placeholder:'新密碼',maxLength:64,okText:'確定重置'});if(pw===null||!pw)return;
       await api('/api/admin/reset-password',{userId:id,password:pw});msg('✅ 密碼已重置');}
     if(b.dataset.act==='delchar'){
       const names=JSON.parse(b.dataset.chars||'[]');if(!names.length){msg('此帳號無角色',true);return;}
