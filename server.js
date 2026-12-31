@@ -225,7 +225,7 @@ function scheduleRestart(delaySec, message) {
   timers.push(setTimeout(() => {
     broadcastAll({ type: 'serverRestart', at, leftSec: 0, text: '【伺服器重啟】現在重新啟動，請稍候重新登入。' });
     console.log('[maintenance] GM immediate restart');
-    setTimeout(() => process.exit(0), 800);
+    setTimeout(() => process.exit(1), 800); // v3784 non-zero: Railway on-failure policy only restarts on failure; clean exit(0) left prod 404
   }, delaySec * 1000));
   timers.forEach(t => { if (t.unref) t.unref(); });
   pendingRestart = { at, timers };
@@ -1264,9 +1264,9 @@ const maintenanceTimer = setInterval(() => {
     });
   }
   if (dailyRestartOn() && now >= at && now - at < 60 * 1000 && process.uptime() > 120 && !pendingRestart) {
-    console.log('[maintenance] scheduled daily restart');
+    console.log('[maintenance] scheduled daily restart at 04:00');
     broadcastAll({ type: 'serverRestart', at: now, leftSec: 0, text: '【每日維護】伺服器現在重新啟動，請稍候重新登入。' });
-    setTimeout(() => process.exit(0), 800);
+    setTimeout(() => process.exit(1), 800); // v3784 non-zero so Railway on-failure auto-restarts (2027-01-01 04:00 clean exit caused prod 404)
   }
 }, 20000);
 if (maintenanceTimer.unref) maintenanceTimer.unref();
