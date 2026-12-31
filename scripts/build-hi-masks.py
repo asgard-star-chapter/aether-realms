@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build 320x180 hi-res walkability masks (RLE) for yggdrasil / meadow / ruins / frost / volcano / skyforest / stormpeak / sandtomb / voidrift / starfall / eternal / dawncrest / abysssea / mirrorvale / solarforge / chaosrift / genesis / sanctum.
+"""Build 320x180 hi-res walkability masks (RLE) for yggdrasil / meadow / ruins / frost / volcano / skyforest / stormpeak / sandtomb / voidrift / starfall / eternal / dawncrest / abysssea / mirrorvale / solarforge / chaosrift / genesis / sanctum / r_midgard.
 
 v3700 map-template expansion: town got a hand-traced 320x180 mask in
 v3654-v3657; this traces the same template for the World Tree platform
@@ -442,6 +442,31 @@ SANCTUM_SOLIDS = [
     (0.500, 0.786, 0.016, 0.028),  # ice_crystal 30.5,30.5
 ]
 
+# r_midgard (v3788): human realm; horizon + cottage, houses, trees,
+# lamps and signposts solid. Authored size 15 upgraded to 36 (k=2.4):
+# props below are scaled grid coords (3 authored solids + 11 biome ring
+# props; ring spot 12,5 skipped, within 3.5 of authored cottage; flower
+# decorative walkable), ellipses via iso->backdrop mapping, size 36.
+# NPC Sigurd (10.8,13.2), portal (3.4,19.2), entry (7.4,19.2), centre
+# and Fenrir boss arena kept walkable.
+R_MIDGARD_HORIZON_V = 0.16
+R_MIDGARD_SOLIDS = [
+    (0.530, 0.299, 0.03, 0.045),  # cottage 9.6,7.2
+    (0.738, 0.510, 0.016, 0.045),  # tree 27.6,8.4
+    (0.500, 0.431, 0.006, 0.018),  # lamp 14.4,14.4
+    (0.500, 0.235, 0.03, 0.045),  # house_a 5.5,5.5
+    (0.736, 0.433, 0.006, 0.018),  # lamp 24,5
+    (0.810, 0.510, 0.016, 0.045),  # tree 30.5,5.5
+    (0.413, 0.301, 0.012, 0.04),  # signpost 5,12
+    (0.736, 0.588, 0.03, 0.045),  # house_a 31,12
+    (0.264, 0.433, 0.03, 0.045),  # house_b 5,24
+    (0.587, 0.720, 0.006, 0.018),  # lamp 31,24
+    (0.190, 0.510, 0.016, 0.045),  # tree 5.5,30.5
+    (0.264, 0.588, 0.012, 0.04),  # signpost 12,31
+    (0.413, 0.720, 0.03, 0.045),  # house_a 24,31
+    (0.500, 0.786, 0.03, 0.045),  # house_b 30.5,30.5
+]
+
 
 def in_poly(u, v, poly):
     inside = False
@@ -628,6 +653,15 @@ def sanctum_walk(u, v):
     return True
 
 
+def r_midgard_walk(u, v):
+    if v < R_MIDGARD_HORIZON_V:
+        return False
+    for cu, cv, ru, rv in R_MIDGARD_SOLIDS:
+        if ((u - cu) / ru) ** 2 + ((v - cv) / rv) ** 2 <= 1.0:
+            return False
+    return True
+
+
 if __name__ == '__main__':
     print('const YGGDRASIL_HI_MASK_RLE = "%s";' % build(ygg_walk))
     print('const MEADOW_HI_MASK_RLE = "%s";' % build(meadow_walk))
@@ -647,3 +681,4 @@ if __name__ == '__main__':
     print('const CHAOSRIFT_HI_MASK_RLE = "%s";' % build(chaosrift_walk))
     print('const GENESIS_HI_MASK_RLE = "%s";' % build(genesis_walk))
     print('const SANCTUM_HI_MASK_RLE = "%s";' % build(sanctum_walk))
+    print('const R_MIDGARD_HI_MASK_RLE = "%s";' % build(r_midgard_walk))
