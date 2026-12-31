@@ -881,7 +881,7 @@ test('town plaza/roads walkable, goal snap (v3189, superseded by v3654 hi-res ma
 });
 test('map seam alignment and road band (v3190)', () => {
   assert.match(index, /NO mirrored copies/); // v3281 // v3194 neighbor splice removed
-  assert.match(index, /ground road band/);
+  assert.ok(!index.includes('ground road band')); // v3765 removed
   assert.match(index, /v3190（2026-12-27）/);
   assert.match(index, /APP_RES_VERSION = 3[67]\d\d/);
 });
@@ -1074,7 +1074,7 @@ test('login remember/autologin/recovery (v3246)', () => {
   assert.doesNotMatch(index, /autoLogin: false \} : null\)/);
   assert.doesNotMatch(index, /aEl\.disabled = true/);
   assert.match(index, /正在自動登入/);
-  assert.match(index, /快速帳號（Guest 開頭）預設密碼為 guest_pass/);
+  assert.match(index, /快速試玩帳號使用建立時顯示的專屬密碼/); // v3753 hint unified, legacy default still works
   assert.match(index, /APP_RES_VERSION = 3[67]\d\d/);
 });
 test('remote appearance + modal cloud route (v3247-v3249)', () => {
@@ -1183,7 +1183,7 @@ test('login rescue v3280', () => {
   assert.match(index, /__arRescueReload/);
   assert.match(index, /此帳號已存在，已自動改為登入/);
   assert.match(index, /let gateMode = 'login'/);
-  assert.match(index, /已自動帶入快速帳號預設密碼/);
+  assert.match(index, /已自動帶入舊快速帳號預設密碼/); // v3753 wording
   assert.match(index, /APP_RES_VERSION = 3[67]\d\d/);
 });
 
@@ -1586,17 +1586,17 @@ test('stage2/3: 8-dir facing, lock-attack split, equip compare (v3357-v3359)', (
   assert.match(server, /msg\.dir8/);
 });
 
-test('panel pause + low-memory cap (v3360-v3362)', () => {
-  assert.match(index, /panel open always pauses pet assist/);
+test('panel pause superseded by UI-AUTO-COMBAT + low-memory cap (v3360-v3362, v3749)', () => {
+  assert.match(index, /enabled pet assist continues under panel/);
   assert.match(index, /low-memory\/save-data cap/);
   assert.match(index, /v3354–v3362/);
 });
 
-test('AI party pauses while panel open (v3363)', () => { assert.match(index, /panel open always pauses AI party hunting/); });
+test('AI party continues while panel open (v3363, superseded v3749)', () => { assert.match(index, /AI party hunting continues under panel/); });
 
-test('panel always pauses assists (v3364)', () => { assert.match(index, /panel open always pauses AI party hunting/); assert.match(index, /panel open always pauses pet assist/); });
+test('panel no longer pauses assists (v3364, superseded v3749)', () => { assert.doesNotMatch(index, /panel open always pauses/); });
 
-test('pet basic attack/loot pause in panel (v3365)', () => { assert.match(index, /pet basic attack pauses while panel open/); assert.match(index, /pet loot pauses while panel open/); });
+test('pet basic attack/loot continue in panel (v3365, superseded v3749)', () => { assert.match(index, /pet loot continues under panel/); assert.doesNotMatch(index, /pet basic attack pauses while panel open/); });
 
 test('nameplate de-overlap + font/retro + 4-phase attack + cache (v3366-v3370)', () => {
   assert.match(index, /function resolveLabelY\(x, y, w\)/);
@@ -2319,7 +2319,7 @@ test('stronger night tint (v3586)', () => { assert.match(index,/brighter night a
 
 test('big rotating aura + diamond cumulative unlocks + patron title (v3588-v3590)', () => {
   assert.match(index,/layered golden hexagram formation/); // v3676 supersedes thick formation
-  assert.match(index,/const RX = \(lite \? 68 : 96\)/); // grand formation size
+  assert.match(index,/const RX = auraRX\(widthScale\)/); // v3766 body-width
   assert.match(index,/03-outer-rune-ring\.png/); // outer rune ring layer
   assert.match(index,/original geometric rune marks/);
   for (const [id,need] of [['rose',1000],['jade',5000],['sky',10000],['violet',20000],['gold',30000]])
@@ -2414,7 +2414,7 @@ test('starter weapon one-time grant, empty hand persists (v3606-v3608)', () => {
 test('concept-scale aura formation v3609-v3611', () => {
   const index = read('index.html') + '\n' + read('changelog.json');
   assert.match(index,/AURA_FORMATION/); // v3676 layered formation supersedes v3609 sigil
-  assert.match(index,/const RX = \(lite \? 68 : 96\)/);
+  assert.match(index,/const RX = auraRX\(widthScale\)/);
   assert.match(index,/v3609–v3611/);
 });
 
@@ -2691,12 +2691,12 @@ test('layered golden hexagram formation (v3676 formal spec)', () => {
   assert.match(fn, /medium: \{ px: 384, layers: \[0, 1, 2\] \}/);
   assert.match(fn, /low: \{ px: 256, layers: \[0, 2\] \}/);
   assert.match(fn, /player\.powerSaver \|\| player\.hideSkillFx/); // lite degrade kept
-  assert.match(fn, /const RX = \(lite \? 68 : 96\)/); // grand formation size kept
+  assert.match(fn, /const RX = auraRX\(widthScale\)/); // v3766 body-width
   assert.doesNotMatch(fn, /#ffffff/i); // no pure-white blocks (v3667 regression)
   assert.doesNotMatch(fn, /createRadialGradient/); // no area fill / solid disc (v3671)
   assert.match(fn, /star motes rising off the formation/);
   // skill sigils bound to skillId profile colour + cast range, fade with life
-  assert.match(index, /drawFormationLayers\(ctx, ef\.color, globalTime, _R \* 0\.92, formationQuality\(\), Math\.min\(1, ratio \* 1\.6\) \* 0\.55, 0\.48\)/);
+  assert.match(index, /drawFormationLayers\(ctx, ef\.color, formationNow\(\), _R \* 0\.92, formationQuality\(\), Math\.min\(1, ratio \* 1\.6\) \* 0\.55, 0\.48\)/);
   assert.match(index, /auraColor: player\.auraColor \|\| ''/); // remote sync kept
   // delivered layer assets exist at 1024x1024 with the parameter JSON
   const fs = require('fs'), path = require('path');
@@ -2811,7 +2811,7 @@ test('complete 126-skill VFX registry (v3679)', () => {
     assert.ok(classes.includes(e.classId), id);
     assert.ok(['normal','magic'].includes(e.kind), id);
     assert.ok(['self','target','area'].includes(e.anchor), id);
-    assert.ok(e.duration >= 0.95 && e.duration <= 1.25, id);
+    assert.ok(e.duration >= 0.95 && e.duration <= 1.6, id);
     assert.equal(e.layers[0], 'sigil', id);
     assert.ok(e.layers.every(l => ['sigil','ring','shockwave','pillar'].includes(l)), id);
     assert.equal(e.quality.low, 1, id);
@@ -2823,7 +2823,7 @@ test('complete 126-skill VFX registry (v3679)', () => {
     assert.equal(ids.filter(id => SKILL_VFX_REGISTRY[id].classId === c).length, 14, c);
   // representative: paladin/mage/ranger x2 with richer layers
   const reps = ids.filter(id => SKILL_VFX_REGISTRY[id].representative);
-  assert.deepEqual(reps.sort(), ['bolt','cleave','frost','multi','pierce','whirl']);
+  assert.deepEqual(reps.sort(), ['axe_spin','bolt','cleave','dragon_sweep','frost','judge','multi','nature_wrath','pierce','shadow_strike','symphony','whirl']); // v3769 +6 class reps
   for (const id of reps) assert.ok(SKILL_VFX_REGISTRY[id].layers.length >= 3, id);
   assert.deepEqual(['cleave','whirl'].map(id => SKILL_VFX_REGISTRY[id].classId), ['vanguard','vanguard']);
   assert.deepEqual(['bolt','frost'].map(id => SKILL_VFX_REGISTRY[id].classId), ['mage','mage']);
@@ -3076,13 +3076,13 @@ test('changelog fixes: spec categories, range sort, settings tag, GM draft/previ
 
 test('guardian formation + fx lifetime caps + landscape threshold (v3689)', () => {
   const fs = require('fs'), path = require('path');
-  assert.match(index, /if \(aura && !_auraColor && !_hideAuraDecor\) drawAuraRing\(c, aura, globalTime\);/);
+  assert.match(index, /if \(aura && !_auraColor && !_hideAuraDecor\) drawAuraRing\(c, '#f2c14e', formationNow\(\), aura,/); // v3760 gold-white body, guardian accent
   assert.ok(!index.includes('ellipse(0, 4, 26 + Math.sin(globalTime * 3) * 2, 12'), 'small guardian ring removed');
   const upd = index.indexOf('function update(dt)');
   assert.ok(index.indexOf("ef.kind === 'pillar' && ef.life > 1.2", upd) < index.indexOf('if (hitStopTimer > 0)', upd), 'fx decay before hitStop return');
   assert.equal((index.match(/ef\.life -= dt;/g) || []).length, 1, 'single effects decay loop');
   assert.ok(!index.includes('window.innerHeight <= 450'), 'old 450 threshold gone');
-  assert.match(index, /const _cap = _shortLand \? 7 : 36;/);
+  assert.match(index, /const _cap = _shortLand \? 5 : 36;/); // v3767
   assert.match(index, /guardian: player\.guardian \|\| 'none'/);
   assert.match(index, /rp\.guardian \|\| 'none', rp\.castAnim/);
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
@@ -3230,7 +3230,7 @@ test('PK toggle reachable via More menu (v3699)', () => {
 
 test('hi-res collision template expansion yggdrasil + meadow (v3700)', () => {
   assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
-  assert.match(index, /HI_MASKS = \{ town: TOWN_HI_MASK_RLE, yggdrasil: YGGDRASIL_HI_MASK_RLE, meadow: MEADOW_HI_MASK_RLE \}/);
+  assert.match(index, /HI_MASKS = \{ town: TOWN_HI_MASK_RLE, yggdrasil: YGGDRASIL_HI_MASK_RLE, meadow: MEADOW_HI_MASK_RLE, ruins: RUINS_HI_MASK_RLE, frost: FROST_HI_MASK_RLE, volcano: VOLCANO_HI_MASK_RLE, skyforest: SKYFOREST_HI_MASK_RLE, stormpeak: STORMPEAK_HI_MASK_RLE, sandtomb: SANDTOMB_HI_MASK_RLE, voidrift: VOIDRIFT_HI_MASK_RLE, starfall: STARFALL_HI_MASK_RLE, eternal: ETERNAL_HI_MASK_RLE, dawncrest: DAWNCREST_HI_MASK_RLE, abysssea: ABYSSSEA_HI_MASK_RLE, mirrorvale: MIRRORVALE_HI_MASK_RLE, solarforge: SOLARFORGE_HI_MASK_RLE, chaosrift: CHAOSRIFT_HI_MASK_RLE, genesis: GENESIS_HI_MASK_RLE, sanctum: SANCTUM_HI_MASK_RLE \}/); // v3787 sanctum added
   assert.match(index, /meadow: \[\],/); // air-wall circles removed
   assert.match(index, /yggdrasil: \[\]/);
   assert.match(index, /isHiMaskMap\(map\) \? 0\.4 : 0\.8/); // fine A* step on hi-mask maps
@@ -3609,7 +3609,7 @@ test('trial toggle in appearance panel + gate fix (v3716)', () => {
 
 test('trial opt-in overrides hair colour gate (v3717)', () => {
   assert.match(index, /APP_RES_VERSION = 37\d\d/);
-  assert.match(index, /!o\.hairStyle \|\| o\.hairStyle === 'bow' \|\| o\.hairStyle === 'short'/); // v3729 predicate default-look gate
+  assert.doesNotMatch(index, /!o\.hairStyle \|\| o\.hairStyle === 'bow'/); // v3759 hairstyle gate removed
   const cl = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3717);
   assert.ok(cl.entries[0].version >= 3717);
@@ -3759,7 +3759,7 @@ test('male240 death path shares alive weapon/hairstyle eligibility (v3729)', () 
   assert.equal(male240Eligible({ ...base, hairStyle: 'bow' }), true);
   assert.equal(male240Eligible({ ...base, hairStyle: null }), true);
   assert.equal(male240Eligible({ ...base, hasWeapon: false }), false); // unequipped then die: no fixed armor
-  assert.equal(male240Eligible({ ...base, hairStyle: 'long' }), false); // custom hairstyle then die
+  assert.equal(male240Eligible({ ...base, hairStyle: 'long' }), true); // v3759 trial priority over hairstyle
   assert.equal(male240Eligible({ ...base, gender: 'f' }), false);
   assert.equal(male240Eligible({ ...base, clsId: 'mage' }), false);
   assert.equal(male240Eligible({ ...base, trial: false }), false);
@@ -4152,4 +4152,622 @@ test('WB reward reliable delivery: persisted key, replay until ack-after-save (v
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3748);
   assert.match(cl.entries.find(e => e.version === 3748).items.join(' '), /只入帳一次/);
+});
+
+test('UI-AUTO-COMBAT: panel blocks manual only, enabled auto continues (v3749)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3749);
+  // enabled auto-hunt tick no longer gated by modalOpen
+  assert.match(index, /if \(autoHunt && !map\.safe && !_questTravelling\) \{ \/\/ v3749/);
+  assert.doesNotMatch(index, /autoHunt && !modalOpen/);
+  // auto skill passes autoCall; manual skill still blocked under panel
+  assert.match(index, /function useSkill\(idx, autoCall = false\)/);
+  assert.match(index, /if \(!gameStarted \|\| \(modalOpen && !autoCall\)\) return;/);
+  assert.match(index, /useSkill\(skIdx, true\)/);
+  // pet loot/skill/basic + party AI no longer pause under panel
+  assert.doesNotMatch(index, /pet loot pauses while panel open/);
+  assert.doesNotMatch(index, /panel open always pauses/);
+  assert.match(index, /const _freeHunt = \(player\.partyAiMode \|\| 'free'\) === 'free'; \/\/ v3749/);
+  // manual input still blocked: hotkeys + canvas + keyboard movement guards remain
+  assert.match(index, /if \(modalOpen\) return; \/\/ v3317/);
+  assert.match(index, /if \(!gameStarted \|\| modalOpen\) return;/);
+  // stop conditions remain: death clears autoHunt
+  assert.match(index, /stopWorldBossAuto\('死亡，世界王連續攻擊自動停止'\); \} catch \(e\) \{\} \/\/ v3518\n      autoHunt = false;/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3749);
+  assert.match(cl.entries.find(e => e.version === 3749).items.join(' '), /自動喝水/);
+});
+
+test('QUEST-BOSS-KILL: online boss kill credits specific main quest once per killId (v3750)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3750);
+  // every specific boss quest type is credited from the online lootShare path
+  for (const [mob, quest] of [['magmadragon','magmaBoss'],['pharaoh','pharaohBoss'],['starempress','starBoss'],['eternaldragon','eternalBoss'],['auroralord','auroraBoss'],['leviathan','leviathanBoss'],['mirrorqueen','mirrorBoss'],['solartitan','solarBoss'],['chaoslord','chaosBoss'],['genesisdragon','genesisBoss']]) {
+    assert.match(index, new RegExp(mob + ": '" + quest + "'"), mob + ' -> ' + quest);
+  }
+  assert.match(index, /advanceQuest\(_bossQuestByType\[msg\.mobType\]\)/);
+  // dedupe key is the server killId, not the respawn-stable uid
+  assert.match(index, /__questKillCreditedIds\.has\(_qk\)/);
+  assert.match(server, /m\.killSeq = \(m\.killSeq \|\| 0\) \+ 1/);
+  assert.match(server, /type: 'lootShare', uid: m\.uid, killId, mobType: m\.type/);
+  assert.match(server, /type: 'mobDead', uid: m\.uid, killId,/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3750);
+  assert.match(cl.entries.find(e => e.version === 3750).items.join(' '), /0\/1/);
+});
+
+test('AUTH-QUICK-PASSWORD: random quick password + token revocation (v3751)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3751);
+  assert.match(index, /per-account random quick password, no shared default/);
+  assert.doesNotMatch(index, /if \(pEl\) pEl\.value = 'guest_pass'/); // legacy Guest autofill for pre-v3751 accounts remains
+  assert.match(server, /revokeAt = await revokeTokens\(user\.id\)/); // v3754 persisted revocation
+  assert.match(index, /local-only path verifies current password too/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3751);
+  assert.match(cl.entries.find(e => e.version === 3751).items.join(' '), /專屬隨機密碼/);
+});
+
+test('GM-ACCOUNT-EDIT: rename + reset revokes old logins, audited (v3752)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3752);
+  assert.match(server, /\/api\/admin\/rename-account/);
+  assert.match(server, /adminAudit\('rename_account'/);
+  assert.match(server, /password reset by GM/);
+  const db = fs.readFileSync(path.join(root, 'db.js'), 'utf8');
+  assert.match(db, /adminRenameUser/);
+  assert.match(db, /username_lower = \$3/);
+  const admin = fs.readFileSync(path.join(root, 'admin.html'), 'utf8');
+  assert.match(admin, /改登入帳號/);
+  assert.match(admin, /rename_account/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3752);
+  assert.match(cl.entries.find(e => e.version === 3752).items.join(' '), /存檔完整保留/);
+});
+
+test('GM-INLINE-PANEL: rename/reset inline input, no prompt; quick hint unified (v3753)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3753);
+  const admin = fs.readFileSync(path.join(root, 'admin.html'), 'utf8');
+  assert.match(admin, /gmInlineOverlay/);
+  assert.match(admin, /function gmInlineInput\(opts\)/);
+  assert.match(admin, /type:'password',placeholder:'新密碼'/);
+  assert.doesNotMatch(admin, /prompt\('新登入帳號/);
+  assert.doesNotMatch(admin, /prompt\('設定新密碼/);
+  assert.match(index, /快速試玩帳號使用建立時顯示的專屬密碼/);
+  assert.doesNotMatch(index, /快速帳號（GuestXXX）預設密碼為/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3753);
+  assert.match(cl.entries.find(e => e.version === 3753).items.join(' '), /專屬密碼/);
+});
+
+test('TOKEN-REVOCATION-PERSIST: revocation survives restart, PG/JSON dual path (v3754)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3754);
+  const db = fs.readFileSync(path.join(root, 'db.js'), 'utf8');
+  assert.match(db, /CREATE TABLE IF NOT EXISTS token_revocations/);
+  assert.match(db, /GREATEST\(token_revocations\.revoked_before/);
+  assert.match(db, /token_revocations\.json/);
+  assert.equal((db.match(/async setTokenRevokedBefore/g) || []).length, 2); // PG + JSON
+  assert.equal((db.match(/async listTokenRevocations/g) || []).length, 2);
+  assert.match(server, /listTokenRevocations\(Date\.now\(\) - TOKEN_TTL_MS\)/); // startup load + prune
+  assert.equal((server.match(/await revokeTokens\(/g) || []).length, 3); // rename + GM reset + change-password
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3754);
+  assert.match(cl.entries.find(e => e.version === 3754).items.join(' '), /重啟後也不會恢復/);
+});
+
+test('GM-INLINE-ALL: every admin prompt/confirm is inline panel, dangerous ops keep 2-step (v3755)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3755);
+  const admin = fs.readFileSync(path.join(root, 'admin.html'), 'utf8');
+  // no native dialogs left anywhere in GM admin
+  assert.doesNotMatch(admin, /(?<![A-Za-z])prompt\(/);
+  assert.doesNotMatch(admin, /(?<![A-Za-z])confirm\(/);
+  assert.doesNotMatch(admin, /(?<![A-Za-z])alert\(/);
+  // confirm helper reuses the v3753 panel in confirmOnly mode
+  assert.match(admin, /async function gmInlineConfirm\(desc,okText\)/);
+  assert.match(admin, /confirmOnly:true/);
+  assert.ok((admin.match(/gmInlineConfirm\(/g) || []).length >= 18, 'all confirm sites inline');
+  assert.ok((admin.match(/gmInlineInput\(\{/g) || []).length >= 23, 'all prompt sites inline');
+  // dangerous ops keep typed / second confirmation
+  assert.match(admin, /placeholder:'RESTART',okText:'確定重啟'/);
+  assert.match(admin, /placeholder:'RESTORE',okText:'確定還原'/);
+  assert.match(admin, /請輸入角色名「'\+name\+'」確認/);
+  assert.match(admin, /gmInlineConfirm\('確定封禁 '/);
+  assert.match(admin, /gmInlineConfirm\('確定禁言 '/);
+  assert.match(admin, /gmInlineConfirm\('確定發放到 '/);
+  // APIs unchanged
+  for (const ep of ['/api/admin/ban','/api/admin/adjust','/api/admin/grant','/api/admin/mute','/api/admin/delete-character','/api/admin/restart','/api/admin/snapshots/restore','/api/admin/rates','/api/admin/ops','/api/admin/gift-codes/create','/api/admin/changelog/delete','/api/admin/mob-difficulty','/api/admin/auction/delist','/api/admin/worldboss/spawn','/api/admin/announce','/api/admin/kick','/api/admin/reports/resolve']) {
+    assert.ok(admin.includes(ep), ep);
+  }
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3755);
+  assert.match(cl.entries.find(e => e.version === 3755).items.join(' '), /二次確認/);
+});
+
+test('BAG-POTION-LIVE: open bag potion counts refresh on drink, no reopen (v3756)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3756);
+  // bag item rows carry live count spans
+  assert.match(index, /data-bag-pot="hp">×\$\{player\.potHp\}/);
+  assert.match(index, /data-bag-pot="mp">×\$\{player\.potMp\}/);
+  // refresh updates only those spans from current player counts
+  assert.match(index, /function refreshBagPotionCounts\(\) \{[^}]*querySelectorAll\('\[data-bag-pot\]'\)/);
+  assert.match(index, /el\.dataset\.bagPot === 'hp' \? player\.potHp : player\.potMp/);
+  // every drink (auto hunt + manual Q/E + bag button all funnel through usePotion) refreshes
+  assert.match(index, /updateHud\(\); refreshBagPotionCounts\(\); \/\/ v3756/);
+  // bag use button no longer reopens the whole modal (scroll jump)
+  assert.match(index, /data-bag-use\]'\)\.forEach\(b => b\.addEventListener\('click', \(\) => usePotion\(b\.dataset\.bagUse\)\)\)/);
+  assert.doesNotMatch(index, /usePotion\(b\.dataset\.bagUse\); openInventoryModal/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3756);
+  assert.match(cl.entries.find(e => e.version === 3756).items.join(' '), /即時跟著扣除/);
+});
+
+test('HOTBAR-POTION-LIVE: slots 5-8 potion counts refresh with HUD (v3757)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3757);
+  assert.match(index, /data-hot-pot="\$\{a === 'potHp' \? 'hp' : 'mp'\}"/);
+  assert.match(index, /function refreshHotbarPotionCounts\(\) \{[^}]*querySelectorAll\('\[data-hot-pot\]'\)/);
+  assert.match(index, /el\.dataset\.hotPot === 'hp' \? '紅藥×' \+ player\.potHp : '藍藥×' \+ player\.potMp/); // v3763 label+count
+  // central: updateHud (drink + replenish paths) refreshes slots next to Q/E counts
+  assert.match(index, /potMpCount'\)\.textContent = player\.potMp;\n    refreshHotbarPotionCounts\(\); \/\/ v3757/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3757);
+  assert.match(cl.entries.find(e => e.version === 3757).items.join(' '), /快捷列.*即時更新|即時更新.*HUD/);
+});
+
+test('GM-MOVE-SNAPSHOT: save snapshot + admin users move column (v3758)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3758);
+  assert.match(index, /moveSnapshot: \(\(\) => \{ try \{ const d = getDerivedStats\(\); const b = d\.moveBreakdown/);
+  assert.match(index, /guardian: r\(b\.guardian\), mount: r\(b\.mount\), passive: r\(b\.passive\), zodiac: r\(b\.zodiac\)/);
+  const srv = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(srv, /moveSnapshot: \(\(\) => \{ const m = c\.moveSnapshot;/);
+  const adm = fs.readFileSync(path.join(root, 'admin.html'), 'utf8');
+  assert.match(adm, /移速 '\+m\.speed\.toFixed\(2\)\+' 格\/秒（基礎 /);
+  assert.match(adm, /守護神 '\+pc\(m\.guardian\)\+'，騎乘 '\+pc\(m\.mount\)\+'，被動 '\+pc\(m\.passive\)\+'，共鳴 '\+pc\(m\.zodiac\)\+'，稱號 '\+pc\(m\.patron\)/);
+  assert.match(adm, /舊存檔，下次存檔後顯示/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3758);
+  assert.match(cl.entries.find(e => e.version === 3758).items.join(' '), /移速/);
+});
+
+test('MALE240-HAIR: trial priority over hairstyle + saved-style hint (v3759)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3759);
+  assert.doesNotMatch(index, /o\.hairStyle === 'bow' \|\| o\.hairStyle === 'short'/);
+  assert.match(index, /試裝期間固定銀髮，髮型設定保留、關閉試裝後生效/);
+  assert.match(index, /髮型已保存：240 試裝期間固定銀髮，關閉試裝後生效/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3759);
+  assert.match(cl.entries.find(e => e.version === 3759).items.join(' '), /試裝.*髮型|髮型.*試裝/);
+});
+
+test('GOLD-WHITE-HEXAGRAM: single double-triangle core, guardian accent-only (v3760)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3760);
+  const fn = index.slice(index.indexOf('const AURA_FORMATION'), index.indexOf('function drawChibi4Dir'));
+  // one double-triangle core + intersection hexagon, no inner second hexagram
+  assert.match(fn, /ONE gold-white double triangle \+ intersection hexagon/);
+  assert.doesNotMatch(fn, /168, Math\.PI \/ 6/);
+  assert.match(fn, /P\(172, i \* Math\.PI \/ 3\)/);
+  // guardian faith: gold-white body, guardian colour accent only; paid aura kept
+  assert.match(index, /drawAuraRing\(c, '#f2c14e', formationNow\(\), aura,/);
+  assert.match(fn, /accent \|\| color/);
+  assert.match(index, /if \(_auraColor && !_hideAuraDecor\) drawAuraRing\(c, _auraColor, formationNow\(\), null,/);
+  // 8s seamless loop rotation kept: outer CW 8, inner CCW 4, core CCW 8
+  assert.match(fn, /loopSeconds: 8/);
+  assert.match(fn, /spinSecondsPerRev: 8/);
+  assert.match(fn, /spinSecondsPerRev: -4/);
+  assert.match(fn, /spinSecondsPerRev: -8/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3760);
+  assert.match(cl.entries.find(e => e.version === 3760).items.join(' '), /金白雙三角六芒星/);
+});
+
+test('FORMATION-ROTATION: wall-clock time, comet marker (v3761)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3761);
+  assert.match(index, /function formationNow\(\)/);
+  assert.match(index, /performance\.now\(\) \/ 1000/);
+  assert.doesNotMatch(index, /drawAuraRing\(c, [^,]+, globalTime/);
+  assert.match(index, /single comet marker breaks 60-degree symmetry/);
+  // angle math: outer CW 8s, inner CCW 4s, core CCW 8s
+  const ang=(t,s)=>360*t/s;
+  assert.equal(ang(2,8),90); assert.equal(ang(1,-4),-90); assert.equal(ang(2,-8),-90);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3761);
+  assert.match(cl.entries.find(e => e.version === 3761).items.join(' '), /法陣.*旋轉|旋轉/);
+});
+
+test('FORMATION-ROTATION watchdog + QA hook (v3762)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3762);
+  assert.match(index, /__aetherFormation/);
+  assert.match(index, /formation rotation watchdog/);
+  assert.match(index, /performance\.now\(\) - lastTime > 300\) render\(\)/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3762);
+});
+
+test('HOTKEY-LABELS: hotbar potion label+count, no fake K/pet badges (v3763)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3763);
+  // keys: 1-4 skills, Q/E potions, 5-8 custom hotbar — bindings unchanged
+  for (const [k, fn] of [['Digit1','useSkill(0)'],['Digit4','useSkill(3)'],['Digit5','runHotbar(0)'],['Digit6','runHotbar(1)'],['Digit7','runHotbar(2)'],['Digit8','runHotbar(3)'],['KeyQ',"usePotion('hp')"],['KeyE',"usePotion('mp')"]])
+    assert.ok(index.includes(`e.code === '${k}') ${fn}`), k);
+  // hotbar potion slots show name+count, title notes Q/E equivalence
+  assert.match(index, /cnt !== null \? m\.label \+ '×' \+ cnt : m\.label/);
+  assert.match(index, /同 Q 生命藥水/); assert.match(index, /同 E 魔力藥水/);
+  // misleading badges gone: K opens magic book, pet skill has no keyboard key
+  assert.ok(!index.includes('<span class="skill-key">K</span>'));
+  assert.ok(!index.includes('<span class="skill-key">寵</span>'));
+  assert.match(index, /1–4 技能 ｜ Q\/E 藥水 ｜ 5–8 自訂快捷/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3763);
+  assert.match(cl.entries.find(e => e.version === 3763).items.join(' '), /紅藥×數量/);
+});
+
+test('PORTAL-BEAM: no permanent beige light column, corrupt fx cleaned (v3764)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3764);
+  assert.ok(!index.includes("beam.addColorStop(0, 'rgba(255, 250, 232, 0.13)')"));
+  assert.match(index, /v3764: even the v3690 softened beige column/);
+  assert.match(index, /!Number\.isFinite\(ef\.life\)/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3764);
+  assert.match(cl.entries.find(e => e.version === 3764).items.join(' '), /米色光柱移除/);
+});
+
+test('PORTAL-BEAM2: no beige portal-lane diagonal band (v3765)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3765);
+  assert.ok(!index.includes('rgba(196,178,140,0.55)'));
+  assert.ok(!index.includes('v3190 ground road band'));
+  assert.match(index, /v3765: v3190 portal-lane beige road band removed/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3765);
+  assert.match(cl.entries.find(e => e.version === 3765).items.join(' '), /斜向米色光束移除/);
+});
+
+test('AURA-WIDTH: formation diameter ~= body width, feet-centred (v3766)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]);
+  assert.ok(appV >= 3766);
+  assert.match(index, /const AURA_BODY_WIDTH = 40;/);
+  assert.match(index, /return AURA_BODY_WIDTH \* ws \/ 2;/);
+  assert.ok(!index.includes('const RX = (lite ? 68 : 96)'));
+  assert.match(index, /c\.translate\(0, 5\); \/\/ v3766 centre/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3766);
+  assert.match(cl.entries.find(e => e.version === 3766).items.join(' '), /本體身寬/);
+});
+
+test('HUD-THROTTLE: phone-landscape float/nameplate/drop tighter, desktop unchanged (v3767)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3767);
+  assert.match(index, /const _cap = _shortLand \? 5 : 36;/);
+  assert.match(index, /const _mergeWin = _shortLand \? 1\.4 : 0\.38;/);
+  assert.match(index, /const _mergeR = _shortLand \? 140 : 30;/);
+  assert.match(index, /_plateDist <= 3\.5/);
+  assert.match(index, /\+\+_commonShown <= 4/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3767);
+  assert.match(cl.entries.find(e => e.version === 3767).items.join(' '), /浮字上限降至 5/);
+});
+
+test('AURA-READABLE: min-stroke white-gold core at body width (v3768)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3768);
+  assert.match(index, /function drawAuraReadable\(c, color, t, RX, lite, accent\)/);
+  assert.match(index, /drawAuraReadable\(c, color, t, RX, lite, accent\); \/\/ v3768/);
+  assert.match(index, /const RX = auraRX\(widthScale\)/); // size stays body width
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3768);
+  assert.match(cl.entries.find(e => e.version === 3768).items.join(' '), /白金實線/);
+});
+
+test('VFX-P1: six class representatives get three layers (v3769)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3769);
+  for (const id of ['judge','shadow_strike','dragon_sweep','axe_spin','symphony','nature_wrath']) {
+    assert.match(index, new RegExp(id + ":\\{classId:'\\w+',kind:'normal',anchor:'\\w+',duration:1\\.15,layers:\\['sigil','\\w+','\\w+'\\],representative:true\\}"), id);
+  }
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3769);
+  assert.match(cl.entries.find(e => e.version === 3769).items.join(' '), /三層程式特效/);
+});
+
+test('VFX-P2: magic 72 tiered layers by unlock level (v3770)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3770);
+  const magic = [...index.matchAll(/([a-z]+(\d+)):\{classId:'\w+',kind:'magic',anchor:'area',duration:([\d.]+),layers:\[([^\]]+)\]\}/g)];
+  assert.equal(magic.length, 72);
+  for (const [, , lv, dur, layers] of magic) {
+    const n = layers.split(',').length;
+    if (+lv <= 25) { assert.equal(n, 2); assert.equal(dur, '1.25'); }
+    else if (+lv <= 80) { assert.equal(n, 3); assert.match(layers, /pillar/); }
+    else { assert.equal(n, 4); assert.match(layers, /shockwave/); }
+  }
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3770);
+  assert.match(cl.entries.find(e => e.version === 3770).items.join(' '), /依解鎖等級分層/);
+});
+
+test('MAP: ruins hi-res platform mask + backdrop smoothing (v3771)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3771);
+  assert.match(index, /ruins: RUINS_HI_MASK_RLE/);
+  assert.match(index, /ruins: \[\]/);
+  assert.match(index, /imageSmoothingQuality = 'high'/);
+  const rle = index.match(/RUINS_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = 1 - w; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(2.8, 18) && walk(33.2, 18)); // centre + portals
+  assert.ok(!walk(2, 2) && !walk(34, 34) && !walk(2, 34) && !walk(34, 2)); // void corners
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3771);
+  assert.match(cl.entries.find(e => e.version === 3771).items.join(' '), /高解析平台碰撞/);
+});
+
+test('MAP: frost hi-res tundra mask (v3772)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3772);
+  assert.match(index, /frost: FROST_HI_MASK_RLE/);
+  assert.match(index, /frost: \[\]/);
+  const rle = index.match(/FROST_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = 1 - w; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(2.8, 18) && walk(33.2, 18)); // centre + portals
+  assert.ok(!walk(14.2, 14.2) && !walk(5, 6.2) && !walk(7.5, 20.2)); // crystal/pine/rock solid
+  assert.ok(!walk(1, 1)); // sky horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3772);
+  assert.match(cl.entries.find(e => e.version === 3772).items.join(' '), /高解析碰撞/);
+});
+
+test('MAP: volcano hi-res crater mask (v3773)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3773);
+  assert.match(index, /volcano: VOLCANO_HI_MASK_RLE/);
+  assert.match(index, /volcano: \[\]/);
+  const rle = index.match(/VOLCANO_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = 1 - w; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(2.8, 18) && walk(33.2, 18) && walk(18, 33.2)); // boss arena centre + portals
+  assert.ok(!walk(14, 14) && !walk(6.2, 9.2) && !walk(11.2, 12.6)); // brazier/vent/pillar solid
+  assert.ok(!walk(1, 1)); // crater rim horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3773);
+  assert.match(cl.entries.find(e => e.version === 3773).items.join(' '), /高解析碰撞/);
+});
+
+test('MAP: skyforest hi-res forest mask (v3774)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3774);
+  assert.match(index, /skyforest: SKYFOREST_HI_MASK_RLE/);
+  assert.match(index, /skyforest: \[\]/);
+  const rle = index.match(/SKYFOREST_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = 1 - w; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(3.4, 19.2) && walk(32.4, 19.2) && walk(18, 32.4)); // centre + scaled portals (size15 x2.4)
+  assert.ok(!walk(7.2, 7.2) && !walk(5, 12) && !walk(12, 5) && !walk(31, 24)); // tree/world-tree/arch/rock solid
+  assert.ok(!walk(1, 1)); // canopy horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3774);
+  assert.match(cl.entries.find(e => e.version === 3774).items.join(' '), /高解析碰撞/);
+});
+
+test('MAP: stormpeak hi-res cliff mask (v3775)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3775);
+  assert.match(index, /stormpeak: STORMPEAK_HI_MASK_RLE/);
+  assert.match(index, /stormpeak: \[\]/);
+  const rle = index.match(/STORMPEAK_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = 1 - w; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(3.4, 19.2) && walk(32.4, 19.2) && walk(18, 32.4)); // centre + scaled portals (size15 x2.4)
+  assert.ok(!walk(7.2, 7.2) && !walk(28.8, 7.2) && !walk(12, 5) && !walk(5, 24)); // pillars/ruin-pillar/crystal solid
+  assert.ok(!walk(1, 1)); // cliff horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3775);
+  assert.match(cl.entries.find(e => e.version === 3775).items.join(' '), /高解析碰撞/);
+});
+
+test('MAP: sandtomb hi-res tomb mask (v3776)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3776);
+  assert.match(index, /sandtomb: SANDTOMB_HI_MASK_RLE/);
+  assert.match(index, /sandtomb: \[\]/);
+  const rle = index.match(/SANDTOMB_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = 1 - w; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(3.4, 19.2) && walk(32.4, 19.2) && walk(18, 32.4)); // centre/boss arena + scaled portals (size15 x2.4)
+  assert.ok(!walk(9.6, 7.2) && !walk(26.4, 26.4) && !walk(31, 12) && !walk(5, 24)); // pillars/arch/brazier solid
+  assert.ok(!walk(1, 1)); // dune horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3776);
+  assert.match(cl.entries.find(e => e.version === 3776).items.join(' '), /高解析碰撞/);
+});
+
+test('MAP: voidrift hi-res rift mask (v3777)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3777);
+  assert.match(index, /voidrift: VOIDRIFT_HI_MASK_RLE/);
+  assert.match(index, /voidrift: \[\]/);
+  const rle = index.match(/VOIDRIFT_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = 1 - w; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(3.4, 19.2) && walk(32.4, 19.2) && walk(18, 32.4)); // centre/boss arena + scaled portals (size15 x2.4)
+  assert.ok(!walk(7.2, 7.2) && !walk(28.8, 28.8) && !walk(12, 5) && !walk(5, 24)); // lamps/arch/crystal solid
+  assert.ok(!walk(1, 1)); // starfield horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3777);
+  assert.match(cl.entries.find(e => e.version === 3777).items.join(' '), /高解析碰撞/);
+});
+
+test('MAP: starfall hi-res sanctuary mask (v3778)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3778);
+  assert.match(index, /starfall: STARFALL_HI_MASK_RLE/);
+  assert.match(index, /starfall: \[\]/);
+  const rle = index.match(/STARFALL_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = 1 - w; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(3.4, 19.2) && walk(32.4, 19.2) && walk(18, 32.4)); // centre/boss arena + scaled portals (size15 x2.4)
+  assert.ok(!walk(7.2, 9.6) && !walk(28.8, 9.6) && !walk(18, 7.2) && !walk(12, 5) && !walk(5.5, 30.5)); // pillars/lamp/crystal/arch solid
+  assert.ok(!walk(1, 1)); // starry horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3778);
+  assert.match(cl.entries.find(e => e.version === 3778).items.join(' '), /高解析碰撞/);
+});
+
+test('MAP: eternal hi-res dragon-abyss mask (v3779)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3779);
+  assert.match(index, /eternal: ETERNAL_HI_MASK_RLE/);
+  assert.match(index, /eternal: \[\]/);
+  const rle = index.match(/ETERNAL_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = 1 - w; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(3.4, 19.2) && walk(32.4, 19.2) && walk(18, 32.4)); // centre/boss arena + scaled portals (size15 x2.4)
+  assert.ok(!walk(7.2, 7.2) && !walk(28.8, 7.2) && !walk(7.2, 26.4) && !walk(14.4, 7.2) && !walk(5, 12) && !walk(30.5, 30.5)); // pillars/lamp/ruin pillar/arch solid
+  assert.ok(!walk(1, 1)); // dusk horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3779);
+  assert.match(cl.entries.find(e => e.version === 3779).items.join(' '), /高解析碰撞/);
+});
+
+test('MAP: dawncrest hi-res dawn-peak mask (v3780)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3780);
+  assert.match(index, /dawncrest: DAWNCREST_HI_MASK_RLE/);
+  assert.match(index, /dawncrest: \[\]/);
+  const rle = index.match(/DAWNCREST_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = w === 1 ? 0 : 1; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(3.4, 19.2) && walk(32.4, 19.2) && walk(18, 32.4)); // centre/boss arena + scaled portals (size15 x2.4)
+  assert.ok(!walk(7.2, 7.2) && !walk(28.8, 7.2) && !walk(14.4, 26.4) && !walk(12, 5) && !walk(5, 12) && !walk(30.5, 30.5)); // pillars/lamp/world tree/arch/house solid
+  assert.ok(!walk(1, 1)); // golden horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3780);
+  assert.match(cl.entries.find(e => e.version === 3780).items.join(' '), /高解析碰撞/);
+});
+
+test('MAP: abysssea hi-res deep-sea mask (v3781)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3781);
+  assert.match(index, /abysssea: ABYSSSEA_HI_MASK_RLE/);
+  assert.match(index, /abysssea: \[\]/);
+  const rle = index.match(/ABYSSSEA_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = w === 1 ? 0 : 1; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(3.4, 19.2) && walk(32.4, 19.2) && walk(18, 32.4)); // centre/boss arena + scaled portals (size15 x2.4)
+  assert.ok(!walk(9.6, 9.6) && !walk(26.4, 26.4) && !walk(12, 5) && !walk(24, 5) && !walk(5, 24) && !walk(30.5, 30.5)); // lamp/pillar/ruin pillar/rock/crystal solid
+  assert.ok(!walk(1, 1)); // sea horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3781);
+  assert.match(cl.entries.find(e => e.version === 3781).items.join(' '), /高解析碰撞/);
+});
+
+test('MAP: mirrorvale hi-res mirror-vale mask (v3782)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3782);
+  assert.match(index, /mirrorvale: MIRRORVALE_HI_MASK_RLE/);
+  assert.match(index, /mirrorvale: \[\]/);
+  const rle = index.match(/MIRRORVALE_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = w === 1 ? 0 : 1; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(3.4, 19.2) && walk(32.4, 19.2) && walk(18, 32.4)); // centre/boss arena + scaled portals (size15 x2.4)
+  assert.ok(!walk(7.2, 9.6) && !walk(28.8, 9.6) && !walk(18, 7.2) && !walk(5.5, 5.5) && !walk(12, 5) && !walk(30.5, 30.5)); // pillar/lamp/world tree/arch/rock solid
+  assert.ok(!walk(1, 1)); // vale horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3782);
+  assert.match(cl.entries.find(e => e.version === 3782).items.join(' '), /高解析碰撞/);
+});
+
+test('MAP: solarforge hi-res solar-forge mask (v3783)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3783);
+  assert.match(index, /solarforge: SOLARFORGE_HI_MASK_RLE/);
+  assert.match(index, /solarforge: \[\]/);
+  const rle = index.match(/SOLARFORGE_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = w === 1 ? 0 : 1; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(3.4, 19.2) && walk(32.4, 19.2) && walk(18, 32.4)); // centre/boss arena + scaled portals (size15 x2.4)
+  assert.ok(!walk(7.2, 7.2) && !walk(28.8, 26.4) && !walk(18, 7.2) && !walk(5, 12) && !walk(24, 31) && !walk(30.5, 30.5)); // pillar/lamp/vent/ruin pillar/rock solid
+  assert.ok(!walk(1, 1)); // forge horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3783);
+  assert.match(cl.entries.find(e => e.version === 3783).items.join(' '), /高解析碰撞/);
+});
+
+test('restart exits non-zero so Railway on-failure auto-restarts (v3784)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3784);
+  assert.ok(!/process\.exit\(0\)/.test(server), 'clean exit(0) would not be restarted by Railway on-failure');
+  assert.match(server, /scheduled daily restart at 04:00[\s\S]{0,400}process\.exit\(1\)/);
+  assert.match(server, /GM immediate restart[\s\S]{0,200}process\.exit\(1\)/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3784);
+});
+
+test('MAP: chaosrift hi-res chaos-rift mask (v3785)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3785);
+  assert.match(index, /chaosrift: CHAOSRIFT_HI_MASK_RLE/);
+  assert.match(index, /chaosrift: \[\]/);
+  const rle = index.match(/CHAOSRIFT_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = w === 1 ? 0 : 1; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(3.4, 19.2) && walk(32.4, 19.2) && walk(18, 32.4)); // centre/boss arena + scaled portals (size15 x2.4)
+  assert.ok(!walk(7.2, 7.2) && !walk(28.8, 26.4) && !walk(12, 5) && !walk(5, 12) && !walk(12, 31) && !walk(30.5, 30.5)); // lamp/crystal/ruin pillar/vent solid
+  assert.ok(!walk(1, 1)); // rift horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3785);
+  assert.match(cl.entries.find(e => e.version === 3785).items.join(' '), /高解析碰撞/);
+});
+
+test('MAP: genesis hi-res genesis-dome mask (v3786)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3786);
+  assert.match(index, /genesis: GENESIS_HI_MASK_RLE/);
+  assert.match(index, /genesis: \[\]/);
+  const rle = index.match(/GENESIS_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = w === 1 ? 0 : 1; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(3.4, 19.2) && walk(18, 32.4)); // centre/boss arena + scaled portals (size15 x2.4)
+  assert.ok(!walk(7.2, 7.2) && !walk(28.8, 26.4) && !walk(14.4, 7.2) && !walk(5, 12) && !walk(31, 12) && !walk(30.5, 30.5)); // pillar/lamp/arch/tree/crystal solid
+  assert.ok(!walk(1, 1)); // dome horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3786);
+  assert.match(cl.entries.find(e => e.version === 3786).items.join(' '), /高解析碰撞/);
+});
+
+test('MAP: sanctum hi-res sanctum mask (v3787)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3787);
+  assert.match(index, /sanctum: SANCTUM_HI_MASK_RLE/);
+  assert.match(index, /sanctum: \[\]/);
+  const rle = index.match(/SANCTUM_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = w === 1 ? 0 : 1; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(18, 26.7) && walk(18, 32.9)); // centre/boss arena + entry + portal (size14 scaled x36/14)
+  assert.ok(!walk(7.7, 7.7) && !walk(28.3, 25.7) && !walk(12.9, 7.7) && !walk(5, 12) && !walk(31, 12) && !walk(30.5, 30.5)); // pillar/lamp/arch/ruin pillar/crystal solid
+  assert.ok(!walk(1, 1)); // sanctum horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3787);
+  assert.match(cl.entries.find(e => e.version === 3787).items.join(' '), /高解析碰撞/);
 });
