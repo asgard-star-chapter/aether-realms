@@ -257,7 +257,13 @@ function verifyPassword(password, salt, expectedHex) {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   } catch { return false; }
 }
-const tokenRevokedBefore = new Map(); // v3751 uid -> ms; change-password revokes older tokens
+const tokenRevokedBefore = new Map(); // v3751 uid -> ms; v3754 persisted via db (token_revocations), loaded at startup
+async function revokeTokens(userId, at) { // v3754 memory + durable store, so restart cannot revive old tokens
+  const ts = at || (Date.now() + 1);
+  if ((tokenRevokedBefore.get(String(userId)) || 0) < ts) tokenRevokedBefore.set(String(userId), ts);
+  await db.setTokenRevokedBefore(String(userId), ts);
+  return ts;
+}
 function makeToken(user, iatOverride) {
   const payload = Buffer.from(JSON.stringify({ uid: user.id, un: user.username, iat: iatOverride || Date.now(), exp: Date.now() + TOKEN_TTL_MS })).toString('base64url');
   const sig = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('base64url');
@@ -1767,7 +1773,7 @@ const server = http.createServer(async (req, res) => {
           if (!r.ok && r.code === 'NOT_FOUND') { sendJson(res, 404, { ok: false, error: '找不到帳號' }); return; }
           if (!r.ok && r.code === 'NAME_TAKEN') { sendJson(res, 409, { ok: false, code: 'NAME_TAKEN', error: '此帳號已被使用' }); return; }
           if (!r.ok) { sendJson(res, 400, { ok: false, code: r.code, error: '新帳號與目前相同' }); return; }
-          tokenRevokedBefore.set(String(body.userId), Date.now() + 1); // v3752 old-name sessions revoked
+          await revokeTokens(body.userId); // v3752 old-name sessions revoked (v3754 persisted)
           let kicked = 0;
           for (const pl of players.values()) if (pl.accountId === body.userId) { try { pl.ws.close(4002, 'account renamed by GM'); kicked++; } catch {} }
           await db.adminAudit('rename_account', body.userId, { oldUsername: r.oldUsername, newUsername: r.newUsername, kicked, role: adminRole });
@@ -1780,7 +1786,7 @@ const server = http.createServer(async (req, res) => {
           const salt = crypto.randomBytes(16).toString('hex');
           const ok = await db.updateUserPassword(String(body.userId || ''), salt, hashPassword(password, salt));
           if (!ok) { sendJson(res, 404, { ok: false, error: '找不到帳號' }); return; }
-          tokenRevokedBefore.set(String(body.userId), Date.now() + 1); // v3752 pre-reset tokens revoked
+          await revokeTokens(body.userId); // v3752 pre-reset tokens revoked (v3754 persisted)
           let kicked = 0;
           for (const pl of players.values()) if (pl.accountId === body.userId) { try { pl.ws.close(4002, 'password reset by GM'); kicked++; } catch {} }
           await db.adminAudit('reset_password', body.userId, { kicked, role: adminRole });
@@ -2008,7 +2014,7 @@ const server = http.createServer(async (req, res) => {
       const salt = crypto.randomBytes(16).toString('hex');
       const ok = await db.updateUserPassword(user.id, salt, hashPassword(next, salt));
       if (!ok) { sendJson(res, 500, { ok: false, error: '改密碼失敗，請稍後再試' }); return; }
-      const revokeAt = Date.now() + 1; tokenRevokedBefore.set(user.id, revokeAt); // v3751 old sessions/tokens stop working
+      const revokeAt = await revokeTokens(user.id); // v3751 old sessions/tokens stop working (v3754 persisted)
       sendJson(res, 200, { ok: true, token: makeToken(user, revokeAt) });
     } catch (e) { sendJson(res, e.message === 'PAYLOAD_TOO_LARGE' ? 413 : 500, { ok: false, error: '改密碼失敗，請稍後再試' }); }
     return;
@@ -3014,6 +3020,7 @@ server.on('close', () => {
 
 (async () => {
   await db.init();
+  try { for (const r of await db.listTokenRevocations(Date.now() - TOKEN_TTL_MS)) tokenRevokedBefore.set(String(r.userId), r.revokedBefore); } catch (e) { console.error('token revocation load failed', e); } // v3754
   try { serverOpsConfig = await db.getServerOps(); } catch (e) { console.error('ops load failed', e); } // v3509
   try { serverMobDifficulty = await db.getMobDifficulty(); } catch (e) { console.error('mob difficulty load failed', e); } // v3737
   try { serverRatesConfig = await db.getServerRates(); _ratesSig = JSON.stringify(effectiveRates()) + '|' + publicRatesState().active; } catch (e) { console.error('rates load failed', e); } // v3506

@@ -427,6 +427,7 @@ function createStore(dataDir) {
             updated_at BIGINT NOT NULL
           );
           CREATE TABLE IF NOT EXISTS wb_pending_rewards (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, character_id TEXT NOT NULL DEFAULT '', name_lower TEXT NOT NULL DEFAULT '', payload JSONB NOT NULL, created_at BIGINT NOT NULL); -- v3747 offline world-boss rewards
+          CREATE TABLE IF NOT EXISTS token_revocations (user_id TEXT PRIMARY KEY, revoked_before BIGINT NOT NULL); -- v3754 persisted token revocation (survives restart)
         `);
       },
       async findUserByUsername(username) {
@@ -453,6 +454,17 @@ function createStore(dataDir) {
           if (!r.rowCount) return { ok: false, code: 'NOT_FOUND' };
         } catch (e) { if (e && e.code === '23505') return { ok: false, code: 'NAME_TAKEN', oldUsername }; throw e; }
         return { ok: true, oldUsername, newUsername };
+      },
+      async setTokenRevokedBefore(userId, revokedBefore) { // v3754 monotonic: never move the cutoff backwards
+        await pool.query(
+          `INSERT INTO token_revocations (user_id, revoked_before) VALUES ($1, $2)
+           ON CONFLICT (user_id) DO UPDATE SET revoked_before = GREATEST(token_revocations.revoked_before, EXCLUDED.revoked_before)`,
+          [String(userId), Math.floor(Number(revokedBefore) || 0)]);
+      },
+      async listTokenRevocations(cutoff) { // v3754 load at startup; prune rows older than token TTL
+        if (cutoff) await pool.query('DELETE FROM token_revocations WHERE revoked_before < $1', [Math.floor(cutoff)]);
+        const { rows } = await pool.query('SELECT user_id, revoked_before FROM token_revocations');
+        return rows.map(r => ({ userId: r.user_id, revokedBefore: Number(r.revoked_before) || 0 }));
       },
       async createUser(user) {
         await pool.query(
@@ -1052,6 +1064,7 @@ function createStore(dataDir) {
   const REPORTS_FILE = path.join(dataDir, 'player_reports.json'); // v3514 player reports
   const LOGIN_LOGS_FILE = path.join(dataDir, 'login_logs.json'); // v3525 login logs
   const WB_REWARDS_FILE = path.join(dataDir, 'wb_pending_rewards.json'); // v3747 offline world-boss rewards
+  const TOKEN_REVOCATIONS_FILE = path.join(dataDir, 'token_revocations.json'); // v3754 persisted token revocation
 
   function ensureDir() {
     if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
@@ -1083,6 +1096,7 @@ function createStore(dataDir) {
   const reportStore = readJson(REPORTS_FILE, []); // v3514
   const loginLogStore = readJson(LOGIN_LOGS_FILE, []); // v3525
   const wbRewardStore = readJson(WB_REWARDS_FILE, []); // v3747
+  const tokenRevocationStore = readJson(TOKEN_REVOCATIONS_FILE, {}); // v3754 userId -> revokedBefore ms
   if (!giftStore.codes) giftStore.codes = {}; if (!Array.isArray(giftStore.redemptions)) giftStore.redemptions = [];
 
   return {
@@ -1109,6 +1123,20 @@ function createStore(dataDir) {
       delete users[oldKey]; u.username = newUsername; users[newKey] = u;
       writeJsonAtomic(USERS_FILE, users);
       return { ok: true, oldUsername, newUsername };
+    },
+    async setTokenRevokedBefore(userId, revokedBefore) { // v3754 monotonic cutoff, atomic write
+      const key = String(userId); const ts = Math.floor(Number(revokedBefore) || 0);
+      if ((Number(tokenRevocationStore[key]) || 0) >= ts) return;
+      tokenRevocationStore[key] = ts;
+      writeJsonAtomic(TOKEN_REVOCATIONS_FILE, tokenRevocationStore);
+    },
+    async listTokenRevocations(cutoff) { // v3754 load at startup; prune rows older than token TTL
+      let pruned = false;
+      if (cutoff) for (const k of Object.keys(tokenRevocationStore)) {
+        if ((Number(tokenRevocationStore[k]) || 0) < cutoff) { delete tokenRevocationStore[k]; pruned = true; }
+      }
+      if (pruned) writeJsonAtomic(TOKEN_REVOCATIONS_FILE, tokenRevocationStore);
+      return Object.entries(tokenRevocationStore).map(([userId, revokedBefore]) => ({ userId, revokedBefore: Number(revokedBefore) || 0 }));
     },
     async createUser(user) {
       const key = user.username.toLowerCase();
