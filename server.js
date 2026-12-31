@@ -1518,7 +1518,8 @@ const server = http.createServer(async (req, res) => {
             diamonds: Math.max(0, Math.floor(Number(c.diamonds) || 0)),
             faith: Math.max(0, Math.floor(Number(c.faith) || 0)),
             inventory: Array.isArray(c.inventory) ? c.inventory.length : 0,
-            gmMailUnclaimed: Array.isArray(c.gmMail) ? c.gmMail.filter(m => m && !m.claimed).length : 0 })) }; // v3489
+            gmMailUnclaimed: Array.isArray(c.gmMail) ? c.gmMail.filter(m => m && !m.claimed).length : 0,
+            moveSnapshot: (() => { const m = c.moveSnapshot; if (!m || typeof m !== 'object') return null; const cl = (v, hi) => Math.min(hi, Math.max(0, Number(v) || 0)); return { speed: cl(m.speed, 100), base: cl(m.base, 20), guardian: cl(m.guardian, 10), mount: cl(m.mount, 10), passive: cl(m.passive, 10), zodiac: cl(m.zodiac, 10), gale: cl(m.gale, 1), patron: cl(m.patron, 1), totalPct: cl(m.totalPct, 20), at: Math.max(0, Number(m.at) || 0) }; })() })) }; // v3489 v3758 read-only move snapshot
       };
       if (reqUrl === '/api/admin/changelog' && req.method === 'GET') { // v3683
         sendJson(res, 200, { ok: true, announcements: await db.getChangelogAnnouncements() });
