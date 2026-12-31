@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1p
 #msg{white-space:pre-wrap;color:#a7f3d0}.err{color:#fca5a5!important}
 small{color:#c9b98a}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3751 · 測試站 m1-test</small></h1> <span id="role"></span>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3752 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -134,7 +134,7 @@ small{color:#c9b98a}
 <button id="btnSnapList">載入快照</button>
 <div id="snapshots"></div></div>
 <div class="card"><h2>🧾 審計日誌（最近 100 筆）</h2>
-<select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>auction_delist</option><option>worldboss_spawn</option><option>gift_create</option><option>gift_disable</option><option>gift_redeem</option><option>delete_character</option><option>snapshot_restore</option><option>rates_update</option><option>mob_difficulty_update</option><option>ops_update</option><option>server_restart</option><option>server_restart_cancel</option><option>report_create</option><option>report_resolve</option></select>
+<select id="auditAction"><option value="">全部操作</option><option>grant</option><option>adjust</option><option>ban</option><option>unban</option><option>mute</option><option>unmute</option><option>kick</option><option>announce</option><option>reset_password</option><option>rename_account</option><option>auction_delist</option><option>worldboss_spawn</option><option>gift_create</option><option>gift_disable</option><option>gift_redeem</option><option>delete_character</option><option>snapshot_restore</option><option>rates_update</option><option>mob_difficulty_update</option><option>ops_update</option><option>server_restart</option><option>server_restart_cancel</option><option>report_create</option><option>report_resolve</option></select>
 <button id="btnAudit">載入</button><button id="btnAuditCsv">匯出 CSV（超管）</button><div id="audit"></div></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -176,6 +176,7 @@ async function search(){
       +'<button data-act="grant" data-id="'+esc(u.id)+'" data-chars="'+esc(JSON.stringify(u.characters.map(c=>c.name)))+'">🎁 發放</button>'
       +(muted?'<button data-act="unmute" data-id="'+esc(u.id)+'">解除禁言</button>'
         :'<button data-act="mute" data-id="'+esc(u.id)+'">禁言</button>')
+      +'<button data-act="renameacct" data-id="'+esc(u.id)+'" data-name="'+esc(u.username)+'">改登入帳號</button>'
       +'<button data-act="resetpw" data-id="'+esc(u.id)+'">重置密碼</button>'
       +'<button class="danger" data-act="delchar" data-id="'+esc(u.id)+'" data-chars="'+esc(JSON.stringify(u.characters.map(c=>c.name)))+'">刪除角色</button>'
       +'</td></tr>';}).join('')+'</table>';
@@ -254,8 +255,11 @@ $('users').onclick=async ev=>{
       await api('/api/admin/mute',{userId:id,hours:Number(hours)});msg('✅ 已禁言');}
     if(b.dataset.act==='unmute'){if(!confirm('確定解除禁言？'))return;
       await api('/api/admin/mute',{userId:id,hours:0});msg('✅ 已解除禁言');}
+    if(b.dataset.act==='renameacct'){const nn=prompt('新登入帳號（2-20個中英數字或底線；角色與存檔保留，舊帳號與舊登入立即失效）：',b.dataset.name||'');if(!nn)return;
+      if(!confirm('確定把登入帳號改為 '+nn.trim()+'？玩家需用新帳號重新登入。'))return;
+      const d=await api('/api/admin/rename-account',{userId:id,newUsername:nn.trim()});msg('✅ 帳號已改為 '+d.newUsername);}
     if(b.dataset.act==='resetpw'){const pw=prompt('設定新密碼（4-64字，請透過安全管道告知玩家，勿在聊天傳送）：');if(!pw)return;
-      if(!confirm('確定重置此帳號密碼？舊密碼立即失效。'))return;
+      if(!confirm('確定重置此帳號密碼？舊密碼與舊登入立即失效。'))return;
       await api('/api/admin/reset-password',{userId:id,password:pw});msg('✅ 密碼已重置');}
     if(b.dataset.act==='delchar'){
       const names=JSON.parse(b.dataset.chars||'[]');if(!names.length){msg('此帳號無角色',true);return;}

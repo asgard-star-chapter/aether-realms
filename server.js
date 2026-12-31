@@ -1760,14 +1760,31 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 200, { ok: true, mutedUntil: until });
           return;
         }
-        if (reqUrl === '/api/admin/reset-password') { // v3491 GM reset (password never audited)
+        if (reqUrl === '/api/admin/rename-account') { // v3752 GM rename login account (super only: not in GM_ALLOWED)
+          const newUsername = normalizeUsername(body.newUsername);
+          if (!isValidUsername(newUsername)) { sendJson(res, 400, { ok: false, error: '帳號需為 2～20 個中英數字或底線' }); return; }
+          const r = await db.adminRenameUser(String(body.userId || ''), newUsername);
+          if (!r.ok && r.code === 'NOT_FOUND') { sendJson(res, 404, { ok: false, error: '找不到帳號' }); return; }
+          if (!r.ok && r.code === 'NAME_TAKEN') { sendJson(res, 409, { ok: false, code: 'NAME_TAKEN', error: '此帳號已被使用' }); return; }
+          if (!r.ok) { sendJson(res, 400, { ok: false, code: r.code, error: '新帳號與目前相同' }); return; }
+          tokenRevokedBefore.set(String(body.userId), Date.now() + 1); // v3752 old-name sessions revoked
+          let kicked = 0;
+          for (const pl of players.values()) if (pl.accountId === body.userId) { try { pl.ws.close(4002, 'account renamed by GM'); kicked++; } catch {} }
+          await db.adminAudit('rename_account', body.userId, { oldUsername: r.oldUsername, newUsername: r.newUsername, kicked, role: adminRole });
+          sendJson(res, 200, { ok: true, oldUsername: r.oldUsername, newUsername: r.newUsername, kicked });
+          return;
+        }
+        if (reqUrl === '/api/admin/reset-password') { // v3491 GM reset (password never audited); v3752 revoke old logins
           const password = String(body.password || '');
           if (password.length < 4 || password.length > 64) { sendJson(res, 400, { ok: false, error: '新密碼長度需為 4～64 字' }); return; }
           const salt = crypto.randomBytes(16).toString('hex');
           const ok = await db.updateUserPassword(String(body.userId || ''), salt, hashPassword(password, salt));
           if (!ok) { sendJson(res, 404, { ok: false, error: '找不到帳號' }); return; }
-          await db.adminAudit('reset_password', body.userId, {});
-          sendJson(res, 200, { ok: true });
+          tokenRevokedBefore.set(String(body.userId), Date.now() + 1); // v3752 pre-reset tokens revoked
+          let kicked = 0;
+          for (const pl of players.values()) if (pl.accountId === body.userId) { try { pl.ws.close(4002, 'password reset by GM'); kicked++; } catch {} }
+          await db.adminAudit('reset_password', body.userId, { kicked, role: adminRole });
+          sendJson(res, 200, { ok: true, kicked });
           return;
         }
         if (reqUrl === '/api/admin/auction/delist') { // v3491 GM delist returns item to seller
