@@ -18,11 +18,11 @@ small{color:#c9b98a}
 #gmInlineOverlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:99;align-items:center;justify-content:center;padding:16px}
 #gmInlinePanel{background:#221a33;border:1px solid #f5c85b;border-radius:14px;padding:18px;max-width:420px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.6)}
 #gmInlinePanel h3{margin:0 0 8px;color:#f5c85b;font-size:17px}
-#gmInlineDesc{font-size:13px;line-height:1.6;color:#e8dcc0;margin-bottom:10px}
+#gmInlineDesc{font-size:13px;line-height:1.6;color:#e8dcc0;margin-bottom:10px;white-space:pre-line;word-break:break-word}
 #gmInlineInput{width:100%;box-sizing:border-box;font-size:15px;padding:10px}
 .gmInlineBtns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3754 · 測試站 m1-test</small></h1> <span id="role"></span>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3755 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -151,19 +151,23 @@ small{color:#c9b98a}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function msg(t,err){$('msg').textContent=t;$('msg').className=err?'err':'';}
-// v3753 inline input panel (replaces prompt()/confirm() for rename/reset: automation & some browsers auto-cancel native dialogs)
+// v3753/v3755 inline panel (all GM prompt/confirm replaced: automation & some browsers auto-cancel native dialogs)
 function gmInlineInput(opts){return new Promise(resolve=>{
   const ov=$('gmInlineOverlay'),inp=$('gmInlineInput');
   $('gmInlineTitle').textContent=opts.title;$('gmInlineDesc').textContent=opts.desc||'';
   inp.type=opts.type||'text';inp.value=opts.value||'';inp.placeholder=opts.placeholder||'';
-  inp.maxLength=opts.maxLength||64;$('gmInlineOk').textContent=opts.okText||'確認';
-  ov.style.display='flex';setTimeout(()=>{inp.focus();inp.select();},30);
-  const done=v=>{ov.style.display='none';inp.value='';$('gmInlineOk').onclick=null;$('gmInlineCancel').onclick=null;ov.onclick=null;inp.onkeydown=null;resolve(v);};
-  $('gmInlineOk').onclick=()=>done(inp.value);
+  inp.maxLength=opts.maxLength||512;$('gmInlineOk').textContent=opts.okText||'確認';
+  inp.style.display=opts.confirmOnly?'none':'';
+  ov.style.display='flex';setTimeout(()=>{if(opts.confirmOnly)$('gmInlineOk').focus();else{inp.focus();inp.select();}},30);
+  const done=v=>{ov.style.display='none';inp.value='';inp.style.display='';$('gmInlineOk').onclick=null;$('gmInlineCancel').onclick=null;ov.onclick=null;inp.onkeydown=null;document.removeEventListener('keydown',esc);resolve(v);};
+  const esc=e=>{if(e.key==='Escape')done(null);};
+  document.addEventListener('keydown',esc);
+  $('gmInlineOk').onclick=()=>done(opts.confirmOnly?true:inp.value);
   $('gmInlineCancel').onclick=()=>done(null);
   ov.onclick=e=>{if(e.target===ov)done(null);};
-  inp.onkeydown=e=>{if(e.key==='Enter')done(inp.value);if(e.key==='Escape')done(null);};
+  inp.onkeydown=e=>{if(e.key==='Enter')done(inp.value);};
 });}
+async function gmInlineConfirm(desc,okText){return !!(await gmInlineInput({title:'⚠️ 確認操作',desc,confirmOnly:true,okText:okText||'確定執行'}));}
 async function api(path,body){
   const key=sessionStorage.getItem('ar_admin_key')||'';
   const r=await fetch(path,{method:body===undefined?'GET':'POST',
@@ -231,53 +235,53 @@ $('btnAnalytics').onclick=async()=>{try{const d=await api('/api/admin/analytics'
   +esc(a.topGold.map(c=>c.name+' Lv.'+c.lv+' '+c.gold.toLocaleString()+'G').join('、'))+'</p><small>取樣帳號 '+a.sampledAccounts+'</small>';}
   catch(e){msg(e.message,true);}};
 $('auctions').onclick=async ev=>{const b=ev.target.closest('button[data-delist]');if(!b)return;
-  if(!confirm('確定強制下架並退回賣家背包？'))return;
+  if(!await gmInlineConfirm('確定強制下架並退回賣家背包？'))return;
   try{const d=await api('/api/admin/auction/delist',{id:b.dataset.delist});
     msg('✅ 已下架，賣家 '+d.delisted.sellerName+(d.delisted.returned?'，裝備已退回背包':'，賣家無存檔未退回'));await auctions();}
   catch(e){msg(e.message,true);}};
-$('btnBoss').onclick=async()=>{if(!confirm('確定召喚世界王？'))return;
+$('btnBoss').onclick=async()=>{if(!await gmInlineConfirm('確定召喚世界王？'))return;
   try{await api('/api/admin/worldboss/spawn',{});msg('✅ 世界王已召喚');}catch(e){msg(e.message,true);}};
 $('btnAnn').onclick=async()=>{const text=$('annText').value.trim();if(!text)return;
-  if(!confirm('確定發送全服公告？\n'+text))return;
+  if(!await gmInlineConfirm('確定發送全服公告？\n'+text))return;
   try{const d=await api('/api/admin/announce',{text});msg('✅ 公告已送達 '+d.sent+' 位在線玩家');$('annText').value='';}catch(e){msg(e.message,true);}};
 $('users').onclick=async ev=>{
   const b=ev.target.closest('button');if(!b)return;const id=b.dataset.id;
   try{
-    if(b.dataset.act==='kick'){if(!confirm('確定踢下線？'))return;const d=await api('/api/admin/kick',{userId:id});msg('已踢下線 '+d.kicked+' 條連線');}
-    if(b.dataset.act==='ban'){const days=prompt('封禁天數（1-365）：','7');if(days===null)return;
-      const reason=prompt('封禁原因：','違反遊戲規範');if(reason===null)return;
-      if(!confirm('確定封禁 '+days+' 天？原因：'+reason))return;
+    if(b.dataset.act==='kick'){if(!await gmInlineConfirm('確定踢下線？'))return;const d=await api('/api/admin/kick',{userId:id});msg('已踢下線 '+d.kicked+' 條連線');}
+    if(b.dataset.act==='ban'){const days=await gmInlineInput({title:'封禁',desc:'封禁天數（1-365）',value:'7',placeholder:'天數'});if(days===null)return;
+      const reason=await gmInlineInput({title:'封禁',desc:'封禁原因',value:'違反遊戲規範',placeholder:'原因'});if(reason===null)return;
+      if(!await gmInlineConfirm('確定封禁 '+days+' 天？原因：'+reason,'確定封禁'))return;
       await api('/api/admin/ban',{userId:id,days:Number(days),reason});msg('✅ 已封禁');}
-    if(b.dataset.act==='unban'){if(!confirm('確定解封？'))return;await api('/api/admin/ban',{userId:id,days:0,reason:''});msg('✅ 已解封');}
+    if(b.dataset.act==='unban'){if(!await gmInlineConfirm('確定解封？'))return;await api('/api/admin/ban',{userId:id,days:0,reason:''});msg('✅ 已解封');}
     if(b.dataset.act==='adjust'){
       const names=JSON.parse(b.dataset.chars||'[]');if(!names.length){msg('此帳號無角色',true);return;}
-      const name=names.length===1?names[0]:prompt('角色名（'+names.join('、')+'）：',names[0]);if(!name)return;
-      const field=prompt('調整欄位：lv / exp / gold / diamonds / faith','gold');if(!field)return;
-      const delta=prompt('增減量（正數增加、負數扣除；lv 為直接設定等級請用 set:數字）：','1000');if(delta===null)return;
+      const name=names.length===1?names[0]:await gmInlineInput({title:'調整角色',desc:'角色名（'+names.join('、')+'）',value:names[0]});if(!name)return;
+      const field=await gmInlineInput({title:'調整角色',desc:'調整欄位：lv / exp / gold / diamonds / faith',value:'gold'});if(!field)return;
+      const delta=await gmInlineInput({title:'調整角色',desc:'增減量（正數增加、負數扣除；lv 為直接設定等級請用 set:數字）',value:'1000'});if(delta===null)return;
       const patch={};if(delta.startsWith('set:'))patch[field]=Number(delta.slice(4));else patch[field+'Delta']=Number(delta);
-      if(!confirm('確定調整 '+name+' 的 '+field+'：'+delta+'？（操作會留審計、調整前存檔會進歷史快照）'))return;
+      if(!await gmInlineConfirm('確定調整 '+name+' 的 '+field+'：'+delta+'？（操作會留審計、調整前存檔會進歷史快照）'))return;
       const d=await api('/api/admin/adjust',{userId:id,charName:name,patch});
       msg('✅ 調整完成：'+JSON.stringify(d.character));}
     if(b.dataset.act==='grant'){
       const names=JSON.parse(b.dataset.chars||'[]');if(!names.length){msg('此帳號無角色',true);return;}
-      const name=names.length===1?names[0]:prompt('角色名（'+names.join('、')+'）：',names[0]);if(!name)return;
-      const title=prompt('信件標題：','GM 補償發放');if(title===null)return;
-      const gold=Number(prompt('金幣（0=不發）：','0')||0);
-      const diamonds=Number(prompt('鑽石（0=不發）：','0')||0);
-      const faith=Number(prompt('信仰（0=不發）：','0')||0);
-      const slot=prompt('裝備部位（留空=不發裝備）：weapon/helmet/armor/undershirt/cloak/belt/pants/greaves/boots/necklace/earring/ring/medal/wing','');
+      const name=names.length===1?names[0]:await gmInlineInput({title:'🎁 發放',desc:'角色名（'+names.join('、')+'）',value:names[0]});if(!name)return;
+      const title=await gmInlineInput({title:'🎁 發放',desc:'信件標題',value:'GM 補償發放'});if(title===null)return;
+      const goldRaw=await gmInlineInput({title:'🎁 發放',desc:'金幣（0=不發）',value:'0'});if(goldRaw===null)return;const gold=Number(goldRaw||0);
+      const diaRaw=await gmInlineInput({title:'🎁 發放',desc:'鑽石（0=不發）',value:'0'});if(diaRaw===null)return;const diamonds=Number(diaRaw||0);
+      const faithRaw=await gmInlineInput({title:'🎁 發放',desc:'信仰（0=不發）',value:'0'});if(faithRaw===null)return;const faith=Number(faithRaw||0);
+      const slot=await gmInlineInput({title:'🎁 發放',desc:'裝備部位（留空=不發裝備）：weapon/helmet/armor/undershirt/cloak/belt/pants/greaves/boots/necklace/earring/ring/medal/wing',value:''});if(slot===null)return;
       let item=null;
-      if(slot){const rarity=prompt('稀有度 common/fine/rare/legend：','rare')||'rare';
-        const lv=Number(prompt('裝備等級：','10')||10);
-        const iname=prompt('裝備名稱：','星界贈禮')||'星界贈禮';
+      if(slot){const rarityRaw=await gmInlineInput({title:'🎁 發放',desc:'稀有度 common/fine/rare/legend',value:'rare'});if(rarityRaw===null)return;const rarity=rarityRaw||'rare';
+        const lvRaw=await gmInlineInput({title:'🎁 發放',desc:'裝備等級',value:'10'});if(lvRaw===null)return;const lv=Number(lvRaw||10);
+        const inameRaw=await gmInlineInput({title:'🎁 發放',desc:'裝備名稱',value:'星界贈禮'});if(inameRaw===null)return;const iname=inameRaw||'星界贈禮';
         item={slot:slot.trim(),rarity,lv,name:iname};}
-      if(!confirm('確定發放到 '+name+' 的信箱？金幣 '+gold+'、鑽石 '+diamonds+'、信仰 '+faith+(item?'、裝備 '+item.name+'（'+item.slot+'/'+item.rarity+'/Lv.'+item.lv+'）':'')+'（留審計）'))return;
+      if(!await gmInlineConfirm('確定發放到 '+name+' 的信箱？金幣 '+gold+'、鑽石 '+diamonds+'、信仰 '+faith+(item?'、裝備 '+item.name+'（'+item.slot+'/'+item.rarity+'/Lv.'+item.lv+'）':'')+'（留審計）','確定發放'))return;
       const d=await api('/api/admin/grant',{userId:id,charName:name,mail:{title,gold,diamonds,faith,item}});
       msg('✅ 已發放信件'+(d.pushed?'，玩家在線已即時通知':'，玩家下次登入於信箱領取'));}
-    if(b.dataset.act==='mute'){const hours=prompt('禁言小時（1-8760）：','24');if(hours===null)return;
-      if(!confirm('確定禁言 '+hours+' 小時？（聊天/密語/公會聊天皆擋）'))return;
+    if(b.dataset.act==='mute'){const hours=await gmInlineInput({title:'禁言',desc:'禁言小時（1-8760）',value:'24',placeholder:'小時'});if(hours===null)return;
+      if(!await gmInlineConfirm('確定禁言 '+hours+' 小時？（聊天/密語/公會聊天皆擋）','確定禁言'))return;
       await api('/api/admin/mute',{userId:id,hours:Number(hours)});msg('✅ 已禁言');}
-    if(b.dataset.act==='unmute'){if(!confirm('確定解除禁言？'))return;
+    if(b.dataset.act==='unmute'){if(!await gmInlineConfirm('確定解除禁言？'))return;
       await api('/api/admin/mute',{userId:id,hours:0});msg('✅ 已解除禁言');}
     if(b.dataset.act==='renameacct'){const nn=await gmInlineInput({title:'改登入帳號',desc:'目前帳號：'+(b.dataset.name||'')+'。新帳號 2-20 個中英數字或底線；角色與存檔保留，舊帳號與舊登入立即失效，玩家需用新帳號重新登入。',value:b.dataset.name||'',placeholder:'新登入帳號',maxLength:20,okText:'確定改帳號'});if(nn===null||!nn.trim())return;
       const d=await api('/api/admin/rename-account',{userId:id,newUsername:nn.trim()});msg('✅ 帳號已改為 '+d.newUsername);}
@@ -285,8 +289,8 @@ $('users').onclick=async ev=>{
       await api('/api/admin/reset-password',{userId:id,password:pw});msg('✅ 密碼已重置');}
     if(b.dataset.act==='delchar'){
       const names=JSON.parse(b.dataset.chars||'[]');if(!names.length){msg('此帳號無角色',true);return;}
-      const name=names.length===1?names[0]:prompt('要刪除的角色名（'+names.join('、')+'）：',names[0]);if(!name)return;
-      const confirmName=prompt('⚠️ 刪除角色不可直接復原（刪除前存檔會進歷史快照）。請輸入角色名確認：');if(confirmName!==name){msg('確認名稱不符，已取消',true);return;}
+      const name=names.length===1?names[0]:await gmInlineInput({title:'⚠️ 刪除角色',desc:'要刪除的角色名（'+names.join('、')+'）',value:names[0]});if(!name)return;
+      const confirmName=await gmInlineInput({title:'⚠️ 刪除角色',desc:'刪除角色不可直接復原（刪除前存檔會進歷史快照）。請輸入角色名「'+name+'」確認：',placeholder:'輸入角色名確認',okText:'確定刪除'});if(confirmName!==name){msg('確認名稱不符，已取消',true);return;}
       const d=await api('/api/admin/delete-character',{userId:id,charName:name,confirm:confirmName});
       msg('✅ 已刪除角色 '+d.removed.name+'，剩餘 '+d.remaining+' 名');}
     await search();await overview();
@@ -309,7 +313,7 @@ async function ratesLoad(){
     +(c.updatedAt?'<br><small>上次調整：'+new Date(c.updatedAt).toLocaleString()+'</small>':'');
 }
 async function ratesSave(payload, confirmText){
-  if(!confirm(confirmText)) return;
+  if(!await gmInlineConfirm(confirmText)) return;
   const d=await api('/api/admin/rates',payload);
   msg('✅ 倍率已更新並即時廣播全服（留審計 rates_update）'); await ratesLoad(); return d;
 }
@@ -368,7 +372,7 @@ $('btnOpsSave').onclick=async()=>{
     bannedIps:$('opsBannedIps').value.split('\n').map(x=>x.trim()).filter(Boolean),
     bannedDevices:$('opsBannedDevices').value.split('\n').map(x=>x.trim()).filter(Boolean), // v3567
     minClientVersion:+$('opsMinVer').value||0};
-  if(!confirm('確定調整寵物／AI 上限與重啟設定並即時廣播全服？\n寵物 '+payload.petLimit+'、一般 AI '+payload.aiNormalLimit
+  if(!await gmInlineConfirm('確定調整寵物／AI 上限與重啟設定並即時廣播全服？\n寵物 '+payload.petLimit+'、一般 AI '+payload.aiNormalLimit
     +'、鑽石 AI '+payload.aiDiamondLimit+'（💎'+payload.diamondPrice+' 起、能力 ×'+payload.diamondPower+'）'
     +'\n守護神一般 '+payload.guardianNormalLimit+' 種＋鑽石 '+payload.guardianDiamondLimit+' 種（💎'+payload.guardianDiamondPrice+' 起、加成 ×'+payload.guardianDiamondPower+'）；星宮通行證 💎'+payload.zodiacPassPrice+'／'+payload.zodiacPassMinutes+' 分鐘'
     +'\n每日重啟 '+(payload.dailyRestartEnabled?'開啟':'關閉')+' '+$('opsRestartTime').value
@@ -379,14 +383,14 @@ $('btnOpsSave').onclick=async()=>{
 };
 $('btnRestart').onclick=async()=>{
   const delaySec=Math.min(600,Math.max(10,+$('restartDelay').value||60));
-  const text=prompt('確定立即重啟伺服器？全服將收到 '+delaySec+' 秒倒數公告並自動存檔。\n請輸入 RESTART 確認：');
+  const text=await gmInlineInput({title:'⚠️ 立即重啟伺服器',desc:'全服將收到 '+delaySec+' 秒倒數公告並自動存檔。請輸入 RESTART 確認：',placeholder:'RESTART',okText:'確定重啟'});
   if(text!=='RESTART'){ if(text!==null)msg('已取消：未輸入 RESTART',true); return; }
   try{ const d=await api('/api/admin/restart',{confirm:'RESTART',delaySec,message:$('restartMsg').value.trim()});
     msg('⏰ 已排程重啟：'+new Date(d.restartAt).toLocaleString()+'（在線 '+d.online+' 人，留審計 server_restart）'); await opsLoad(); }
   catch(e){ msg(e.message,true); }
 };
 $('btnRestartCancel').onclick=async()=>{
-  if(!confirm('確定取消已排程的重啟？'))return;
+  if(!await gmInlineConfirm('確定取消已排程的重啟？'))return;
   try{ const d=await api('/api/admin/restart/cancel',{}); msg(d.cancelled?'✅ 已取消重啟並公告全服':'目前沒有待重啟排程'); await opsLoad(); }
   catch(e){ msg(e.message,true); }
 };
@@ -426,7 +430,7 @@ async function reportsLoad(){
     :'<small>目前沒有符合條件的檢舉工單。</small>';
   document.querySelectorAll('[data-reportresolve],[data-reportdismiss]').forEach(b=>b.onclick=async()=>{
     const status=b.dataset.reportresolve?'resolved':'dismissed';
-    const note=prompt(status==='resolved'?'處理備註（可留空）：':'駁回原因（可留空）：'); if(note===null)return;
+    const note=await gmInlineInput({title:'檢舉工單',desc:status==='resolved'?'處理備註（可留空）':'駁回原因（可留空）',value:''}); if(note===null)return;
     try{ await api('/api/admin/reports/resolve',{id:b.dataset.reportresolve||b.dataset.reportdismiss,status,note});
       msg('✅ 檢舉工單已更新（留審計 report_resolve）'); await reportsLoad(); }catch(e){ msg(e.message,true); } });
 }
@@ -436,7 +440,7 @@ async function giftList(){
   $('giftCodes').innerHTML='<table><tr><th>禮包碼</th><th>獎勵</th><th>已兌換/上限</th><th>到期</th><th>狀態</th><th></th></tr>'+
     d.codes.map(c=>'<tr><td>'+esc(c.code)+'</td><td>'+esc(JSON.stringify(c.reward))+'</td><td>'+c.usedCount+' / '+(c.maxUses||'不限')+'</td><td>'+(c.expiresAt?new Date(c.expiresAt).toLocaleString():'不限')+'</td><td>'+(c.disabled?'已停用':'啟用中')+'</td><td>'+(c.disabled?'':'<button data-giftdisable="'+esc(c.code)+'">停用</button>')+'</td></tr>').join('')+'</table>';
   document.querySelectorAll('[data-giftdisable]').forEach(b=>b.onclick=async()=>{
-    if(!confirm('確定停用禮包碼 '+b.dataset.giftdisable+'？（留審計）'))return;
+    if(!await gmInlineConfirm('確定停用禮包碼 '+b.dataset.giftdisable+'？（留審計）'))return;
     try{ await api('/api/admin/gift-codes/disable',{code:b.dataset.giftdisable}); msg('已停用 '+b.dataset.giftdisable); giftList(); }
     catch(e){ msg(e.message,true); }
   });
@@ -446,7 +450,7 @@ $('btnGiftCreate').onclick=async()=>{
   const code=$('giftCode').value.trim().toUpperCase();
   const reward={title:'禮包碼獎勵',gold:+$('giftGold').value||0,diamonds:+$('giftDia').value||0,faith:+$('giftFaith').value||0};
   const maxUses=+$('giftMax').value||0; const days=+$('giftDays').value||0;
-  if(!confirm('確定建立禮包碼 '+code+'？金幣 '+reward.gold+'、鑽石 '+reward.diamonds+'、信仰 '+reward.faith+'、上限 '+(maxUses||'不限')+'、有效 '+(days?days+' 天':'不限')+'（留審計）'))return;
+  if(!await gmInlineConfirm('確定建立禮包碼 '+code+'？金幣 '+reward.gold+'、鑽石 '+reward.diamonds+'、信仰 '+reward.faith+'、上限 '+(maxUses||'不限')+'、有效 '+(days?days+' 天':'不限')+'（留審計）'))return;
   try{ const d=await api('/api/admin/gift-codes/create',{code,reward,maxUses,expiresAt:days?Date.now()+days*86400000:0});
     msg('已建立禮包碼 '+d.code.code); giftList(); }catch(e){ msg(e.message,true); }
 };
@@ -470,7 +474,7 @@ async function snapList(){
       '</td><td><button class="danger" data-snaprestore="'+esc(sn.id)+'">還原此快照</button></td></tr>').join('')+'</table>'
     :'<p>此帳號尚無存檔快照</p>';
   document.querySelectorAll('[data-snaprestore]').forEach(b=>b.onclick=async()=>{
-    const confirmText=prompt('還原會覆蓋現行存檔（現行存檔會先進歷史快照，在線玩家會被踢下線）。請輸入 RESTORE 確認：');
+    const confirmText=await gmInlineInput({title:'⚠️ 還原快照',desc:'還原會覆蓋現行存檔（現行存檔會先進歷史快照，在線玩家會被踢下線）。請輸入 RESTORE 確認：',placeholder:'RESTORE',okText:'確定還原'});
     if(confirmText!=='RESTORE')return;
     try{const r=await api('/api/admin/snapshots/restore',{userId,id:b.dataset.snaprestore,confirm:'RESTORE'});
       msg('✅ 已還原快照，踢下線 '+r.kicked+' 位（留審計）'); snapList();}
@@ -494,7 +498,7 @@ async function clLoad(){try{const d=await api('/api/admin/changelog');const el=$
  el.querySelectorAll('[data-cl-pub]').forEach(b=>b.onclick=async()=>{await api('/api/admin/changelog/update',{id:b.dataset.clPub,status:'published'});msg('✅ 草稿已發布');clLoad();});
  el.querySelectorAll('[data-cl-unpub]').forEach(b=>b.onclick=async()=>{await api('/api/admin/changelog/update',{id:b.dataset.clUnpub,status:'draft'});msg('已下架為草稿');clLoad();});
  el.querySelectorAll('[data-cl-pin]').forEach(b=>b.onclick=async()=>{await api('/api/admin/changelog/update',{id:b.dataset.clPin,pinned:b.dataset.pinned!=='1'});msg('✅ 置頂狀態已更新');clLoad();});
- el.querySelectorAll('[data-cl-del]').forEach(b=>b.onclick=async()=>{if(!confirm('刪除這則公告？'))return;await api('/api/admin/changelog/delete',{id:b.dataset.clDel});msg('✅ 已刪除公告');clLoad();});
+ el.querySelectorAll('[data-cl-del]').forEach(b=>b.onclick=async()=>{if(!await gmInlineConfirm('刪除這則公告？'))return;await api('/api/admin/changelog/delete',{id:b.dataset.clDel});msg('✅ 已刪除公告');clLoad();});
 }catch(e){msg(e.message,true);}}
 if($('btnClLoad'))$('btnClLoad').onclick=clLoad;
 if($('btnClPreview'))$('btnClPreview').onclick=()=>{$('clPreview').innerHTML=clPreviewHtml({title:$('clTitle').value.trim()||'（標題）',body:$('clBody').value.trim()||'（內容）',category:$('clCat').value,pinned:$('clPin').checked});};
@@ -532,12 +536,12 @@ if($('btnMdSave')) $('btnMdSave').onclick=async()=>{try{
 }catch(e){msg(e.message,true);}};
 if($('btnMdDelete')) $('btnMdDelete').onclick=async()=>{try{
   const scope=$('mdScope').value, key=$('mdKey').value.trim();
-  if(!confirm('刪除此範圍設定，還原上一層倍率？'))return;
+  if(!await gmInlineConfirm('刪除此範圍設定，還原上一層倍率？'))return;
   await api('/api/admin/mob-difficulty',{action:'delete',scope,key});
   msg('✅ 已刪除，還原上一層'); mdLoad();
 }catch(e){msg(e.message,true);}};
 if($('btnMdReset')) $('btnMdReset').onclick=async()=>{try{
-  if(!confirm('全部還原 ×1（全服／地圖／類型／單怪）？'))return;
+  if(!await gmInlineConfirm('全部還原 ×1（全服／地圖／類型／單怪）？'))return;
   await api('/api/admin/mob-difficulty',{action:'reset'});
   msg('✅ 怪物強度全部還原 ×1'); mdLoad();
 }catch(e){msg(e.message,true);}};
