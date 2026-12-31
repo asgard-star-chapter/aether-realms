@@ -257,8 +257,9 @@ function verifyPassword(password, salt, expectedHex) {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   } catch { return false; }
 }
-function makeToken(user) {
-  const payload = Buffer.from(JSON.stringify({ uid: user.id, un: user.username, exp: Date.now() + TOKEN_TTL_MS })).toString('base64url');
+const tokenRevokedBefore = new Map(); // v3751 uid -> ms; change-password revokes older tokens
+function makeToken(user, iatOverride) {
+  const payload = Buffer.from(JSON.stringify({ uid: user.id, un: user.username, iat: iatOverride || Date.now(), exp: Date.now() + TOKEN_TTL_MS })).toString('base64url');
   const sig = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
@@ -273,6 +274,8 @@ function verifyToken(token) {
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
     if (!data || !data.uid || !data.exp || Date.now() > data.exp) return null;
+    const revokedBefore = tokenRevokedBefore.get(data.uid) || 0; // v3751
+    if (revokedBefore && (!data.iat || data.iat < revokedBefore)) return null;
     return data;
   } catch { return null; }
 }
@@ -1988,7 +1991,8 @@ const server = http.createServer(async (req, res) => {
       const salt = crypto.randomBytes(16).toString('hex');
       const ok = await db.updateUserPassword(user.id, salt, hashPassword(next, salt));
       if (!ok) { sendJson(res, 500, { ok: false, error: '改密碼失敗，請稍後再試' }); return; }
-      sendJson(res, 200, { ok: true });
+      const revokeAt = Date.now() + 1; tokenRevokedBefore.set(user.id, revokeAt); // v3751 old sessions/tokens stop working
+      sendJson(res, 200, { ok: true, token: makeToken(user, revokeAt) });
     } catch (e) { sendJson(res, e.message === 'PAYLOAD_TOO_LARGE' ? 413 : 500, { ok: false, error: '改密碼失敗，請稍後再試' }); }
     return;
   }
@@ -2575,6 +2579,8 @@ wss.on('connection', (ws) => {
         });
       } else {
         m.hp = 0;
+        m.killSeq = (m.killSeq || 0) + 1; // v3750 unique kill event id (uid is stable across respawns)
+        const killId = m.uid + '#' + m.killSeq;
         const respawnInMs = m.isBoss ? 4000 : 650;
         m.respawnAt = Date.now() + respawnInMs;
         const recipients = new Set();
@@ -2594,7 +2600,7 @@ wss.on('connection', (ws) => {
         const partyBonusMult = partyCount > 1 ? Math.min(1.5, 1 + (partyCount - 1) * 0.10) : 1.0;
 
         broadcastRoom(p.roomKey, {
-          type: 'mobDead', uid: m.uid, typeKey: m.type, name: m.name, lv: m.lv,
+          type: 'mobDead', uid: m.uid, killId, typeKey: m.type, name: m.name, lv: m.lv,
           isBoss: m.isBoss, gx: m.gx, gy: m.gy, killerId: p.id, killerName: p.name, respawnInMs, partyCount,
         });
         for (const rid of recipients) {
@@ -2616,7 +2622,7 @@ wss.on('connection', (ws) => {
             for (let i = 0; i < rollDropCount(0.25, _R.drop); i++) dropItems.push('normal');
           }
           send(rp.ws, {
-            type: 'lootShare', uid: m.uid, mobType: m.type, mobName: m.name, lv: m.lv,
+            type: 'lootShare', uid: m.uid, killId, mobType: m.type, mobName: m.name, lv: m.lv,
             gx: m.gx, gy: m.gy, isBoss: m.isBoss,
             exp: Math.max(_R.exp > 0 ? 1 : 0, Math.round(m.exp * partyBonusMult * _R.exp * (partyCount > 1 ? Math.max(0.55, Math.min(1.0, dmgShare + 0.35)) : 1))),
             gold: Math.max(_R.gold > 0 ? 1 : 0, Math.round(m.gold * _R.gold * (partyCount > 1 ? Math.max(0.5, Math.min(1.0, dmgShare + 0.30)) : 1))),
