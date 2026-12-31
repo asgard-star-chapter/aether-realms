@@ -22,7 +22,7 @@ small{color:#c9b98a}
 #gmInlineInput{width:100%;box-sizing:border-box;font-size:15px;padding:10px}
 .gmInlineBtns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 </style></head><body>
-<h1>🛠️ 星界紀元 GM 後台 <small>v3757 · 測試站 m1-test</small></h1> <span id="role"></span>
+<h1>🛠️ 星界紀元 GM 後台 <small>v3758 · 測試站 m1-test</small></h1> <span id="role"></span>
 <div class="card">
   <label>ADMIN_KEY：<input id="key" type="password" size="36" autocomplete="off" placeholder="輸入管理金鑰（僅存本分頁 session）"></label>
   <button id="btnLogin">登入後台</button><button id="btnLogout">登出</button>
@@ -193,7 +193,7 @@ async function search(){
   const d=await api('/api/admin/users?q='+encodeURIComponent($('q').value.trim()));
   if(!d.users.length){$('users').innerHTML='<p>查無玩家</p>';return;}
   $('users').innerHTML='<table><tr><th>帳號</th><th>角色</th><th>狀態</th><th>操作</th></tr>'+d.users.map(u=>{
-    const chars=u.characters.map(c=>esc(c.name)+'（'+esc(c.classId)+' Lv.'+c.lv+'，金幣 '+c.gold.toLocaleString()+'，鑽石 '+c.diamonds+'，信仰 '+c.faith+'，背包 '+c.inventory+(c.gmMailUnclaimed?'，🎁未領GM信 '+c.gmMailUnclaimed:'')+'）').join('<br>')||'無角色';
+    const chars=u.characters.map(c=>{const m=c.moveSnapshot;const pc=v=>'+'+Math.round((v||0)*100)+'%';const mv=m?'，移速 '+m.speed.toFixed(2)+' 格/秒（基礎 '+m.base.toFixed(2)+'，守護神 '+pc(m.guardian)+'，騎乘 '+pc(m.mount)+'，被動 '+pc(m.passive)+'，共鳴 '+pc(m.zodiac)+'，稱號 '+pc(m.patron)+(m.gale?'，疾風 '+pc(m.gale):'')+'）':'，移速 —（舊存檔，下次存檔後顯示）';return esc(c.name)+'（'+esc(c.classId)+' Lv.'+c.lv+'，金幣 '+c.gold.toLocaleString()+'，鑽石 '+c.diamonds+'，信仰 '+c.faith+'，背包 '+c.inventory+mv+(c.gmMailUnclaimed?'，🎁未領GM信 '+c.gmMailUnclaimed:'')+'）';}).join('<br>')||'無角色';
     const banned=u.bannedUntil>Date.now(); const muted=u.mutedUntil>Date.now();
     return '<tr><td>'+esc(u.username)+'<br><small>'+esc(u.id)+'<br>建立 '+new Date(u.createdAt).toLocaleString()+'</small></td>'
       +'<td>'+chars+'</td><td>'+(u.online?'🟢 在線':'⚪ 離線')+(banned?'<br>🚫 封禁至 '+new Date(u.bannedUntil).toLocaleString()+'<br>'+esc(u.banReason):'')+(muted?'<br>🔇 禁言至 '+new Date(u.mutedUntil).toLocaleString():'')+'</td>'
