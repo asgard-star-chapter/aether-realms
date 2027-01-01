@@ -5206,3 +5206,32 @@ test('online AI-party expMult parity with local killMonster (v3810)', () => {
   assert.ok(cl.latestVersion >= 3810);
   assert.match(cl.entries.find(e => e.version === 3810).items.join(' '), /AI 隊員/);
 });
+
+test('non-kill exp grants settle level-ups like kills (v3811)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3811);
+  // Kill paths credit level quests + magic unlock per level gained.
+  const local = index.slice(index.indexOf('function killMonster'), index.indexOf('function findNearest'));
+  assert.match(local, /advanceSideQuest\('sq_magic'\)/);
+  assert.match(local, /advanceQuest\('lv250'\)/);
+  // checkLevelUp (offline earnings / exp scrolls) mirrors that loop now.
+  const grant = index.slice(index.indexOf('function checkLevelUp'), index.indexOf('function isMonthlyTitleActive'));
+  assert.match(grant, /if \(player\.lv >= 250\) \{ player\.exp = 0; return 0; \}/);
+  assert.match(grant, /const _unlockedGrant = \(MAGIC_SKILLS\[player\.classId\] \|\| \[\]\)\.find\(s => s\.lv === player\.lv\)/);
+  for (const id of ['sq_magic', 'sq_lv50', 'sq_lv100', 'sq_lv150']) assert.match(grant, new RegExp(`advanceSideQuest\\('${id}'\\)`));
+  for (const id of ['lv120', 'lv125', 'lv150', 'lv175', 'lv200', 'lv225', 'lv250']) assert.match(grant, new RegExp(`advanceQuest\\('${id}'\\)`));
+  assert.match(grant, /sq\.trigger\.startsWith\('lv:'\)/);
+  assert.match(grant, /解鎖新奧義魔法/);
+  assert.match(grant, /if \(player\.lv >= 250\) \{ player\.exp = 0;/);
+  assert.match(grant, /checkLevelQuest\(\)/);
+  // World-boss reward exp settles immediately, inside the idempotent
+  // not-already-credited block after the rewardId is recorded.
+  const wb = index.slice(index.indexOf('async function applyWorldBossReward'), index.indexOf('function getMyTradeSide'));
+  assert.match(wb, /player\.exp \+= exp;/);
+  assert.ok(wb.indexOf('player.wbRewardIds.push(rewardId)') < wb.indexOf('checkLevelUp(); // v3811'));
+  assert.match(wb, /checkLevelUp\(\); \/\/ v3811/);
+  // Other exp sources already settled via checkLevelUp.
+  assert.match(index, /player\.exp \+= exp;\n      if \(typeof checkLevelUp === 'function'\) checkLevelUp\(\);/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3811);
+  assert.match(cl.entries.find(e => e.version === 3811).items.join(' '), /世界王/);
+});
