@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build 320x180 hi-res walkability masks (RLE) for yggdrasil / meadow / ruins / frost / volcano / skyforest / stormpeak / sandtomb / voidrift / starfall / eternal / dawncrest / abysssea / mirrorvale / solarforge / chaosrift / genesis / sanctum / r_midgard / r_vanaheim / r_alfheim / r_svartalfheim.
+"""Build 320x180 hi-res walkability masks (RLE) for yggdrasil / meadow / ruins / frost / volcano / skyforest / stormpeak / sandtomb / voidrift / starfall / eternal / dawncrest / abysssea / mirrorvale / solarforge / chaosrift / genesis / sanctum / r_midgard / r_vanaheim / r_alfheim / r_svartalfheim / r_jotunheim.
 
 v3700 map-template expansion: town got a hand-traced 320x180 mask in
 v3654-v3657; this traces the same template for the World Tree platform
@@ -542,6 +542,32 @@ R_SVARTALFHEIM_SOLIDS = [
     (0.500, 0.786, 0.018, 0.025),  # rock 30.5,30.5
 ]
 
+# r_jotunheim (v3792): giant realm; horizon + pillars, snow pines,
+# ice crystals, ruin pillars, lamp and rocks solid. Authored size 15
+# upgraded to 36 (k=2.4): props below are scaled grid coords (4 authored
+# solids + 11 biome ring props; ring spot 30.5,5.5 skipped, within 3.5
+# of authored pillar), ellipses via iso->backdrop mapping, size 36.
+# NPC Skadi (10.8,13.2), portal (3.4,19.2), entry (7.4,19.2), centre
+# and Ymir boss arena walkable.
+R_JOTUNHEIM_HORIZON_V = 0.16
+R_JOTUNHEIM_SOLIDS = [
+    (0.500, 0.299, 0.014, 0.04),  # pillar 8.4,8.4
+    (0.753, 0.524, 0.014, 0.04),  # pillar 28.8,8.4
+    (0.530, 0.669, 0.018, 0.025),  # rock 26.4,24
+    (0.545, 0.418, 0.006, 0.018),  # lamp 15.6,12
+    (0.500, 0.235, 0.014, 0.04),  # pine_snow 5.5,5.5
+    (0.587, 0.301, 0.016, 0.028),  # ice_crystal 12,5
+    (0.736, 0.433, 0.014, 0.04),  # ruin_pillar 24,5
+    (0.413, 0.301, 0.014, 0.04),  # pine_snow 5,12
+    (0.736, 0.588, 0.016, 0.028),  # ice_crystal 31,12
+    (0.264, 0.433, 0.014, 0.04),  # ruin_pillar 5,24
+    (0.587, 0.720, 0.018, 0.025),  # rock 31,24
+    (0.190, 0.510, 0.014, 0.04),  # pine_snow 5.5,30.5
+    (0.264, 0.588, 0.016, 0.028),  # ice_crystal 12,31
+    (0.413, 0.720, 0.014, 0.04),  # ruin_pillar 24,31
+    (0.500, 0.786, 0.018, 0.025),  # rock 30.5,30.5
+]
+
 
 def in_poly(u, v, poly):
     inside = False
@@ -764,6 +790,15 @@ def r_svartalfheim_walk(u, v):
     return True
 
 
+def r_jotunheim_walk(u, v):
+    if v < R_JOTUNHEIM_HORIZON_V:
+        return False
+    for cu, cv, ru, rv in R_JOTUNHEIM_SOLIDS:
+        if ((u - cu) / ru) ** 2 + ((v - cv) / rv) ** 2 <= 1.0:
+            return False
+    return True
+
+
 if __name__ == '__main__':
     print('const YGGDRASIL_HI_MASK_RLE = "%s";' % build(ygg_walk))
     print('const MEADOW_HI_MASK_RLE = "%s";' % build(meadow_walk))
@@ -787,3 +822,4 @@ if __name__ == '__main__':
     print('const R_VANAHEIM_HI_MASK_RLE = "%s";' % build(r_vanaheim_walk))
     print('const R_ALFHEIM_HI_MASK_RLE = "%s";' % build(r_alfheim_walk))
     print('const R_SVARTALFHEIM_HI_MASK_RLE = "%s";' % build(r_svartalfheim_walk))
+    print('const R_JOTUNHEIM_HI_MASK_RLE = "%s";' % build(r_jotunheim_walk))
