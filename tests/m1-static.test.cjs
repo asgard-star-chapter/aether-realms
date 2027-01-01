@@ -4982,8 +4982,22 @@ test('VFX-P6: nine more normal skills gain a second layer (v3800)', () => {
     assert.match(index, new RegExp(id + ":\\{classId:'\\w+',kind:'normal',anchor:'\\w+',duration:1\\.05,layers:\\['sigil','" + layer + "'\\]\\}"), id);
   }
   const single = [...index.matchAll(/\w+:\{classId:'\w+',kind:'normal',anchor:'\w+',duration:[\d.]+,layers:\['sigil'\]\}/g)];
-  assert.equal(single.length, 5); // 14 single-sigil normals before v3800, nine upgraded
+  assert.ok(single.length <= 5); // 14 before v3800; later VFX batches only reduce this
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3800);
   assert.match(cl.entries.find(e => e.version === 3800).items.join(' '), /第二層程式特效/);
+});
+
+
+test('VFX-P7: final five normal skills gain a second layer (v3801)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3801);
+  const expect = { crimson_mark:'shockwave', dragon_guard:'ring', blood_frenzy:'pillar', star_ballad:'pillar', world_bloom:'shockwave' };
+  for (const [id, layer] of Object.entries(expect)) {
+    assert.match(index, new RegExp(id + ":\\{classId:'\\w+',kind:'normal',anchor:'\\w+',duration:1\\.05,layers:\\['sigil','" + layer + "'\\]\\}"), id);
+  }
+  const single = [...index.matchAll(/\w+:\{classId:'\w+',kind:'normal',anchor:'\w+',duration:[\d.]+,layers:\['sigil'\]\}/g)];
+  assert.equal(single.length, 0); // 5 single-sigil normals before v3801, all upgraded
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3801);
+  assert.match(cl.entries.find(e => e.version === 3801).items.join(' '), /第二層程式特效/);
 });
