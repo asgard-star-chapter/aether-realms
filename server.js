@@ -545,6 +545,12 @@ function settlePkHit(attacker, target, rng) {
 // === Core Multiplayer State ===
 const players = new Map();
 const roomMobs = new Map();
+// v3813: kill event ids must be unique across channels, pruned/recreated
+// rooms and server restarts (mob uids s_<map>_<n> repeat in every channel
+// and per-mob killSeq resets), so mint boot-scoped monotonic ids.
+const KILL_BOOT_ID = crypto.randomBytes(6).toString('hex');
+let killEventSeq = 0;
+function nextKillId() { return 'k_' + KILL_BOOT_ID + '_' + (++killEventSeq); } // v3813
 const parties = new Map();
 const guilds = new Map(); // name -> {name, leader, members:Set<accountId>, notice, extra}
 const pendingGuildInvites = new Map(); // v3198 accountId -> {guildName, fromName, expiresAt}
@@ -2603,8 +2609,8 @@ wss.on('connection', (ws) => {
         });
       } else {
         m.hp = 0;
-        m.killSeq = (m.killSeq || 0) + 1; // v3750 unique kill event id (uid is stable across respawns)
-        const killId = m.uid + '#' + m.killSeq;
+        m.killSeq = (m.killSeq || 0) + 1; // v3750 per-mob kill count (uid is stable across respawns)
+        const killId = nextKillId(); // v3813 globally unique kill event id (was uid#killSeq, recycled across channels/restarts)
         const respawnInMs = m.isBoss ? 4000 : 650;
         m.respawnAt = Date.now() + respawnInMs;
         const recipients = new Set();

@@ -5247,3 +5247,26 @@ test('elemRes all sources feed dmgRed, panel matches mitigation (v3812)', () => 
   assert.ok(cl.latestVersion >= 3812);
   assert.match(cl.entries.find(e => e.version === 3812).items.join(' '), /抗性/);
 });
+
+test('killId globally unique, whole lootShare credited once per kill (v3813)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3813);
+  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  // Boot-scoped monotonic ids: unique across channels/rooms/restarts,
+  // unlike the recycled uid#killSeq (s_<map>_<n> repeats per channel).
+  assert.match(server, /const KILL_BOOT_ID = crypto\.randomBytes\(6\)\.toString\('hex'\);/);
+  assert.match(server, /function nextKillId\(\) \{ return 'k_' \+ KILL_BOOT_ID \+ '_' \+ \(\+\+killEventSeq\); \} \/\/ v3813/);
+  assert.match(server, /const killId = nextKillId\(\); \/\/ v3813/);
+  assert.doesNotMatch(server, /const killId = m\.uid \+ '#' \+ m\.killSeq/);
+  // Client gate sits before any credit in applyMmoLootShare, per
+  // character, persisted, capped; duplicate returns without crediting.
+  const loot = index.slice(index.indexOf('function applyMmoLootShare'), index.indexOf('function saveMmoCfg'));
+  assert.ok(loot.indexOf('__creditedKillIds.has(_killEventId)') < loot.indexOf('player.exp +='));
+  assert.ok(loot.indexOf('__creditedKillIds.add(_killEventId)') < loot.indexOf('player.exp +='));
+  assert.match(loot, /const _ck = 'ar_credited_kills_' \+ \(window\.__characterId \|\| player\.name \|\| 'local'\);/);
+  assert.match(loot, /while \(window\.__creditedKillIds\.size > 512\)/);
+  assert.match(loot, /__arStore\.setItem\(_ck, JSON\.stringify\(\[\.\.\.window\.__creditedKillIds\]\)\)/);
+  assert.match(loot, /if \(window\.__creditedKillIds\.has\(_killEventId\)\) return; \/\/ v3813/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3813);
+  assert.match(cl.entries.find(e => e.version === 3813).items.join(' '), /只結算一次/);
+});

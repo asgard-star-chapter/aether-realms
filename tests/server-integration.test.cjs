@@ -100,13 +100,18 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     assert.equal((await request('/api/character')).status, 401);
     const register = await request('/api/auth/register', { body: { username: user, password: pass } });
     assert.equal(register.status, 201);
-    const token = register.data.token;
+    let token = register.data.token;
     const login = await request('/api/auth/login', { body: { username: user, password: pass } });
     assert.equal(login.status, 200);
     const token2 = login.data.token;
     // v3207 cloud change-password: wrong current rejected, old password stops working
     assert.equal((await request('/api/auth/change-password', { token, body: { currentPassword: 'wrong-pass', newPassword: 'new-pass-456' } })).status, 401);
-    assert.equal((await request('/api/auth/change-password', { token, body: { currentPassword: pass, newPassword: 'new-pass-456' } })).status, 200);
+    const changed = await request('/api/auth/change-password', { token, body: { currentPassword: pass, newPassword: 'new-pass-456' } });
+    assert.equal(changed.status, 200);
+    assert.ok(changed.data.token && changed.data.token !== token); // v3751 fresh token issued
+    const oldToken = token; token = changed.data.token;
+    assert.equal((await request('/api/character', { token: oldToken })).status, 401); // v3751 pre-change token revoked
+    assert.equal((await request('/api/character', { token: changed.data.token })).status, 200);
     assert.equal((await request('/api/auth/login', { body: { username: user, password: pass } })).status, 401);
     assert.equal((await request('/api/auth/login', { body: { username: user, password: 'new-pass-456' } })).status, 200);
     const secondUser = await request('/api/auth/register', { body: { username: other, password: pass } });
@@ -121,7 +126,9 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     assert.equal(second.status, 200);
     const version2 = second.data.updatedAt;
     assert.ok(version2 > version1);
-    const stale = await request('/api/character', { token: token2, body: { data: roster(1, 120), expectedUpdatedAt: version1 } });
+    assert.equal((await request('/api/character', { token: token2 })).status, 401); // v3751 login token from before password change revoked
+    const relogin = await request('/api/auth/login', { body: { username: user, password: 'new-pass-456' } });
+    const stale = await request('/api/character', { token: relogin.data.token, body: { data: roster(1, 120), expectedUpdatedAt: version1 } });
     assert.equal(stale.status, 409);
     assert.equal(stale.data.code, 'SAVE_CONFLICT');
     assert.equal((await request('/api/character', { token, body: { data: roster(2, 120) } })).status, 409);
@@ -255,9 +262,11 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     const killerLoot = await socket.take('lootShare', m => m.uid === 'boss-test-1');
     assert.deepEqual(killerLoot.dropItems, ['legend', 'rare']);
     assert.equal(killerLoot.isKiller, true);
+    assert.match(killerLoot.killId, /^k_[0-9a-f]{12}_\d+$/); // v3813 globally unique kill event id (boot+seq, was uid#killSeq)
     const helperLoot = await socket2.take('lootShare', m => m.uid === 'boss-test-1');
     assert.ok(Array.isArray(helperLoot.dropItems) && !helperLoot.dropItems.includes('legend'));
     assert.equal(helperLoot.isKiller, false);
+    assert.equal(helperLoot.killId, killerLoot.killId); // same kill event for every recipient
     // v3350 AoE batch: one mob_hits message damages every target (shared rate limit used to drop all but first).
     socket.send({ type: 'move', mapId: 'aoetest', channel: 1, gx: 18, gy: 18 });
     await socket.take('snapshot', m => m.mapId === 'aoetest');
@@ -459,6 +468,42 @@ test('real HTTP + WebSocket + isolated persistence: ' + (postgres ? 'PostgreSQL'
     assert.equal((await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789' } })).status, 200);
     const audit2 = await request('/api/admin/audit', { adminKey: 'integration-admin-key' });
     assert.ok(!JSON.stringify(audit2.data).includes('gm-reset-789'));
+    // v3752 GM rename account: unique, saves kept (same accountId), old name dead, old token revoked, audited
+    const preRenameLogin = await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789' } });
+    assert.equal(preRenameLogin.status, 200);
+    const renamed = 'renamed_' + suffix;
+    assert.equal((await request('/api/admin/rename-account', { adminKey: 'integration-gm-key',
+      body: { userId: targetId, newUsername: renamed } })).status, 403); // super only
+    assert.equal((await request('/api/admin/rename-account', { adminKey: 'integration-admin-key',
+      body: { userId: targetId, newUsername: other } })).status, 409); // name taken
+    assert.equal((await request('/api/admin/rename-account', { adminKey: 'integration-admin-key',
+      body: { userId: targetId, newUsername: 'x!' } })).status, 400); // invalid
+    const renameRes = await request('/api/admin/rename-account', { adminKey: 'integration-admin-key',
+      body: { userId: targetId, newUsername: renamed } });
+    assert.equal(renameRes.status, 200); assert.equal(renameRes.data.newUsername, renamed);
+    assert.equal((await request('/api/character', { token: preRenameLogin.data.token })).status, 401); // old token revoked
+    assert.equal((await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789' } })).status, 401); // old name dead
+    const renamedLogin = await request('/api/auth/login', { body: { username: renamed, password: 'gm-reset-789' } });
+    assert.equal(renamedLogin.status, 200); assert.equal(renamedLogin.data.user.id, targetId); // same accountId
+    const keptSave = await request('/api/character', { token: renamedLogin.data.token });
+    assert.equal(keptSave.status, 200); assert.ok(keptSave.data.character); // saves retained
+    // v3752 GM reset revokes pre-reset token too
+    assert.equal((await request('/api/admin/reset-password', { adminKey: 'integration-admin-key',
+      body: { userId: targetId, password: 'gm-reset-999' } })).status, 200);
+    assert.equal((await request('/api/character', { token: renamedLogin.data.token })).status, 401);
+    assert.equal((await request('/api/auth/login', { body: { username: renamed, password: 'gm-reset-789' } })).status, 401);
+    assert.equal((await request('/api/auth/login', { body: { username: renamed, password: 'gm-reset-999' } })).status, 200);
+    const audit3 = await request('/api/admin/audit', { adminKey: 'integration-admin-key' });
+    const renameAudit = audit3.data.entries.find(e => e.action === 'rename_account');
+    assert.ok(renameAudit && renameAudit.target === targetId && renameAudit.detail.newUsername === renamed && renameAudit.detail.role === 'super');
+    assert.ok(audit3.data.entries.some(e => e.action === 'reset_password' && e.detail.role === 'super'));
+    assert.ok(!JSON.stringify(audit3.data).includes('gm-reset-999'));
+    // restore original name/password for downstream tests
+    assert.equal((await request('/api/admin/rename-account', { adminKey: 'integration-admin-key',
+      body: { userId: targetId, newUsername: user } })).status, 200);
+    assert.equal((await request('/api/admin/reset-password', { adminKey: 'integration-admin-key',
+      body: { userId: targetId, password: 'gm-reset-789' } })).status, 200);
+    token = (await request('/api/auth/login', { body: { username: user, password: 'gm-reset-789' } })).data.token; // v3752 old token revoked, refresh for downstream
     // v3493-v3495 roles + analytics (delete-character tested on throwaway account below)
     const supOv = await request('/api/admin/overview', { adminKey: 'integration-support-key' });
     assert.equal(supOv.status, 200); assert.equal(supOv.data.role, 'support');
@@ -1197,6 +1242,34 @@ test('world boss reward reliable delivery: replay until ack after save (v3747/v3
   } finally {
     delete process.env.WB_REWARD_RETRY_MS;
     for (const c of socks) try { c.ws.terminate(); } catch {}
+    if (server) await server.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('token revocation persists across restart (v3754)', { timeout: 60000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aether-revoke-'));
+  const user = 'revoke_' + Date.now().toString(36);
+  let server;
+  try {
+    server = await start(dir, postgres);
+    let request = (...args) => server.request(...args);
+    const register = await request('/api/auth/register', { body: { username: user, password: 'revoke-pass-1' } });
+    assert.equal(register.status, 201);
+    const oldToken = register.data.token;
+    const changed = await request('/api/auth/change-password', { token: oldToken,
+      body: { currentPassword: 'revoke-pass-1', newPassword: 'revoke-pass-2' } });
+    assert.equal(changed.status, 200);
+    const newToken = changed.data.token;
+    assert.equal((await request('/api/character', { token: oldToken })).status, 401);
+    assert.equal((await request('/api/character', { token: newToken })).status, 200);
+    await server.stop();
+    server = await start(dir, postgres); // restart: revocation must reload from PG/JSON store
+    request = (...args) => server.request(...args);
+    assert.equal((await request('/api/character', { token: oldToken })).status, 401, 'old token still revoked after restart');
+    assert.equal((await request('/api/character', { token: newToken })).status, 200, 'new token still valid after restart');
+    assert.equal((await request('/api/auth/login', { body: { username: user, password: 'revoke-pass-2' } })).status, 200);
+  } finally {
     if (server) await server.stop();
     fs.rmSync(dir, { recursive: true, force: true });
   }
