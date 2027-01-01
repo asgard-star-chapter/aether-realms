@@ -5154,3 +5154,31 @@ test('online zodiac boss settlement parity + temple local authority (v3808)', ()
   assert.ok(cl.latestVersion >= 3808);
   assert.match(cl.entries.find(e => e.version === 3808).items.join(' '), /星輝/);
 });
+
+test('online level-diff expMult parity with local killMonster (v3809)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3809);
+  // Local path scales exp by level difference and tags 壓等/越級.
+  const local = index.slice(index.indexOf('function killMonster'), index.indexOf('function findNearest'));
+  assert.match(local, /const _ld = getLevelDiffMeta\(player\.lv, m\.lv\)/);
+  assert.match(local, /\* _ld\.expMult \* _fExpMult \* _R\.exp/);
+  assert.match(local, /壓等\$\{Math\.round\(_ld\.expMult\*100\)\}%/);
+  // Server base exp carries no level difference (party/rates/damage-share only).
+  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(server, /exp: Math\.max\(_R\.exp > 0 \? 1 : 0, Math\.round\(m\.exp \* partyBonusMult \* _R\.exp/);
+  // Online path mirrors it: scale server base by expMult (floor 1, 0 stays 0),
+  // bonuses on the scaled base, display total credited with the same tag.
+  const loot = index.slice(index.indexOf('function applyMmoLootShare'), index.indexOf('function saveMmoCfg'));
+  assert.match(loot, /const _ldOnline = getLevelDiffMeta\(player\.lv, Number\(msg\.lv\) \|\| player\.lv\)/);
+  assert.match(loot, /const _gainExpScaled = gainExp > 0 \? Math\.max\(1, Math\.round\(gainExp \* _ldOnline\.expMult\)\) : 0/);
+  assert.match(loot, /const _blessExtra = Math\.round\(_gainExpScaled \*/);
+  assert.match(loot, /player\.exp \+= _gainExpScaled \+ _blessExtra/);
+  assert.match(loot, /const _totalExpOnline = _gainExpScaled \+ _blessExtra/);
+  assert.match(loot, /壓等\$\{Math\.round\(_ldOnline\.expMult\*100\)\}%/);
+  assert.match(loot, /越級\+\$\{Math\.round\(\(_ldOnline\.expMult-1\)\*100\)\}%/);
+  assert.match(loot, /\+\$\{_totalExpOnline\} EXP/);
+  assert.match(loot, /成功！獲得 \$\{_totalExpOnline\} EXP/);
+  assert.doesNotMatch(loot, /player\.exp \+= gainExp \+ _blessExtra/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3809);
+  assert.match(cl.entries.find(e => e.version === 3809).items.join(' '), /壓等/);
+});
