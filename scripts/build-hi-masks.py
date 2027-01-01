@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build 320x180 hi-res walkability masks (RLE) for yggdrasil / meadow / ruins / frost / volcano / skyforest / stormpeak / sandtomb / voidrift / starfall / eternal / dawncrest / abysssea / mirrorvale / solarforge / chaosrift / genesis / sanctum / r_midgard / r_vanaheim / r_alfheim / r_svartalfheim / r_jotunheim.
+"""Build 320x180 hi-res walkability masks (RLE) for yggdrasil / meadow / ruins / frost / volcano / skyforest / stormpeak / sandtomb / voidrift / starfall / eternal / dawncrest / abysssea / mirrorvale / solarforge / chaosrift / genesis / sanctum / r_midgard / r_vanaheim / r_alfheim / r_svartalfheim / r_jotunheim / r_muspelheim.
 
 v3700 map-template expansion: town got a hand-traced 320x180 mask in
 v3654-v3657; this traces the same template for the World Tree platform
@@ -568,6 +568,31 @@ R_JOTUNHEIM_SOLIDS = [
     (0.500, 0.786, 0.018, 0.025),  # rock 30.5,30.5
 ]
 
+# r_muspelheim (v3793): fire realm; horizon + pillars, volcano vents,
+# fire braziers, lamp and rocks solid. Authored size 15 upgraded to 36
+# (k=2.4): props below are scaled grid coords (4 authored solids + 10
+# biome ring props; ring spots 5.5,5.5 and 30.5,5.5 skipped, within
+# 3.5 of authored pillars), ellipses via iso->backdrop mapping, size
+# 36. NPC Loki (10.8,13.2), portal (3.4,19.2), entry (7.4,19.2),
+# centre and Surtr boss arena walkable.
+R_MUSPELHEIM_HORIZON_V = 0.16
+R_MUSPELHEIM_SOLIDS = [
+    (0.515, 0.286, 0.014, 0.04),  # pillar 8.4,7.2
+    (0.768, 0.510, 0.014, 0.04),  # pillar 28.8,7.2
+    (0.545, 0.418, 0.006, 0.018),  # lamp 15.6,12
+    (0.500, 0.696, 0.018, 0.025),  # rock 26.4,26.4
+    (0.587, 0.301, 0.006, 0.018),  # fire_brazier 12,5
+    (0.736, 0.433, 0.018, 0.025),  # rock 24,5
+    (0.413, 0.301, 0.006, 0.018),  # fire_brazier 5,12
+    (0.736, 0.588, 0.018, 0.025),  # rock 31,12
+    (0.264, 0.433, 0.018, 0.028),  # volcano_vent 5,24
+    (0.587, 0.720, 0.006, 0.018),  # fire_brazier 31,24
+    (0.190, 0.510, 0.018, 0.025),  # rock 5.5,30.5
+    (0.264, 0.588, 0.018, 0.028),  # volcano_vent 12,31
+    (0.413, 0.720, 0.006, 0.018),  # fire_brazier 24,31
+    (0.500, 0.786, 0.018, 0.025),  # rock 30.5,30.5
+]
+
 
 def in_poly(u, v, poly):
     inside = False
@@ -799,6 +824,15 @@ def r_jotunheim_walk(u, v):
     return True
 
 
+def r_muspelheim_walk(u, v):
+    if v < R_MUSPELHEIM_HORIZON_V:
+        return False
+    for cu, cv, ru, rv in R_MUSPELHEIM_SOLIDS:
+        if ((u - cu) / ru) ** 2 + ((v - cv) / rv) ** 2 <= 1.0:
+            return False
+    return True
+
+
 if __name__ == '__main__':
     print('const YGGDRASIL_HI_MASK_RLE = "%s";' % build(ygg_walk))
     print('const MEADOW_HI_MASK_RLE = "%s";' % build(meadow_walk))
@@ -823,3 +857,4 @@ if __name__ == '__main__':
     print('const R_ALFHEIM_HI_MASK_RLE = "%s";' % build(r_alfheim_walk))
     print('const R_SVARTALFHEIM_HI_MASK_RLE = "%s";' % build(r_svartalfheim_walk))
     print('const R_JOTUNHEIM_HI_MASK_RLE = "%s";' % build(r_jotunheim_walk))
+    print('const R_MUSPELHEIM_HI_MASK_RLE = "%s";' % build(r_muspelheim_walk))
