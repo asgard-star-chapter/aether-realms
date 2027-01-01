@@ -5001,3 +5001,50 @@ test('VFX-P7: final five normal skills gain a second layer (v3801)', () => {
   assert.ok(cl.latestVersion >= 3801);
   assert.match(cl.entries.find(e => e.version === 3801).items.join(' '), /第二層程式特效/);
 });
+
+
+test('data integrity: portal graph, skill and monster cross-references (v3802 audit)', () => {
+  const html = read('index.html');
+  const block = (from, to) => html.slice(html.indexOf(from), html.indexOf(to, html.indexOf(from)));
+  const mapsBlock = block('const MAPS = {', 'const QUESTS');
+  const mapIds = [...mapsBlock.matchAll(/\n    (\w+): \{\n      id: '\w+'/g)].map(m => m[1]);
+  assert.ok(mapIds.length >= 28, 'map count regressed: ' + mapIds.length);
+  const sizes = {};
+  for (const m of mapsBlock.matchAll(/\n    (\w+): \{\n      id: '\w+'[\s\S]*?size: (\d+)/g)) sizes[m[1]] = Number(m[2]);
+  // Every portal target exists (tower is an action gate, defined outside MAPS)
+  // and its landing point sits inside the destination map.
+  for (const m of mapsBlock.matchAll(/to: '(\w+)', tx: ([\d.]+), ty: ([\d.]+)/g)) {
+    const [, to, tx, ty] = m;
+    if (to === 'tower') continue;
+    assert.ok(mapIds.includes(to), 'dangling portal target: ' + to);
+    assert.ok(Number(tx) > 0 && Number(tx) < sizes[to] && Number(ty) > 0 && Number(ty) < sizes[to],
+      'portal landing out of bounds: ' + to + ' ' + tx + ',' + ty);
+  }
+  // Every map is reachable from town by walking portals.
+  const pos = [...mapsBlock.matchAll(/\n    (\w+): \{\n      id: '\w+'/g)];
+  const graph = {};
+  pos.forEach((m, i) => {
+    const seg = mapsBlock.slice(m.index, i + 1 < pos.length ? pos[i + 1].index : mapsBlock.length);
+    graph[m[1]] = [...seg.matchAll(/to: '(\w+)'/g)].map(x => x[1]);
+  });
+  const seen = new Set(['town']); const frontier = ['town'];
+  while (frontier.length) for (const nxt of graph[frontier.pop()] || []) {
+    if (!seen.has(nxt)) { seen.add(nxt); frontier.push(nxt); }
+  }
+  assert.deepEqual(mapIds.filter(id => !seen.has(id)), [], 'maps unreachable from town');
+  // Every class skill has a VFX registry entry.
+  const classesBlock = block('const CLASSES = {', 'const CLASS_WEAPONS');
+  const skillIds = [...classesBlock.matchAll(/\{ id: '(\w+)', name:/g)].map(m => m[1]);
+  assert.equal(new Set(skillIds).size, skillIds.length, 'duplicate class skill ids');
+  const registry = block('const SKILL_VFX_REGISTRY = {', '\n  };');
+  for (const id of skillIds) assert.match(registry, new RegExp('\\n    ' + id + ':'), 'skill missing VFX registry: ' + id);
+  // Every monster spawned by a map exists in MONSTER_TYPES, and vice versa.
+  const monsterBlock = block('const MONSTER_TYPES = {', '\n  };');
+  const monsterIds = [...monsterBlock.matchAll(/\n    (\w+): \{ name:/g)].map(m => m[1]);
+  const spawned = new Set();
+  for (const m of mapsBlock.matchAll(/spawns: \[([^\]]*)\]/g)) {
+    for (const r of m[1].matchAll(/'(\w+)'/g)) spawned.add(r[1]);
+  }
+  assert.deepEqual([...spawned].filter(id => !monsterIds.includes(id)), [], 'dangling monster spawn refs');
+  assert.deepEqual(monsterIds.filter(id => !spawned.has(id)), [], 'monster types never spawned');
+});
