@@ -4954,8 +4954,22 @@ test('VFX-P4: nine classes gain another second-layer normal skill (v3798)', () =
     assert.match(index, new RegExp(id + ":\\{classId:'\\w+',kind:'normal',anchor:'\\w+',duration:1\\.05,layers:\\['sigil','" + layer + "'\\]\\}"), id);
   }
   const single = [...index.matchAll(/\w+:\{classId:'\w+',kind:'normal',anchor:'\w+',duration:[\d.]+,layers:\['sigil'\]\}/g)];
-  assert.equal(single.length, 23); // 32 single-sigil normals before v3798, nine upgraded
+  assert.ok(single.length <= 23); // 32 before v3798; later VFX batches only reduce this
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3798);
   assert.match(cl.entries.find(e => e.version === 3798).items.join(' '), /第二層程式特效/);
+});
+
+
+test('VFX-P5: nine classes gain another second-layer normal skill (v3799)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3799);
+  const expect = { aegis_leap:'shockwave', arcane_nova:'pillar', falcon_mark:'ring', sanctuary:'ring', phantom_exec:'pillar', dragon_dive:'shockwave', ragnarok_cleave:'shockwave', valkyrie_hymn:'ring', bear_slam:'shockwave' };
+  for (const [id, layer] of Object.entries(expect)) {
+    assert.match(index, new RegExp(id + ":\\{classId:'\\w+',kind:'normal',anchor:'\\w+',duration:1\\.05,layers:\\['sigil','" + layer + "'\\]\\}"), id);
+  }
+  const single = [...index.matchAll(/\w+:\{classId:'\w+',kind:'normal',anchor:'\w+',duration:[\d.]+,layers:\['sigil'\]\}/g)];
+  assert.equal(single.length, 14); // 23 single-sigil normals before v3799, nine upgraded
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3799);
+  assert.match(cl.entries.find(e => e.version === 3799).items.join(' '), /第二層程式特效/);
 });
