@@ -5112,3 +5112,20 @@ test('online festival tokens/bonus + potion drops mirror local (v3806)', () => {
   assert.ok(cl.latestVersion >= 3806);
   assert.match(cl.entries.find(e => e.version === 3806).items.join(' '), /節慶代幣/);
 });
+
+test('dropPct + festival dropBonus apply to drops local+online (v3807)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3807);
+  const local = index.slice(index.indexOf('function killMonster'), index.indexOf('function findNearest'));
+  assert.match(local, /_dropMult = Math\.min\(2\.5, 1 \+ Math\.max\(0, getDerivedStats\(\)\.dropPct \|\| 0\) \+ \(_fest \? Math\.max\(0, _fest\.dropBonus/);
+  assert.match(local, /0\.35\) \* _R\.drop \* _dropMult/);
+  assert.match(local, /_dc\.dropRate \* _R\.drop \* _dropMult/);
+  assert.match(local, /0\.25 \* _R\.drop \* _dropMult/);
+  const loot = index.slice(index.indexOf('function applyMmoLootShare'), index.indexOf('function saveMmoCfg'));
+  assert.match(loot, /_dropMultOnline = Math\.min\(2\.5, 1 \+ Math\.max\(0, getDerivedStats\(\)\.dropPct/);
+  assert.match(loot, /_festOnline\.dropBonus/);
+  assert.match(loot, /0\.35\) \* _dropRateOnline \* _dropMultOnline/);
+  assert.match(loot, /_bonusBase \* _dropRateOnline \* \(_dropMultOnline - 1\)/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3807);
+  assert.match(cl.entries.find(e => e.version === 3807).items.join(' '), /掉落加成/);
+});
