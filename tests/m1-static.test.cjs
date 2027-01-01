@@ -5067,3 +5067,20 @@ test('online kills credit side quests like local kills (v3803)', () => {
   assert.ok(cl.latestVersion >= 3803);
   assert.match(cl.entries.find(e => e.version === 3803).items.join(' '), /支線進度/);
 });
+
+test('online level-ups credit level quests like local kills (v3804)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3804);
+  const loot = index.slice(index.indexOf('function applyMmoLootShare'));
+  const seg = loot.slice(loot.indexOf('const MAX_LEVEL'), loot.indexOf('function saveMmoCfg'));
+  for (const id of ['sq_magic', 'sq_lv50', 'sq_lv100', 'sq_lv150']) {
+    assert.match(seg, new RegExp("advanceSideQuest\\('" + id + "'\\)"), 'lootShare level-up missing ' + id);
+  }
+  for (const t of ['lv120', 'lv125', 'lv150', 'lv175', 'lv200', 'lv225', 'lv250']) {
+    assert.match(seg, new RegExp("advanceQuest\\('" + t + "'\\)"), 'lootShare level-up missing ' + t);
+  }
+  assert.match(seg, /checkLevelQuest\(\)/);
+  assert.match(seg, /解鎖新奧義魔法/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3804);
+  assert.match(cl.entries.find(e => e.version === 3804).items.join(' '), /等級支線/);
+});
