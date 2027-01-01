@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build 320x180 hi-res walkability masks (RLE) for yggdrasil / meadow / ruins / frost / volcano / skyforest / stormpeak / sandtomb / voidrift / starfall / eternal / dawncrest / abysssea / mirrorvale / solarforge / chaosrift / genesis / sanctum / r_midgard / r_vanaheim / r_alfheim / r_svartalfheim / r_jotunheim / r_muspelheim / r_niflheim / r_helheim.
+"""Build 320x180 hi-res walkability masks (RLE) for yggdrasil / meadow / ruins / frost / volcano / skyforest / stormpeak / sandtomb / voidrift / starfall / eternal / dawncrest / abysssea / mirrorvale / solarforge / chaosrift / genesis / sanctum / r_midgard / r_vanaheim / r_alfheim / r_svartalfheim / r_jotunheim / r_muspelheim / r_niflheim / r_helheim / r_asgard.
 
 v3700 map-template expansion: town got a hand-traced 320x180 mask in
 v3654-v3657; this traces the same template for the World Tree platform
@@ -645,6 +645,33 @@ R_HELHEIM_SOLIDS = [
 ]
 
 
+# r_asgard (v3796): realm of the gods; horizon + cottages, pillars,
+# lamps, sacred arches, world-trees and ruin pillars solid. Authored
+# size 15 upgraded to 36 (k=2.4): props below are scaled grid coords
+# (5 authored solids + 10 biome ring props; ring spots 5.5,5.5 and
+# 30.5,5.5 skipped, within 3.5 of authored cottages), ellipses via
+# iso->backdrop mapping, size 36. NPC Odin (10.8,13.2), portal
+# (18,32.4), entry (18,25.0), centre and Odin boss arena walkable.
+R_ASGARD_HORIZON_V = 0.16
+R_ASGARD_SOLIDS = [
+    (0.521, 0.280, 0.03, 0.045),  # cottage 8.4,6.7
+    (0.768, 0.499, 0.03, 0.045),  # cottage 28.3,6.7
+    (0.530, 0.352, 0.014, 0.04),  # pillar 12,9.6
+    (0.679, 0.484, 0.014, 0.04),  # pillar 24,9.6
+    (0.628, 0.397, 0.006, 0.018),  # lamp 18,7.7
+    (0.587, 0.301, 0.022, 0.055),  # ygg_tree 12,5
+    (0.736, 0.433, 0.006, 0.018),  # lamp 24,5
+    (0.413, 0.301, 0.03, 0.04),  # sacred_arch 5,12
+    (0.736, 0.588, 0.022, 0.055),  # ygg_tree 31,12
+    (0.264, 0.433, 0.006, 0.018),  # lamp 5,24
+    (0.587, 0.720, 0.014, 0.04),  # ruin_pillar 31,24
+    (0.190, 0.510, 0.03, 0.04),  # sacred_arch 5.5,30.5
+    (0.264, 0.588, 0.022, 0.055),  # ygg_tree 12,31
+    (0.413, 0.720, 0.006, 0.018),  # lamp 24,31
+    (0.500, 0.786, 0.014, 0.04),  # ruin_pillar 30.5,30.5
+]
+
+
 def in_poly(u, v, poly):
     inside = False
     n = len(poly)
@@ -902,6 +929,15 @@ def r_helheim_walk(u, v):
     return True
 
 
+def r_asgard_walk(u, v):
+    if v < R_ASGARD_HORIZON_V:
+        return False
+    for cu, cv, ru, rv in R_ASGARD_SOLIDS:
+        if ((u - cu) / ru) ** 2 + ((v - cv) / rv) ** 2 <= 1.0:
+            return False
+    return True
+
+
 if __name__ == '__main__':
     print('const YGGDRASIL_HI_MASK_RLE = "%s";' % build(ygg_walk))
     print('const MEADOW_HI_MASK_RLE = "%s";' % build(meadow_walk))
@@ -929,3 +965,4 @@ if __name__ == '__main__':
     print('const R_MUSPELHEIM_HI_MASK_RLE = "%s";' % build(r_muspelheim_walk))
     print('const R_NIFLHEIM_HI_MASK_RLE = "%s";' % build(r_niflheim_walk))
     print('const R_HELHEIM_HI_MASK_RLE = "%s";' % build(r_helheim_walk))
+    print('const R_ASGARD_HI_MASK_RLE = "%s";' % build(r_asgard_walk))
