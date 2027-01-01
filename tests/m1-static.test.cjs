@@ -5084,3 +5084,15 @@ test('online level-ups credit level quests like local kills (v3804)', () => {
   assert.ok(cl.latestVersion >= 3804);
   assert.match(cl.entries.find(e => e.version === 3804).items.join(' '), /等級支線/);
 });
+
+test('mount expPct online + goldPct on gold drops (v3805)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3805);
+  const loot = index.slice(index.indexOf('function applyMmoLootShare'), index.indexOf('function saveMmoCfg'));
+  assert.match(loot, /_mountExpPct[\s\S]*getActiveMountBonus\(\)\.expPct/);
+  assert.match(loot, /gainGold \* \(1 \+ \(getDerivedStats\(\)\.goldPct/);
+  const local = index.slice(index.indexOf('function killMonster'), index.indexOf('function findNearest'));
+  assert.match(local, /m\.gold \* _fGoldMult \* _R\.gold \* \(1 \+ \(getDerivedStats\(\)\.goldPct/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3805);
+  assert.match(cl.entries.find(e => e.version === 3805).items.join(' '), /坐騎經驗加成/);
+});
