@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build 320x180 hi-res walkability masks (RLE) for yggdrasil / meadow / ruins / frost / volcano / skyforest / stormpeak / sandtomb / voidrift / starfall / eternal / dawncrest / abysssea / mirrorvale / solarforge / chaosrift / genesis / sanctum / r_midgard / r_vanaheim.
+"""Build 320x180 hi-res walkability masks (RLE) for yggdrasil / meadow / ruins / frost / volcano / skyforest / stormpeak / sandtomb / voidrift / starfall / eternal / dawncrest / abysssea / mirrorvale / solarforge / chaosrift / genesis / sanctum / r_midgard / r_vanaheim / r_alfheim / r_svartalfheim.
 
 v3700 map-template expansion: town got a hand-traced 320x180 mask in
 v3654-v3657; this traces the same template for the World Tree platform
@@ -491,6 +491,57 @@ R_VANAHEIM_SOLIDS = [
     (0.500, 0.786, 0.018, 0.025),  # rock 30.5,30.5
 ]
 
+# r_alfheim (v3790): light-elf realm; horizon + world-trees, sacred
+# arches, pillars, lamps and rocks solid. Authored size 15 upgraded
+# to 36 (k=2.4): props below are scaled grid coords (3 authored
+# solids + 10 biome ring props; ring spots 12,5 and 24,5 skipped,
+# within 3.5 of authored pillars; flower decorative walkable),
+# ellipses via iso->backdrop mapping, size 36. NPC Freyr (10.8,13.2),
+# portal (3.4,19.2), entry (7.4,19.2), centre and Alf-king boss
+# arena walkable.
+R_ALFHEIM_HORIZON_V = 0.16
+R_ALFHEIM_SOLIDS = [
+    (0.530, 0.299, 0.014, 0.04),  # pillar 9.6,7.2
+    (0.738, 0.484, 0.014, 0.04),  # pillar 26.4,7.2
+    (0.545, 0.418, 0.006, 0.018),  # lamp 15.6,12
+    (0.500, 0.235, 0.022, 0.055),  # ygg_tree 5.5,5.5
+    (0.810, 0.510, 0.018, 0.025),  # rock 30.5,5.5
+    (0.413, 0.301, 0.022, 0.055),  # ygg_tree 5,12
+    (0.736, 0.588, 0.03, 0.04),  # sacred_arch 31,12
+    (0.264, 0.433, 0.006, 0.018),  # lamp 5,24
+    (0.587, 0.720, 0.018, 0.025),  # rock 31,24
+    (0.190, 0.510, 0.022, 0.055),  # ygg_tree 5.5,30.5
+    (0.264, 0.588, 0.03, 0.04),  # sacred_arch 12,31
+    (0.413, 0.720, 0.006, 0.018),  # lamp 24,31
+    (0.500, 0.786, 0.018, 0.025),  # rock 30.5,30.5
+]
+
+# r_svartalfheim (v3791): dwarf realm; horizon + cottage, ruin pillars,
+# ruin arches, pillar, lamps and rocks solid. Authored size 15 upgraded
+# to 36 (k=2.4): props below are scaled grid coords (4 authored solids
+# + 11 biome ring props; ring spot 12,5 skipped, within 3.5 of authored
+# cottage), ellipses via iso->backdrop mapping, size 36. NPC Brock
+# (10.8,13.2), portal (3.4,19.2), entry (7.4,19.2), centre and Sindri
+# boss arena walkable.
+R_SVARTALFHEIM_HORIZON_V = 0.16
+R_SVARTALFHEIM_SOLIDS = [
+    (0.536, 0.293, 0.03, 0.045),  # cottage 9.6,6.7
+    (0.723, 0.524, 0.018, 0.025),  # rock 27.6,9.6
+    (0.545, 0.444, 0.006, 0.018),  # lamp 16.8,13.2
+    (0.500, 0.696, 0.014, 0.04),  # pillar 26.4,26.4
+    (0.500, 0.235, 0.014, 0.04),  # ruin_pillar 5.5,5.5
+    (0.736, 0.433, 0.006, 0.018),  # lamp 24,5
+    (0.810, 0.510, 0.018, 0.025),  # rock 30.5,5.5
+    (0.413, 0.301, 0.014, 0.04),  # ruin_pillar 5,12
+    (0.736, 0.588, 0.03, 0.04),  # ruin_arch 31,12
+    (0.264, 0.433, 0.006, 0.018),  # lamp 5,24
+    (0.587, 0.720, 0.018, 0.025),  # rock 31,24
+    (0.190, 0.510, 0.014, 0.04),  # ruin_pillar 5.5,30.5
+    (0.264, 0.588, 0.03, 0.04),  # ruin_arch 12,31
+    (0.413, 0.720, 0.006, 0.018),  # lamp 24,31
+    (0.500, 0.786, 0.018, 0.025),  # rock 30.5,30.5
+]
+
 
 def in_poly(u, v, poly):
     inside = False
@@ -695,6 +746,24 @@ def r_vanaheim_walk(u, v):
     return True
 
 
+def r_alfheim_walk(u, v):
+    if v < R_ALFHEIM_HORIZON_V:
+        return False
+    for cu, cv, ru, rv in R_ALFHEIM_SOLIDS:
+        if ((u - cu) / ru) ** 2 + ((v - cv) / rv) ** 2 <= 1.0:
+            return False
+    return True
+
+
+def r_svartalfheim_walk(u, v):
+    if v < R_SVARTALFHEIM_HORIZON_V:
+        return False
+    for cu, cv, ru, rv in R_SVARTALFHEIM_SOLIDS:
+        if ((u - cu) / ru) ** 2 + ((v - cv) / rv) ** 2 <= 1.0:
+            return False
+    return True
+
+
 if __name__ == '__main__':
     print('const YGGDRASIL_HI_MASK_RLE = "%s";' % build(ygg_walk))
     print('const MEADOW_HI_MASK_RLE = "%s";' % build(meadow_walk))
@@ -716,3 +785,5 @@ if __name__ == '__main__':
     print('const SANCTUM_HI_MASK_RLE = "%s";' % build(sanctum_walk))
     print('const R_MIDGARD_HI_MASK_RLE = "%s";' % build(r_midgard_walk))
     print('const R_VANAHEIM_HI_MASK_RLE = "%s";' % build(r_vanaheim_walk))
+    print('const R_ALFHEIM_HI_MASK_RLE = "%s";' % build(r_alfheim_walk))
+    print('const R_SVARTALFHEIM_HI_MASK_RLE = "%s";' % build(r_svartalfheim_walk))
