@@ -5129,3 +5129,28 @@ test('dropPct + festival dropBonus apply to drops local+online (v3807)', () => {
   assert.ok(cl.latestVersion >= 3807);
   assert.match(cl.entries.find(e => e.version === 3807).items.join(' '), /掉落加成/);
 });
+
+test('online zodiac boss settlement parity + temple local authority (v3808)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3808);
+  // Temple boss stays local-authority and settles via killMonster.
+  assert.match(index, /m\.zDiff = df\.id; m\._localOnly = true; m\._zodiacTemple = true/);
+  assert.match(index, /e\._localOnly\) continue; \/\/ v3216/); // collectSeedMobs excludes local mobs
+  const local = index.slice(index.indexOf('function killMonster'), index.indexOf('function findNearest'));
+  assert.match(local, /player\.starShards\[_zDef\.id\][\s\S]*_dc\.shards/);
+  assert.match(local, /player\.zodiacPity = _gotMissing/);
+  // Online path mirrors it for the killer, once per killId.
+  const loot = index.slice(index.indexOf('function applyMmoLootShare'), index.indexOf('function saveMmoCfg'));
+  assert.match(loot, /_zDefOnline = \(msg\.isBoss && msg\.isKiller && MONSTER_TYPES\[msg\.mobType\][\s\S]*zodiacId/);
+  assert.match(loot, /__zodiacKillCreditedIds/);
+  assert.match(loot, /ZODIAC_DIFFS\[msg\.zDiff \|\| _zodiacDiff\]/);
+  assert.match(loot, /player\.starShards\[_zDefOnline\.id\][\s\S]*_dcOnline\.shards/);
+  assert.match(loot, /player\.starCrystals = \(Number\(player\.starCrystals\) \|\| 0\) \+ _cryGainOnline/);
+  assert.match(loot, /_dcOnline\.dropRate \* _dropRateOnline \* _dropMultOnline/);
+  assert.match(loot, /zItem\.setId = _zDefOnline\.id/);
+  assert.match(loot, /player\.zodiacPity = _gotMissingOnline/);
+  // Generic server drops do not stack on zodiac settlement.
+  assert.match(loot, /Array\.isArray\(msg\.dropItems\) && !_zDefOnline/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3808);
+  assert.match(cl.entries.find(e => e.version === 3808).items.join(' '), /星輝/);
+});
