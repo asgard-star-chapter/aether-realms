@@ -5235,3 +5235,15 @@ test('non-kill exp grants settle level-ups like kills (v3811)', () => {
   assert.ok(cl.latestVersion >= 3811);
   assert.match(cl.entries.find(e => e.version === 3811).items.join(' '), /世界王/);
 });
+
+test('elemRes all sources feed dmgRed, panel matches mitigation (v3812)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3812);
+  const d = index.slice(index.indexOf('function getDerivedStats'), index.indexOf('function syncMaxStats'));
+  assert.match(d, /const _elemResTotal = Math\.min\(0\.50, \(zs\.elemRes \|\| 0\) \+ Math\.max\(0, wis - 10\) \* 0\.004 \+ eqElemRes \/ 100\); \/\/ v3812/);
+  assert.match(d, /dmgRed: Math\.min\(0\.60, \(mb\.dmgRed \|\| 0\) \+ \(zs\.dmgRed \|\| 0\) \+ \(g\.dmgRed \|\| 0\) \+ _elemResTotal \* 0\.5\)/);
+  assert.match(d, /elemRes: _elemResTotal,/);
+  assert.doesNotMatch(d, /\(zs\.elemRes \|\| 0\) \* 0\.5/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3812);
+  assert.match(cl.entries.find(e => e.version === 3812).items.join(' '), /抗性/);
+});
