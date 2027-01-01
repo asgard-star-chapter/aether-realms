@@ -5270,3 +5270,18 @@ test('killId globally unique, whole lootShare credited once per kill (v3813)', (
   assert.ok(cl.latestVersion >= 3813);
   assert.match(cl.entries.find(e => e.version === 3813).items.join(' '), /只結算一次/);
 });
+
+test('auto-equip pickup paths respect class-weapon restriction (v3814)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3814);
+  // Both pickup paths (pet loot + player loot) gate _isBetter on
+  // canEquipItem, like manual equip and one-click auto-equip already did.
+  const gated = index.match(/const _isBetter = canEquipItem\(dr\.item\) && getEquipScore\(dr\.item\) > getEquipScore\(_curEq\); \/\/ v3814/g) || [];
+  assert.equal(gated.length, 2);
+  assert.doesNotMatch(index, /const _isBetter = getEquipScore\(dr\.item\) > getEquipScore\(_curEq\);/);
+  // Auto-equip itself still requires the switch + auto-hunt + not death-drop.
+  const autoEq = index.match(/if \(_isBetter && autoHunt && autoHuntCfg\.autoEquipBetter && dr\.item\.risk !== 'death-drop'\)/g) || [];
+  assert.equal(autoEq.length, 2);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3814);
+  assert.match(cl.entries.find(e => e.version === 3814).items.join(' '), /其他職業/);
+});
