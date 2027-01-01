@@ -3230,7 +3230,7 @@ test('PK toggle reachable via More menu (v3699)', () => {
 
 test('hi-res collision template expansion yggdrasil + meadow (v3700)', () => {
   assert.match(index, /APP_RES_VERSION = 37\d\d/); // >= v3704
-  assert.match(index, /HI_MASKS = \{ town: TOWN_HI_MASK_RLE, yggdrasil: YGGDRASIL_HI_MASK_RLE, meadow: MEADOW_HI_MASK_RLE, ruins: RUINS_HI_MASK_RLE, frost: FROST_HI_MASK_RLE, volcano: VOLCANO_HI_MASK_RLE, skyforest: SKYFOREST_HI_MASK_RLE, stormpeak: STORMPEAK_HI_MASK_RLE, sandtomb: SANDTOMB_HI_MASK_RLE, voidrift: VOIDRIFT_HI_MASK_RLE, starfall: STARFALL_HI_MASK_RLE, eternal: ETERNAL_HI_MASK_RLE, dawncrest: DAWNCREST_HI_MASK_RLE, abysssea: ABYSSSEA_HI_MASK_RLE, mirrorvale: MIRRORVALE_HI_MASK_RLE, solarforge: SOLARFORGE_HI_MASK_RLE, chaosrift: CHAOSRIFT_HI_MASK_RLE, genesis: GENESIS_HI_MASK_RLE, sanctum: SANCTUM_HI_MASK_RLE, r_midgard: R_MIDGARD_HI_MASK_RLE, r_vanaheim: R_VANAHEIM_HI_MASK_RLE, r_alfheim: R_ALFHEIM_HI_MASK_RLE, r_svartalfheim: R_SVARTALFHEIM_HI_MASK_RLE \}/); // v3791 r_svartalfheim added
+  assert.match(index, /HI_MASKS = \{ town: TOWN_HI_MASK_RLE, yggdrasil: YGGDRASIL_HI_MASK_RLE, meadow: MEADOW_HI_MASK_RLE, ruins: RUINS_HI_MASK_RLE, frost: FROST_HI_MASK_RLE, volcano: VOLCANO_HI_MASK_RLE, skyforest: SKYFOREST_HI_MASK_RLE, stormpeak: STORMPEAK_HI_MASK_RLE, sandtomb: SANDTOMB_HI_MASK_RLE, voidrift: VOIDRIFT_HI_MASK_RLE, starfall: STARFALL_HI_MASK_RLE, eternal: ETERNAL_HI_MASK_RLE, dawncrest: DAWNCREST_HI_MASK_RLE, abysssea: ABYSSSEA_HI_MASK_RLE, mirrorvale: MIRRORVALE_HI_MASK_RLE, solarforge: SOLARFORGE_HI_MASK_RLE, chaosrift: CHAOSRIFT_HI_MASK_RLE, genesis: GENESIS_HI_MASK_RLE, sanctum: SANCTUM_HI_MASK_RLE, r_midgard: R_MIDGARD_HI_MASK_RLE, r_vanaheim: R_VANAHEIM_HI_MASK_RLE, r_alfheim: R_ALFHEIM_HI_MASK_RLE, r_svartalfheim: R_SVARTALFHEIM_HI_MASK_RLE, r_jotunheim: R_JOTUNHEIM_HI_MASK_RLE \}/); // v3792 r_jotunheim added
   assert.match(index, /meadow: \[\],/); // air-wall circles removed
   assert.match(index, /yggdrasil: \[\]/);
   assert.match(index, /isHiMaskMap\(map\) \? 0\.4 : 0\.8/); // fine A* step on hi-mask maps
@@ -4843,4 +4843,22 @@ test('MAP: r_svartalfheim hi-res mask (v3791)', () => {
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3791);
   assert.match(cl.entries.find(e => e.version === 3791).items.join(' '), /高解析碰撞/);
+});
+
+
+test('MAP: r_jotunheim hi-res mask (v3792)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3792);
+  assert.match(index, /r_jotunheim: R_JOTUNHEIM_HI_MASK_RLE/);
+  assert.match(index, /r_jotunheim: \[\]/);
+  const rle = index.match(/R_JOTUNHEIM_HI_MASK_RLE = "([^"]*)"/)[1];
+  const mask = [];
+  for (const row of rle.split('/')) { let w = 1; for (const c of row.split(',')) { for (let i = 0; i < +c; i++) mask.push(w); w = w === 1 ? 0 : 1; } }
+  assert.equal(mask.length, 320 * 180);
+  const walk = (gx, gy) => { const u = ((gx - gy) * 42 + 1693.44) / 3386.88, v = ((gx + gy) * 21 + 216.56) / 1905.12; return v >= 0.11 && !!mask[Math.min(179, Math.floor(v * 180)) * 320 + Math.min(319, Math.floor(u * 320))]; };
+  assert.ok(walk(18, 18) && walk(10.8, 13.2) && walk(3.4, 19.2) && walk(7.4, 19.2)); // centre/boss arena + NPC Skadi + portal + entry (size15 scaled x2.4)
+  assert.ok(!walk(8.4, 8.4) && !walk(28.8, 8.4) && !walk(26.4, 24) && !walk(15.6, 12) && !walk(5.5, 5.5) && !walk(31, 12) && !walk(5, 24) && !walk(30.5, 30.5)); // pillars/rock/lamp/pine_snow/ice_crystal solid
+  assert.ok(!walk(1, 1)); // horizon corner
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3792);
+  assert.match(cl.entries.find(e => e.version === 3792).items.join(' '), /高解析碰撞/);
 });
