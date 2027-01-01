@@ -4932,3 +4932,16 @@ test('MAP: r_asgard hi-res mask (v3796)', () => {
   assert.ok(cl.latestVersion >= 3796);
   assert.match(cl.entries.find(e => e.version === 3796).items.join(' '), /高解析碰撞/);
 });
+
+test('VFX-P3: nine classes gain a second-layer normal skill (v3797)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3797);
+  const expect = { bash:'shockwave', meteor:'pillar', gale:'ring', smite:'pillar', venom_flurry:'ring', gale_thrust:'shockwave', quake_slam:'shockwave', note_blade:'ring', thorn_whip:'ring' };
+  for (const [id, layer] of Object.entries(expect)) {
+    assert.match(index, new RegExp(id + ":\\{classId:'\\w+',kind:'normal',anchor:'\\w+',duration:1\\.05,layers:\\['sigil','" + layer + "'\\]\\}"), id);
+  }
+  const single = [...index.matchAll(/\w+:\{classId:'\w+',kind:'normal',anchor:'\w+',duration:[\d.]+,layers:\['sigil'\]\}/g)];
+  assert.equal(single.length, 32); // 41 single-sigil normals before v3797, nine upgraded
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3797);
+  assert.match(cl.entries.find(e => e.version === 3797).items.join(' '), /第二層程式特效/);
+});
