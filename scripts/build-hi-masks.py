@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build 320x180 hi-res walkability masks (RLE) for yggdrasil / meadow / ruins / frost / volcano / skyforest / stormpeak / sandtomb / voidrift / starfall / eternal / dawncrest / abysssea / mirrorvale / solarforge / chaosrift / genesis / sanctum / r_midgard.
+"""Build 320x180 hi-res walkability masks (RLE) for yggdrasil / meadow / ruins / frost / volcano / skyforest / stormpeak / sandtomb / voidrift / starfall / eternal / dawncrest / abysssea / mirrorvale / solarforge / chaosrift / genesis / sanctum / r_midgard / r_vanaheim.
 
 v3700 map-template expansion: town got a hand-traced 320x180 mask in
 v3654-v3657; this traces the same template for the World Tree platform
@@ -467,6 +467,30 @@ R_MIDGARD_SOLIDS = [
     (0.500, 0.786, 0.03, 0.045),  # house_b 30.5,30.5
 ]
 
+# r_vanaheim (v3789): fertility realm; horizon + world-trees, trees,
+# signposts, rocks and lamp solid. Authored size 15 upgraded to 36
+# (k=2.4): props below are scaled grid coords (3 authored solids + 10
+# biome ring props; ring spots 5.5,5.5 and 30.5,5.5 skipped, within
+# 3.5 of authored trees; flowers decorative walkable), ellipses via
+# iso->backdrop mapping, size 36. NPC Freya (10.8,13.2), portal
+# (3.4,19.2), entry (7.4,19.2), centre and Njord boss arena walkable.
+R_VANAHEIM_HORIZON_V = 0.16
+R_VANAHEIM_SOLIDS = [
+    (0.515, 0.286, 0.016, 0.045),  # tree 8.4,7.2
+    (0.768, 0.510, 0.016, 0.045),  # tree 28.8,7.2
+    (0.649, 0.563, 0.006, 0.018),  # lamp 26.4,14.4
+    (0.587, 0.301, 0.016, 0.045),  # tree 12,5
+    (0.736, 0.433, 0.012, 0.04),  # signpost 24,5
+    (0.413, 0.301, 0.022, 0.055),  # ygg_tree 5,12
+    (0.736, 0.588, 0.016, 0.045),  # tree 31,12
+    (0.264, 0.433, 0.012, 0.04),  # signpost 5,24
+    (0.587, 0.720, 0.018, 0.025),  # rock 31,24
+    (0.190, 0.510, 0.022, 0.055),  # ygg_tree 5.5,30.5
+    (0.264, 0.588, 0.016, 0.045),  # tree 12,31
+    (0.413, 0.720, 0.012, 0.04),  # signpost 24,31
+    (0.500, 0.786, 0.018, 0.025),  # rock 30.5,30.5
+]
+
 
 def in_poly(u, v, poly):
     inside = False
@@ -662,6 +686,15 @@ def r_midgard_walk(u, v):
     return True
 
 
+def r_vanaheim_walk(u, v):
+    if v < R_VANAHEIM_HORIZON_V:
+        return False
+    for cu, cv, ru, rv in R_VANAHEIM_SOLIDS:
+        if ((u - cu) / ru) ** 2 + ((v - cv) / rv) ** 2 <= 1.0:
+            return False
+    return True
+
+
 if __name__ == '__main__':
     print('const YGGDRASIL_HI_MASK_RLE = "%s";' % build(ygg_walk))
     print('const MEADOW_HI_MASK_RLE = "%s";' % build(meadow_walk))
@@ -682,3 +715,4 @@ if __name__ == '__main__':
     print('const GENESIS_HI_MASK_RLE = "%s";' % build(genesis_walk))
     print('const SANCTUM_HI_MASK_RLE = "%s";' % build(sanctum_walk))
     print('const R_MIDGARD_HI_MASK_RLE = "%s";' % build(r_midgard_walk))
+    print('const R_VANAHEIM_HI_MASK_RLE = "%s";' % build(r_vanaheim_walk))
