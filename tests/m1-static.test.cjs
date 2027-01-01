@@ -5169,7 +5169,7 @@ test('online level-diff expMult parity with local killMonster (v3809)', () => {
   // bonuses on the scaled base, display total credited with the same tag.
   const loot = index.slice(index.indexOf('function applyMmoLootShare'), index.indexOf('function saveMmoCfg'));
   assert.match(loot, /const _ldOnline = getLevelDiffMeta\(player\.lv, Number\(msg\.lv\) \|\| player\.lv\)/);
-  assert.match(loot, /const _gainExpScaled = gainExp > 0 \? Math\.max\(1, Math\.round\(gainExp \* _ldOnline\.expMult\)\) : 0/);
+  assert.match(loot, /const _gainExpScaled = gainExp > 0 \? Math\.max\(1, Math\.round\(gainExp \* _ldOnline\.expMult \* _aiPartyMultOnline\)\) : 0/); // v3810 AI-party mult folded in
   assert.match(loot, /const _blessExtra = Math\.round\(_gainExpScaled \*/);
   assert.match(loot, /player\.exp \+= _gainExpScaled \+ _blessExtra/);
   assert.match(loot, /const _totalExpOnline = _gainExpScaled \+ _blessExtra/);
@@ -5181,4 +5181,28 @@ test('online level-diff expMult parity with local killMonster (v3809)', () => {
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3809);
   assert.match(cl.entries.find(e => e.version === 3809).items.join(' '), /壓等/);
+});
+
+test('online AI-party expMult parity with local killMonster (v3810)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3810);
+  // Local path multiplies exp by the AI party table and tags 組隊×N.N.
+  const local = index.slice(index.indexOf('function killMonster'), index.indexOf('function findNearest'));
+  assert.match(local, /const pMult = getPartyExpMult\(\)/);
+  assert.match(local, /Math\.round\(m\.exp \* pMult \*/);
+  assert.match(local, /\(組隊×\$\{pMult\.toFixed\(1\)\}\)/);
+  assert.match(index, /function getPartyExpMult\(\) \{ return PARTY_EXP_TABLE\[getPartySize\(\)\] \|\| 1\.0; \}/);
+  // Server partyBonusMult is the human-participant formula only.
+  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(server, /partyBonusMult/);
+  // Online path mirrors the AI-party multiplier on the scaled base,
+  // bonuses on top, with the same 組隊 tag; solo mult is 1.0.
+  const loot = index.slice(index.indexOf('function applyMmoLootShare'), index.indexOf('function saveMmoCfg'));
+  assert.match(loot, /const _aiPartyMultOnline = getPartyExpMult\(\)/);
+  assert.match(loot, /gainExp \* _ldOnline\.expMult \* _aiPartyMultOnline/);
+  assert.match(loot, /const _aiTagOnline = getPartySize\(\) > 1 \? ` \(組隊×\$\{_aiPartyMultOnline\.toFixed\(1\)\}\)` : ''/);
+  assert.match(loot, /\$\{pTag\}\$\{_aiTagOnline\}\$\{_lvTagOnline\}/);
+  assert.match(loot, /player\.exp \+= _gainExpScaled \+ _blessExtra/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3810);
+  assert.match(cl.entries.find(e => e.version === 3810).items.join(' '), /AI 隊員/);
 });
