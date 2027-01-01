@@ -5089,10 +5089,26 @@ test('mount expPct online + goldPct on gold drops (v3805)', () => {
   const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3805);
   const loot = index.slice(index.indexOf('function applyMmoLootShare'), index.indexOf('function saveMmoCfg'));
   assert.match(loot, /_mountExpPct[\s\S]*getActiveMountBonus\(\)\.expPct/);
-  assert.match(loot, /gainGold \* \(1 \+ \(getDerivedStats\(\)\.goldPct/);
+  assert.match(loot, /gainGold \* \(1 \+ \(_festOnline \? \(_festOnline\.goldBonus \|\| 0\) : 0\)\) \* \(1 \+ \(getDerivedStats\(\)\.goldPct/); // v3806 festival factor stacked
   const local = index.slice(index.indexOf('function killMonster'), index.indexOf('function findNearest'));
   assert.match(local, /m\.gold \* _fGoldMult \* _R\.gold \* \(1 \+ \(getDerivedStats\(\)\.goldPct/);
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3805);
   assert.match(cl.entries.find(e => e.version === 3805).items.join(' '), /坐騎經驗加成/);
+});
+
+test('online festival tokens/bonus + potion drops mirror local (v3806)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3806);
+  const loot = index.slice(index.indexOf('function applyMmoLootShare'), index.indexOf('function saveMmoCfg'));
+  assert.match(loot, /_festOnline[\s\S]*getActiveFestival\(\)/);
+  assert.match(loot, /_festOnline\.expBonus/);
+  assert.match(loot, /_festOnline\.goldBonus/);
+  assert.match(loot, /getFestivalStore\(_festOnline\)\.st/);
+  assert.match(loot, /msg\.isBoss \? 4 : 1/);
+  assert.match(loot, /_festOnline\.dropChance \|\| 0\.35/);
+  assert.match(loot, /\(msg\.isBoss \? 1 : 0\.35\) \* _dropRateOnline/);
+  assert.match(loot, /Math\.random\(\) < 0\.55 \? 'potHp' : 'potMp'/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3806);
+  assert.match(cl.entries.find(e => e.version === 3806).items.join(' '), /節慶代幣/);
 });
