@@ -5048,3 +5048,22 @@ test('data integrity: portal graph, skill and monster cross-references (v3802 au
   assert.deepEqual([...spawned].filter(id => !monsterIds.includes(id)), [], 'dangling monster spawn refs');
   assert.deepEqual(monsterIds.filter(id => !spawned.has(id)), [], 'monster types never spawned');
 });
+
+
+test('online kills credit side quests like local kills (v3803)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3803);
+  // The lootShare handler must mirror local killMonster side-quest credit,
+  // deduped once per server killId.
+  const loot = index.slice(index.indexOf('function applyMmoLootShare'));
+  const seg = loot.slice(0, loot.indexOf('const MAX_LEVEL'));
+  for (const id of ['sq_kills', 'sq_kills50', 'sq_kills100', 'sq_kills300', 'sq_boss2', 'sq_boss5', 'sq_boss10', 'sq_boss20']) {
+    assert.match(seg, new RegExp("advanceSideQuest\\('" + id + "'\\)"), 'lootShare missing ' + id);
+  }
+  assert.match(seg, /triggerSideQuests\('kill'\)/);
+  assert.match(seg, /triggerSideQuests\(`mapKill:\$\{currentMapId\}`\)/);
+  assert.match(seg, /triggerSideQuests\('boss'\)/);
+  assert.match(seg, /__sideQuestKillCreditedIds/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3803);
+  assert.match(cl.entries.find(e => e.version === 3803).items.join(' '), /支線進度/);
+});
