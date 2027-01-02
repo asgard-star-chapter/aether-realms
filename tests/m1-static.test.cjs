@@ -1357,8 +1357,8 @@ test('custom hair color hue live (v3309)', () => {
   assert.match(index, /APP_RES_VERSION = 3[678]\d\d/);
 });
 
-test('toast spam grouped by template + literal ${} fixed (v3310)', () => {
-  assert.match(index, /v3310 group spam differing only by item name\/amount/);
+test('toast spam grouped by template + literal ${} fixed (v3310, exact-merge since v3816)', () => {
+  assert.match(index, /const _toastKey = String\(msg\); \/\/ v3816/);
   assert.match(index, /_toastSeen\.get\(_toastKey\)/);
   assert.match(index, /__arMutedToastKey/);
   assert.doesNotMatch(index, /'達 \$\{getBagMax/);
@@ -2630,7 +2630,7 @@ test('landscape HUD declutter + damage merge (v3662)', () => {
   assert.match(index, /\.quest-body \{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/);
   assert.match(index, /#sideQuestMini, \.quest-nav-pill \{ display: none !important; \}/);
   assert.match(index, /\.bd-btn \{ height: 34px !important; \}/);
-  assert.match(index, /const _toastMax = \(window\.innerWidth > window\.innerHeight/);
+  assert.match(index, /const _toastMax = modalOpen \? 1 : \(\(window\.innerWidth > window\.innerHeight/); // v3816 panel single-toast prefix
   // damage numbers: clamped size, rapid same-anchor numeric hits merged with count, capped
   assert.match(index, /Math\.max\(9, Math\.min\(_maxSz, size === true \? 15/); // v3663
   assert.match(index, /hit\.amt \+= amt; hit\.hits\+\+/);
@@ -5307,4 +5307,25 @@ test('GM snapshots freeze pre-mutation save (v3815)', () => {
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3815);
   assert.match(cl.entries.find(e => e.version === 3815).items.join(' '), /快照/);
+});
+
+test('HUD toasts merge exact only, mute/open-panel clear, panel single toast (v3816)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3816);
+  // Exact-message key: differing item name/amount no longer merge/overwrite.
+  assert.match(index, /const _toastKey = String\(msg\); \/\/ v3816/);
+  assert.doesNotMatch(index, /replace\(\/【\[\^】\]\*】\/g, '【…】'\)/);
+  // clearToasts drops DOM + dedupe map + timers.
+  assert.match(index, /function clearToasts\(\) \{ \/\/ v3816/);
+  assert.match(index, /if \(wrap\) wrap\.innerHTML = '';/);
+  assert.match(index, /_toastSeen\.clear\(\);/);
+  // Muting clears showing toasts: muted branch + both toggle sites.
+  assert.match(index, /if \(wrap\.children\.length\) clearToasts\(\); \/\/ v3816/);
+  assert.equal((index.match(/if \(player\.muteToasts\) clearToasts\(\);/g) || []).length, 2);
+  // Opening a panel clears background toasts; while open max one toast.
+  const open = index.slice(index.indexOf('function openModal('), index.indexOf('function closeModal()'));
+  assert.match(open, /if \(!_wasOpen\) \{\s+clearToasts\(\); \/\/ v3816/);
+  assert.match(index, /const _toastMax = modalOpen \? 1 :/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3816);
+  assert.match(cl.entries.find(e => e.version === 3816).items.join(' '), /只合併完全相同/);
 });
