@@ -5285,3 +5285,26 @@ test('auto-equip pickup paths respect class-weapon restriction (v3814)', () => {
   assert.ok(cl.latestVersion >= 3814);
   assert.match(cl.entries.find(e => e.version === 3814).items.join(' '), /其他職業/);
 });
+
+test('GM snapshots freeze pre-mutation save (v3815)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3815);
+  const db = fs.readFileSync(path.join(root, 'db.js'), 'utf8');
+  // Central helper; all four PG GM ops capture before mutating and the
+  // history insert writes the frozen string, never rows[0].data after
+  // the in-place mutation (that stored post-operation state).
+  assert.match(db, /function preMutationSnapshotJson\(data\) \{ return JSON\.stringify\(data\); \}/);
+  assert.equal((db.match(/const snapshotJson = preMutationSnapshotJson\(data\); \/\/ v3815 freeze before mutate/g) || []).length, 4);
+  assert.equal((db.match(/\[userId, snapshotJson, prevAt, updatedAt\]\);/g) || []).length, 4);
+  assert.doesNotMatch(db, /\[userId, JSON\.stringify\((?:rows|crows)\[0\]\.data\), prevAt, updatedAt\]\);/);
+  // Capture precedes each mutation site.
+  for (const mut of ['char.gmMail = [...char.gmMail.slice(-49), mail]; syncMirror(data, char);\n          const updatedAt = Math.max(Date.now(), prevAt + 1);\n          await client.query(\'INSERT INTO character_save_history',
+                     'const removed = data.characters.splice(idx, 1)[0];',
+                     'applyAdminPatch(char, patch); syncMirror(data, char);']) {
+    const at = db.indexOf(mut); assert.ok(at > 0, mut.slice(0, 40));
+    assert.ok(db.lastIndexOf('preMutationSnapshotJson(data)', at) > 0);
+    assert.ok(at - db.lastIndexOf('preMutationSnapshotJson(data)', at) < 400, mut.slice(0, 40));
+  }
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3815);
+  assert.match(cl.entries.find(e => e.version === 3815).items.join(' '), /快照/);
+});
