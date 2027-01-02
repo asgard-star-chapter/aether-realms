@@ -5552,3 +5552,19 @@ test('zodiac set-piece slot parity (v3828)', () => {
   assert.ok(cl.latestVersion >= 3828);
   assert.match(cl.entries.find(e => e.version === 3828).items.join(' '), /星座/);
 });
+
+test('festival titles recoverable in title collection (v3829)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3829);
+  // Ownership derives from the persisted festival shop record, not only the
+  // equipped festTitle slot (switching titles used to lose it forever).
+  assert.match(index, /function ownsFestivalTitle\(festId, titleName\) \{/);
+  assert.match(index, /k\.endsWith\('_' \+ festId\) && ed\[k\] && ed\[k\]\.bought && Number\(ed\[k\]\.bought\.fest_title\) >= 1/);
+  for (const [fid, name] of [['xmas','冬夜星使'],['cny','福星高照'],['sakura','賞櫻旅人'],['dragonboat','破浪先鋒'],['midautumn','逐月之子'],['halloween','南瓜魔導']]) {
+    assert.ok(index.includes(`need:() => ownsFestivalTitle('${fid}', '${name}')`), fid);
+    // Shop still sells each title once and equips it on purchase.
+    assert.ok(index.includes(`apply: () => { player.festTitle = '${name}'; }`), name);
+  }
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3829);
+  assert.match(cl.entries.find(e => e.version === 3829).items.join(' '), /節慶稱號/);
+});
