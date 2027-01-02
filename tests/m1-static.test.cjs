@@ -5585,3 +5585,19 @@ test('zodiac proc triggers on crits and ultimates (v3830)', () => {
   assert.ok(cl.latestVersion >= 3830);
   assert.match(cl.entries.find(e => e.version === 3830).items.join(' '), /暴擊/);
 });
+
+test('PK settled damage applied exactly, no double mitigation (v3831)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3831);
+  // Server settlePkHit already mitigates by target verified defense and
+  // pk_result shows that number; target client must not subtract def/dmgRed again.
+  assert.match(server, /const mitigation = 150 \/ \(150 \+ t\.def\);/);
+  assert.match(index, /function damagePlayer\(raw, settled = false\) \{ \/\/ v3831/);
+  assert.match(index, /const dmg = settled \? Math\.max\(1, Math\.round\(raw\)\) : Math\.max\(1, Math\.round\(\(raw - d\.def \* 0\.45\) \* \(1 - \(d\.dmgRed \|\| 0\)\)\)\);/);
+  assert.match(index, /damagePlayer\(Math\.max\(1, Math\.round\(Number\(msg\.dmg\) \|\| 1\)\), true\); \/\/ v3831/);
+  // Mob/field damage keeps normal mitigation (no settled flag).
+  assert.match(index, /damagePlayer\(Math\.round\(m\.atk \* getLevelDiffMeta\(player\.lv, m\.lv\)\.dmgMult\)\);/);
+  assert.match(index, /damagePlayer\(ef\.dmg\);/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3831);
+  assert.match(cl.entries.find(e => e.version === 3831).items.join(' '), /PK/);
+});
