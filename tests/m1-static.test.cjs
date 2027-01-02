@@ -5189,7 +5189,7 @@ test('online AI-party expMult parity with local killMonster (v3810)', () => {
   const local = index.slice(index.indexOf('function killMonster'), index.indexOf('function findNearest'));
   assert.match(local, /const pMult = getPartyExpMult\(\)/);
   assert.match(local, /Math\.round\(m\.exp \* pMult \*/);
-  assert.match(local, /\(組隊×\$\{pMult\.toFixed\(1\)\}\)/);
+  assert.match(local, /\(組隊×\$\{pMult\.toFixed\(2\)\}\)/); // v3839 exact two decimals
   assert.match(index, /function getPartyExpMult\(\) \{ return PARTY_EXP_TABLE\[getPartySize\(\)\] \|\| 1\.0; \}/);
   // Server partyBonusMult is the human-participant formula only.
   const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
@@ -5199,7 +5199,7 @@ test('online AI-party expMult parity with local killMonster (v3810)', () => {
   const loot = index.slice(index.indexOf('function applyMmoLootShare'), index.indexOf('function saveMmoCfg'));
   assert.match(loot, /const _aiPartyMultOnline = getPartyExpMult\(\)/);
   assert.match(loot, /gainExp \* _ldOnline\.expMult \* _aiPartyMultOnline/);
-  assert.match(loot, /const _aiTagOnline = getPartySize\(\) > 1 \? ` \(組隊×\$\{_aiPartyMultOnline\.toFixed\(1\)\}\)` : ''/);
+  assert.match(loot, /const _aiTagOnline = getPartySize\(\) > 1 \? ` \(組隊×\$\{_aiPartyMultOnline\.toFixed\(2\)\}\)` : ''/);
   assert.match(loot, /\$\{pTag\}\$\{_aiTagOnline\}\$\{_lvTagOnline\}/);
   assert.match(loot, /player\.exp \+= _gainExpScaled \+ _blessExtra/);
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
@@ -5740,4 +5740,21 @@ test('recommended stat pri + world-event desc parity (v3838)', () => {
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3838);
   assert.match(cl.entries.find(e => e.version === 3838).items.join(' '), /推薦配點/);
+});
+
+test('claim-all lv lock + auto-equip score + party mult parity (v3839)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3839);
+  // Claim-all and single claim use the same reqLv condition as the button count.
+  assert.match(index, /const claimable = SIDE_QUESTS\.filter\(sq => sq\.done && !sq\.claimed && player\.lv >= \(sq\.reqLv \|\| 1\)\)\.length;/);
+  assert.match(index, /if \(sq\.done && !sq\.claimed && player\.lv >= \(sq\.reqLv \|\| 1\)\) \{ \/\/ v3839/);
+  assert.match(index, /if \(!sq \|\| !sq\.done \|\| sq\.claimed \|\| player\.lv < \(sq\.reqLv \|\| 1\)\) return; \/\/ v3839/);
+  // Auto-equip/auto-sell judge by displayed gear score, not the private formula.
+  assert.match(index, /const scoreItem = \(it\) => calcGearScore\(it\); \/\/ v3839/);
+  assert.ok(!index.includes('(it.atk || 0) * 2.2'), 'private scoreItem formula remains');
+  // Party EXP multiplier prints exact two decimals everywhere.
+  assert.ok(!/pMult\.toFixed\(1\)|_aiPartyMultOnline\.toFixed\(1\)|getPartyExpMult\(\)\.toFixed\(1\)/.test(index), 'toFixed(1) party mult remains');
+  assert.match(index, /目前經驗值加成：\+\$\{bonus\}%（\$\{getPartyExpMult\(\)\.toFixed\(2\)\}× EXP）/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3839);
+  assert.match(cl.entries.find(e => e.version === 3839).items.join(' '), /一鍵領獎/);
 });
