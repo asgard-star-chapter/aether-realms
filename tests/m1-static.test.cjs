@@ -5601,3 +5601,20 @@ test('PK settled damage applied exactly, no double mitigation (v3831)', () => {
   assert.ok(cl.latestVersion >= 3831);
   assert.match(cl.entries.find(e => e.version === 3831).items.join(' '), /PK/);
 });
+
+test('potion full-value guard + actual-amount float (v3832)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3832);
+  // Full HP/MP refuses before consuming (guard precedes the decrement).
+  assert.match(index, /if \(player\.hp >= player\.maxHp\) \{ toast\('生命已全滿，不需喝藥水', '#4ade80'\); return; \} \/\/ v3832[\s\S]{0,200}player\.potHp = Math\.max\(0, Math\.floor\(Number\(player\.potHp\) \|\| 0\) - 1\)/);
+  assert.match(index, /if \(player\.mp >= player\.maxMp\) \{ toast\('魔力已全滿，不需喝藥水', '#38bdf8'\); return; \} \/\/ v3832[\s\S]{0,200}player\.potMp = Math\.max\(0, Math\.floor\(Number\(player\.potMp\) \|\| 0\) - 1\)/);
+  // Float shows actual credited amount (truncated by max), not nominal heal.
+  assert.match(index, /spawnFloat\(player\.gx, player\.gy, `\+\$\{Math\.round\(player\.hp - _hpBefore\)\} HP`/);
+  assert.match(index, /spawnFloat\(player\.gx, player\.gy, `\+\$\{Math\.round\(player\.mp - _mpBefore\)\} MP`/);
+  const potionFn = index.slice(index.indexOf('function usePotion(kind)'), index.indexOf('function damagePlayer'));
+  assert.ok(!potionFn.includes('`+${h} HP`') && !potionFn.includes('`+${m} MP`'));
+  // Auto-drink thresholds still trigger below full (unaffected by the guard).
+  assert.match(index, /player\.hp < player\.maxHp \* \(autoHuntCfg\.hpPct \/ 100\) && player\.potHp > 0\) usePotion\('hp'\)/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3832);
+  assert.match(cl.entries.find(e => e.version === 3832).items.join(' '), /全滿時不消耗藥水/);
+});
