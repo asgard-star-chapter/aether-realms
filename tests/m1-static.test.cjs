@@ -5618,3 +5618,22 @@ test('potion full-value guard + actual-amount float (v3832)', () => {
   assert.ok(cl.latestVersion >= 3832);
   assert.match(cl.entries.find(e => e.version === 3832).items.join(' '), /全滿時不消耗藥水/);
 });
+
+test('heal/mp floats show actual credited amount (v3833)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3833);
+  // No heal/mp float may interpolate the nominal amount variables anymore.
+  for (const nominal of ['`+${h} HP`', '`+${mpG} MP`', '`+${hAmt} HP`', '`+${sh} 幽步`', '`+${lh} 戰吼`', '狂戰咆哮! +${h} HP', '治癒 +${heal}', '甘露 +${_rg}', '`+${h}HP +${mpG}MP`', '】+${_h}HP', '回血 +${hAmt} / 回魔 +${mpAmt}']) {
+    assert.ok(!index.includes(nominal), 'nominal heal float remains: ' + nominal);
+  }
+  // Actual-credited pattern present across the patched paths (>= 14 sites).
+  const actual = index.match(/Math\.round\(player\.(?:hp|mp) - _(?:hp|mp)B\)/g) || [];
+  assert.ok(actual.length >= 14, 'actual-credited floats: ' + actual.length);
+  // Titan-group toast uses amounts captured before dealDamage side effects.
+  assert.match(index, /const _hAct = Math\.round\(player\.hp - _hpB\), _mpAct = Math\.round\(player\.mp - _mpB\); \/\/ v3833/);
+  assert.match(index, /回血 \+\$\{_hAct\} \/ 回魔 \+\$\{_mpAct\}/);
+  // Heal magnitudes unchanged (display-only fix).
+  assert.match(index, /const pct = \(sk\.id === 'cry' \? 0\.25 : sk\.id === 'starheal' \? 0\.45 : 0\.55\) \* skMult;/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3833);
+  assert.match(cl.entries.find(e => e.version === 3833).items.join(' '), /實際回復量/);
+});
