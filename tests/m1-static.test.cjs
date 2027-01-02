@@ -5777,3 +5777,34 @@ test('craft dex eligibility + maxMake + no silent 30 slice (v3840)', () => {
   assert.ok(cl.latestVersion >= 3840);
   assert.match(cl.entries.find(e => e.version === 3840).items.join(' '), /工匠圖鑑/);
 });
+
+test('auction mine + leaderboard offline + zodiac pity parity (v3841)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3841);
+  // One auction-mine predicate (account id authoritative, name legacy fallback)
+  // used by listing count, browse isMine, and mine/history.
+  assert.match(index, /const isMineAuc = \(a\) => \(a\.sellerId && myKey\) \? a\.sellerId === myKey : a\.sellerName === \(player\.name \|\| '星辰旅人'\); \/\/ v3841/);
+  assert.ok(index.includes('mmoAuctions.filter(isMineAuc).length'), 'listing count not unified');
+  assert.ok(index.includes('const isMine = isMineAuc(a); // v3841'), 'browse isMine not unified');
+  assert.ok(index.includes('const mine = mmoAuctions.filter(isMineAuc); // v3841'), 'mine tab not unified');
+  assert.ok(!index.includes("a.sellerName === (player.name || '')"), 'name-only mine judgement remains');
+  // Leaderboard offline self-view: no online dot, rank, podium or Top 20 title.
+  assert.match(index, /online: false \/\/ v3841 offline self-view/);
+  assert.match(index, /const _lbOffline = !\(mmoStatus === 'online'/);
+  assert.ok(index.includes("const medal = _lbOffline ? '・'"), 'offline medal not suppressed');
+  assert.ok(index.includes('未連線／此分類尚無全服資料，以下僅為自己的數值自覽，不代表名次'), 'offline notice missing');
+  assert.ok(index.includes("我的名次：<b>未連線，未排名</b>"), 'offline rank not suppressed');
+  assert.ok(index.includes("排行榜（未連線自覽）"), 'offline title missing');
+  // Zodiac pity text states the real rule; toast shows actual progress, no fake +1 at cap.
+  assert.ok(!index.includes('未掉裝，保底+1'), 'fake pity +1 toast remains');
+  assert.ok(index.includes('缺件保底已滿 ${ZODIAC_PITY_MAX}/${ZODIAC_PITY_MAX}，下次掉裝必為缺件部位'), 'pity cap toast missing');
+  assert.ok(index.includes('缺件保底：<b>${_pity}/${ZODIAC_PITY_MAX}</b>（達 ${ZODIAC_PITY_MAX - 1} 後，下次掉裝必為缺件部位；未掉裝不保證掉）'), 'pity panel rule missing');
+  // Mechanism unchanged: pity biases slot choice only at >= MAX-1 on a drop roll.
+  assert.match(index, /const usePity = \(idx === 0 && _curPity >= ZODIAC_PITY_MAX - 1\);/);
+  // Auto-buy potion text states trigger condition; price/amount unchanged.
+  assert.ok(index.includes('自動狩獵中（非安全區）紅／藍藥水歸零花 35G 買 3 瓶'));
+  assert.ok(index.includes('自動狩獵中（非安全區）紅／藍藥水歸零時花 35G 買 3 瓶'));
+  assert.match(index, /if \(player\.potHp <= 0 && player\.gold >= 35\) \{ player\.gold -= 35; player\.potHp \+= 3;/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3841);
+  assert.match(cl.entries.find(e => e.version === 3841).items.join(' '), /我的上架/);
+});
