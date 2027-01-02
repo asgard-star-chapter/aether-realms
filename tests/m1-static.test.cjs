@@ -5568,3 +5568,20 @@ test('festival titles recoverable in title collection (v3829)', () => {
   assert.ok(cl.latestVersion >= 3829);
   assert.match(cl.entries.find(e => e.version === 3829).items.join(' '), /節慶稱號/);
 });
+
+test('zodiac proc triggers on crits and ultimates (v3830)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3830);
+  // Hit-trigger signs (aries/gemini/libra/sagittarius/aquarius/pisces) must
+  // proc on crits too; previously dealDamage sent only 'crit' on a crit.
+  assert.match(index, /triggerZodiacProc\('hit', m, dmg\); if \(isCrit\) triggerZodiacProc\('crit', m, dmg\);/);
+  assert.ok(!index.includes("triggerZodiacProc(isCrit ? 'crit' : 'hit'"));
+  // Trigger mismatch returns before chance/ICD, so the paired call cannot
+  // double-proc or consume the shared cooldown.
+  assert.match(index, /if \(zs\.procInfo\.trigger !== triggerType\) return;/);
+  // Virgo 'cast' proc fires from ultimates as well as regular skills.
+  assert.match(index, /magicCds\[sk\.id\] = sk\.cd \* \(1 - d\.cdr\);\n    try \{ triggerZodiacProc\('cast', null, d\.atk \* getSkillPowerMult\(sk\.id\)\); \}/);
+  assert.match(index, /try \{ triggerZodiacProc\('cast', null, skAtk\); \}/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3830);
+  assert.match(cl.entries.find(e => e.version === 3830).items.join(' '), /暴擊/);
+});
