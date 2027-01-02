@@ -5682,3 +5682,24 @@ test('auto-sell/check-in fold toast equals credit + Lyra desc (v3835)', () => {
   assert.ok(cl.latestVersion >= 3835);
   assert.match(cl.entries.find(e => e.version === 3835).items.join(' '), /自動售出/);
 });
+
+test('legacy enhance level parity (v3836)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3836);
+  // Single source reads all three aliases, clamped.
+  assert.match(index, /function itemEnhLv\(it\) \{ return it \? clampItemEnh\(it\.enh \|\| it\.enhance \|\| it\.plus\) : 0; \}/);
+  // Workshop logic must not read it.enh alone (legacy plus-only reset to +1).
+  assert.ok(!index.includes('const lv = it.enh || 0;'), 'enh-only lv read remains');
+  assert.ok(!index.includes('(it.enh || 0) < 15'), 'enh-only loop guard remains');
+  assert.match(index, /function enhanceItem\(it\) \{\s+const lv = itemEnhLv\(it\);/);
+  assert.match(index, /function getEnhanceCost\(it\) \{\s+const lv = itemEnhLv\(it\);/);
+  assert.ok((index.match(/itemEnhLv\(it\)/g) || []).length >= 6, 'workshop itemEnhLv sites');
+  // Success keeps aliases in sync; rates/cost formula unchanged.
+  assert.match(index, /if \('enhance' in it\) it\.enhance = it\.enh;/);
+  assert.match(index, /function getEnhanceRate\(lv\) \{\s+if \(lv < 5\) return 100;\s+if \(lv < 9\) return 85;\s+return 65;/);
+  // Auction detail prints the computed enh/lv, never +undefined / Lv.1 legacy.
+  assert.ok(!index.includes('強化+${selItem.enh'), 'auction +undefined remains');
+  assert.match(index, /基礎 Lv\.\$\{itemLevelOf\(selItem\)\}/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3836);
+  assert.match(cl.entries.find(e => e.version === 3836).items.join(' '), /強化工坊/);
+});
