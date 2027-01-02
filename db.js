@@ -57,6 +57,12 @@ function leaderboardSummary(data) {
     gearScore: Number(c.gearScore) || 0, gold: Number(c.gold) || 0, killsTotal: kills,
   };
 }
+// v3815 GM snapshot P0: freeze the pre-operation save as a JSON string
+// BEFORE mutating it. The PG GM ops alias rows[0].data and mutate in
+// place; serializing rows[0].data after the mutation stored the
+// post-operation state as the "before" snapshot, so restore could not
+// undo the action. History inserts must write this frozen string.
+function preMutationSnapshotJson(data) { return JSON.stringify(data); }
 function syncMirror(data, char) {
   if (data && Array.isArray(data.characters) && data.save && char && data.save.name === char.name) data.save = char;
 }
@@ -787,11 +793,12 @@ function createStore(dataDir) {
           const data = rows[0].data; const prevAt = Number(rows[0].updated_at);
           const char = pickChar(data, charName);
           if (!char || (charName && char.name !== charName)) throw new Error('找不到角色：' + charName);
+          const snapshotJson = preMutationSnapshotJson(data); // v3815 freeze before mutate
           if (!Array.isArray(char.gmMail)) char.gmMail = [];
           char.gmMail = [...char.gmMail.slice(-49), mail]; syncMirror(data, char);
           const updatedAt = Math.max(Date.now(), prevAt + 1);
           await client.query('INSERT INTO character_save_history (user_id, data, updated_at, archived_at) VALUES ($1,$2::jsonb,$3,$4)',
-            [userId, JSON.stringify(rows[0].data), prevAt, updatedAt]);
+            [userId, snapshotJson, prevAt, updatedAt]);
           await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1',
             [userId, JSON.stringify(data), updatedAt]);
           return { mail, updatedAt };
@@ -836,12 +843,13 @@ function createStore(dataDir) {
           if (!Array.isArray(data.characters)) throw new Error('舊格式存檔不支援刪除角色');
           const idx = data.characters.findIndex(c => c && c.name === charName);
           if (idx < 0) throw new Error('找不到角色：' + charName);
+          const snapshotJson = preMutationSnapshotJson(data); // v3815 freeze before mutate
           const removed = data.characters.splice(idx, 1)[0];
           if (data.save && data.save.name === charName) data.save = data.characters[0] || null;
           if (Number(data.activeCharSlot) >= data.characters.length) data.activeCharSlot = Math.max(0, data.characters.length - 1);
           const updatedAt = Math.max(Date.now(), prevAt + 1);
           await client.query('INSERT INTO character_save_history (user_id, data, updated_at, archived_at) VALUES ($1,$2::jsonb,$3,$4)',
-            [userId, JSON.stringify(rows[0].data), prevAt, updatedAt]);
+            [userId, snapshotJson, prevAt, updatedAt]);
           await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1',
             [userId, JSON.stringify(data), updatedAt]);
           return { removed: { name: removed.name, lv: removed.lv }, remaining: data.characters.length, updatedAt };
@@ -856,10 +864,11 @@ function createStore(dataDir) {
           const char = pickChar(data, charName);
           if (!char || (charName && char.name !== charName)) throw new Error('找不到角色：' + charName);
           const before = { lv: char.lv, exp: char.exp, gold: char.gold, diamonds: char.diamonds, faith: char.faith };
+          const snapshotJson = preMutationSnapshotJson(data); // v3815 freeze before mutate
           applyAdminPatch(char, patch); syncMirror(data, char);
           const updatedAt = Math.max(Date.now(), prevAt + 1);
           await client.query('INSERT INTO character_save_history (user_id, data, updated_at, archived_at) VALUES ($1,$2::jsonb,$3,$4)',
-            [userId, JSON.stringify(rows[0].data), prevAt, updatedAt]);
+            [userId, snapshotJson, prevAt, updatedAt]);
           await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1',
             [userId, JSON.stringify(data), updatedAt]);
           return { before, after: { lv: char.lv, exp: char.exp, gold: char.gold, diamonds: char.diamonds, faith: char.faith }, updatedAt };
@@ -904,11 +913,12 @@ function createStore(dataDir) {
           const data = crows[0].data; const prevAt = Number(crows[0].updated_at);
           const char = pickChar(data, charName);
           if (!char || (charName && char.name !== charName)) throw new Error('找不到角色：' + charName);
+          const snapshotJson = preMutationSnapshotJson(data); // v3815 freeze before mutate
           if (!Array.isArray(char.gmMail)) char.gmMail = [];
           char.gmMail = [...char.gmMail.slice(-49), mail]; syncMirror(data, char);
           const updatedAt = Math.max(Date.now(), prevAt + 1);
           await client.query('INSERT INTO character_save_history (user_id, data, updated_at, archived_at) VALUES ($1,$2::jsonb,$3,$4)',
-            [userId, JSON.stringify(crows[0].data), prevAt, updatedAt]);
+            [userId, snapshotJson, prevAt, updatedAt]);
           await client.query('UPDATE characters SET data = $2::jsonb, updated_at = $3 WHERE user_id = $1',
             [userId, JSON.stringify(data), updatedAt]);
           await client.query('INSERT INTO gift_code_redemptions (code, user_id, char_name, at) VALUES ($1,$2,$3,$4)', [code, userId, char.name, Date.now()]);
@@ -933,7 +943,7 @@ function createStore(dataDir) {
           const updatedAt = Math.max(Date.now(), (cur.length ? Number(cur[0].updated_at) : 0) + 1);
           if (cur.length) await client.query(
             'INSERT INTO character_save_history (user_id, data, updated_at, archived_at) VALUES ($1,$2::jsonb,$3,$4)',
-            [userId, JSON.stringify(cur[0].data), Number(cur[0].updated_at), updatedAt]);
+            [userId, preMutationSnapshotJson(cur[0].data), Number(cur[0].updated_at), updatedAt]); // v3815
           await client.query(
             `INSERT INTO characters (user_id, data, updated_at) VALUES ($1,$2::jsonb,$3)
              ON CONFLICT (user_id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
