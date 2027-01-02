@@ -5758,3 +5758,22 @@ test('claim-all lv lock + auto-equip score + party mult parity (v3839)', () => {
   assert.ok(cl.latestVersion >= 3839);
   assert.match(cl.entries.find(e => e.version === 3839).items.join(' '), /一鍵領獎/);
 });
+
+test('craft dex eligibility + maxMake + no silent 30 slice (v3840)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3840);
+  // Dex reward judged by the handler rule, not always craftable.
+  assert.match(index, /if \(r\.give === 'dex'\) return \(\(player\.qolFlags && player\.qolFlags\['perm:craftCount'\]\) \|\| 0\) >= 10 && !\(player\.qolFlags && player\.qolFlags\['perm:craftDex'\]\);/);
+  assert.match(index, /累計製作 10 次後一次性領取 💎\+10/);
+  assert.match(index, /圖鑑獎勵進度：累計製作/);
+  // No hard-coded warehouse 0, no fake maxMake cap.
+  assert.ok(!index.includes('／倉庫 0'), 'hard-coded warehouse 0 remains');
+  assert.ok(index.includes(': Infinity)) : 0; // v3840'), 'maxMake cap remains');
+  // Auction sell grid + enhance bag list show the whole bag.
+  assert.ok(!index.includes('const inv = (player.inventory || []).slice(0, 30);'), 'auction 30-slice remains');
+  assert.ok(!/filter\(it => it && it\.slot\)\.slice\(0, 30\)/.test(index), 'enhance 30-slice remains');
+  // exp15 toast states credited amount.
+  assert.match(index, /經驗精華生效，經驗 \+\$\{_gain\.toLocaleString\(\)\}/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3840);
+  assert.match(cl.entries.find(e => e.version === 3840).items.join(' '), /工匠圖鑑/);
+});
