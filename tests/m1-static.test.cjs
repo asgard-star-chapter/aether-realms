@@ -5533,3 +5533,22 @@ test('buff/control durations only extend, never shorten (v3827)', () => {
   assert.ok(cl.latestVersion >= 3827);
   assert.match(cl.entries.find(e => e.version === 3827).items.join(' '), /只會延長/);
 });
+
+test('zodiac set-piece slot parity (v3828)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3828);
+  // generateItem can roll stats/icon/weapon family for a forced slot/class.
+  assert.match(index, /function generateItem\(lv, forceRarity = null, forceSlot = null, forceClassId = null\) \{ \/\/ v3828/);
+  assert.match(index, /const slot = EQUIP_SLOTS\.includes\(forceSlot\) \? forceSlot : EQUIP_SLOTS\[Math\.floor\(Math\.random\(\) \* EQUIP_SLOTS\.length\)\];/);
+  assert.match(index, /const classId = \(forceClassId && CLASS_WEAPONS\[forceClassId\]\) \? forceClassId :/);
+  // Both zodiac settlements (local + online) roll for targetSlot directly;
+  // no random-slot roll with slot overwritten afterwards remains.
+  assert.match(index, /const zItem = generateItem\(m\.lv, rar, targetSlot\); \/\/ v3828/);
+  assert.match(index, /const zItem = generateItem\(Number\(msg\.lv\) \|\| player\.lv, rar, targetSlot\); \/\/ v3828/);
+  assert.ok(!index.includes('zItem.slot = targetSlot'));
+  // Crafting rolls recipe slot/class directly (no reroll loop / classId overwrite).
+  assert.match(index, /const it = generateItem\(player\.lv, sel\.rarity, sel\.slot, sel\.slot === 'weapon' \? player\.classId : null\); \/\* v3828/);
+  assert.ok(!index.includes('while (it.slot !== sel.slot'));
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3828);
+  assert.match(cl.entries.find(e => e.version === 3828).items.join(' '), /星座/);
+});
