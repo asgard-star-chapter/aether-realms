@@ -5357,7 +5357,7 @@ test('pet roster sanitize + supply clamp + potion integer (v3817)', () => {
 test('F1-F8 customizable skill hotkeys (v3818)', () => {
   const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3818);
   // Eight slots, defaults F1-F4 skills + magic/pet/potions, invalid -> empty.
-  assert.match(index, /const FKEY_DEFAULTS = \['skill0','skill1','skill2','skill3','magic','pet','potHp','potMp'\];/);
+  assert.match(index, /const FKEY_DEFAULTS = \['skill0','skill1','skill2','skill3','skill4','skill5','magic','pet'\];/); // v3819 defaults
   assert.match(index, /function fkeySlots\(\) \{/);
   assert.match(index, /\[0,1,2,3,4,5,6,7\]\.map\(i => HOTBAR_ACTIONS\.includes\(player\.fkeys\[i\]\) \? player\.fkeys\[i\] : 'empty'\)/);
   // Runner dispatches the same action set as the 5-8 hotbar.
@@ -5374,4 +5374,18 @@ test('F1-F8 customizable skill hotkeys (v3818)', () => {
   const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
   assert.ok(cl.latestVersion >= 3818);
   assert.match(cl.entries.find(e => e.version === 3818).items.join(' '), /F1–F8/);
+});
+
+test('skill4/skill5 bindable + F1-F6 defaults (v3819)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3819);
+  assert.match(index, /const HOTBAR_ACTIONS = \['empty','skill0','skill1','skill2','skill3','skill4','skill5','magic','pet','potHp','potMp','auto'\];/);
+  // Every class really has six skills, so F1-F6 defaults cover all of them.
+  assert.match(index, /const FKEY_DEFAULTS = \['skill0','skill1','skill2','skill3','skill4','skill5','magic','pet'\];/);
+  // Skill bar badge: 5th/6th skill show F5/F6, not Digit5/Digit6 (hotbar keys).
+  assert.ok(index.includes("${i < 4 ? i + 1 : 'F' + (i + 1)}"));
+  // Cooldown overlays update for all six skills.
+  assert.match(index, /for \(let i = 0; i < 6; i\+\+\) \{ \/\/ v3819 six skills/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3819);
+  assert.match(cl.entries.find(e => e.version === 3819).items.join(' '), /第 5、6 招/);
 });
