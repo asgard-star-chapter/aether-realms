@@ -5835,3 +5835,40 @@ test('effective skill cd + tower preview + weakness + explore/pity/streak parity
   assert.ok(cl.latestVersion >= 3842);
   assert.match(cl.entries.find(e => e.version === 3842).items.join(' '), /弱點手冊/);
 });
+
+test('guild donate + trade bag + guide + failure disclosure + CHA scope parity (v3843)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3843);
+  // Daily guild donate is symbolic (handler never sent guild_donate).
+  assert.ok(index.includes('象徵性捐獻 <b>${cost.toLocaleString()}G</b>（不入公會倉庫'), 'daily donate text not symbolic');
+  assert.ok(!index.includes('給公會「${escapeMmoHtml(player.guildName)}」'), 'daily donate still claims warehouse');
+  // Guild panel donate guards the server 2s cooldown before deducting.
+  assert.ok(index.includes('window._guildDonateAt = Date.now();'), 'donate cooldown guard missing');
+  assert.match(index, /Date\.now\(\) - \(window\._guildDonateAt \|\| 0\) < 2000/);
+  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(server, /nowD - \(p\.lastGuildDonateAt \|\| 0\) < 2000/);
+  // Trade bag lists everything (scrollable), no silent 24 slice.
+  assert.ok(!index.includes('(player.inventory || []).slice(0, 24)'), 'trade 24-slice remains');
+  assert.ok(index.includes('const bagItems = (player.inventory || []); // v3843'), 'trade bag not full');
+  // Guide numbers match data.
+  assert.ok(index.includes('6 招一般技能與 8 招奧義'), 'guide skill count wrong');
+  assert.ok(!index.includes('30 種魔法技能'), 'guide 30 skills remains');
+  assert.ok(index.includes('${Object.keys(MAPS).length} 張等角地圖'), 'guide map count not dynamic');
+  assert.ok(!index.includes('28 張 36×36'), 'guide map claim remains');
+  assert.ok(index.includes('稀有（1.75×）、史詩（1.9×）、傳說（2.35×）'), 'guide rarity mults wrong');
+  assert.match(index, /rare: \{ name: '稀有', color: '#4674a3', mult: 1\.75 \}/);
+  assert.match(index, /legend: \{ name: '傳說', color: '#c48921', mult: 2\.35 \}/);
+  // Failure rewards disclosed before entry; amounts unchanged.
+  assert.ok(index.includes('落敗安慰獎為勝利金幣 15%'), 'arena consolation not disclosed');
+  assert.match(index, /const consolation = Math\.floor\(foe\.gold \* 0\.15\);/);
+  assert.ok(index.includes('失敗保住 20% 金幣'), 'escort failure not disclosed');
+  assert.match(index, /const g = Math\.round\(r\.gold \* 0\.2\);/);
+  assert.ok(index.includes('失敗帶回 15% 金幣'), 'dungeon failure not disclosed');
+  assert.match(index, /const g = Math\.round\(t\.gold \* 0\.15\);/);
+  assert.ok(index.includes('入場即消耗 1 次，死亡或離開結束本輪、不退次數且無通關安慰獎'), 'frostlamp entry cost not disclosed');
+  // CHA discount scope: potions/box only, forge full price.
+  assert.ok(index.includes('裝備商藥水／寶箱折扣、金幣與掉落加成'), 'CHA desc scope missing');
+  assert.ok(index.includes('僅藥水／寶箱，武器合成不折'), 'shop header scope missing');
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3843);
+  assert.match(cl.entries.find(e => e.version === 3843).items.join(' '), /象徵性捐獻/);
+});
