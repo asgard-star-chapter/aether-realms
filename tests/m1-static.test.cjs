@@ -5703,3 +5703,23 @@ test('legacy enhance level parity (v3836)', () => {
   assert.ok(cl.latestVersion >= 3836);
   assert.match(cl.entries.find(e => e.version === 3836).items.join(' '), /強化工坊/);
 });
+
+test('bestiary capped stats + pet-snack desc + check-in toast (v3837)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3837);
+  // Bestiary prints capped base stats, never raw table hp/atk/def.
+  assert.ok(!index.includes('HP ${d.hp} / 攻 ${d.atk} / 防 ${d.def}'), 'raw bestiary stats remain');
+  assert.match(index, /const _caps = mobStatCaps\(d\.lv, !!d\.isBoss\); \/\/ v3837/);
+  assert.match(index, /HP \$\{Math\.min\(d\.hp, _caps\.hp\)\.toLocaleString\(\)\} \/ 攻 \$\{Math\.min\(d\.atk, _caps\.atk\)\.toLocaleString\(\)\} \/ 防 \$\{Math\.min\(d\.def, _caps\.def\)\.toLocaleString\(\)\}/);
+  // Spawn still caps the same way (display mirrors spawn, magnitudes unchanged).
+  assert.match(index, /const _hp = Math\.max\(1, Math\.round\(Math\.min\(t\.hp, _caps\.hp\) \* _diff\.hp\)\)/);
+  // Pet snack desc matches its grant (+50 faith, no pet exp promised).
+  assert.ok(index.includes("desc: '寵物吃得開心，信仰 +50'"));
+  assert.ok(!index.includes('出戰寵物等級經驗'), 'pet-exp promise remains');
+  assert.match(index, /else if \(sel\.give === 'petfood'\) \{ player\.faithPts \+= 50;/);
+  // Festival check-in toast lists the potions it credits.
+  assert.match(index, /player\.potHp \+= r\.potHp;\s+player\.potMp \+= r\.potMp;/);
+  assert.match(index, /簽到成功！獲得 \$\{fest\.tokenIcon\}\$\{r\.tokens\}・💰\$\{r\.gold\}・🧪\$\{r\.potHp\}\/\$\{r\.potMp\}・✨\$\{r\.faith\}/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3837);
+  assert.match(cl.entries.find(e => e.version === 3837).items.join(' '), /怪物圖鑑/);
+});
