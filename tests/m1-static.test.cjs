@@ -5329,3 +5329,27 @@ test('HUD toasts merge exact only, mute/open-panel clear, panel single toast (v3
   assert.ok(cl.latestVersion >= 3816);
   assert.match(cl.entries.find(e => e.version === 3816).items.join(' '), /只合併完全相同/);
 });
+
+test('pet roster sanitize + supply clamp + potion integer (v3817)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3817);
+  // Owned deduped/valid, active deduped and must be owned, primary follows roster head.
+  assert.match(index, /function sanitizePetRoster\(\) \{ \/\/ v3817/);
+  assert.match(index, /if \(id && PETS\[id\] && !owned\.includes\(id\)\) owned\.push\(id\)/);
+  assert.match(index, /if \(id && owned\.includes\(id\) && !active\.includes\(id\)\) active\.push\(id\)/);
+  assert.match(index, /player\.activePet = player\.activePets\[0\];/);
+  assert.match(index, /return sanitizePetRoster\(\)\.slice\(0, getPetLimit\(\)\);/);
+  assert.match(index, /sanitizePetRoster\(\); \/\/ v3817 dedupe \+ owned validation on load/);
+  // Supply thresholds clamp to slider ranges at both load assign sites.
+  assert.match(index, /function clampAutoHuntCfg\(\) \{ \/\/ v3817/);
+  assert.match(index, /autoHuntCfg\.hpPct = _cl\(autoHuntCfg\.hpPct, 10, 95, 50\);/);
+  assert.match(index, /autoHuntCfg\.returnHpPct = _cl\(autoHuntCfg\.returnHpPct, 5, 60, 20\);/);
+  assert.match(index, /autoHuntCfg\.magicMpPct = _cl\(autoHuntCfg\.magicMpPct, 0, 90, 20\);/);
+  assert.equal((index.match(/clampAutoHuntCfg\(\);/g) || []).length, 2);
+  // Potion stock integer on load and never negative when drinking.
+  assert.match(index, /player\.potHp = Math\.max\(0, Math\.floor\(Number\(data\.potHp\) \|\| 0\)\); \/\/ v3817/);
+  assert.match(index, /player\.potHp = Math\.max\(0, Math\.floor\(Number\(player\.potHp\) \|\| 0\) - 1\); \/\/ v3817/);
+  assert.match(index, /player\.potMp = Math\.max\(0, Math\.floor\(Number\(player\.potMp\) \|\| 0\) - 1\); \/\/ v3817/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3817);
+  assert.match(cl.entries.find(e => e.version === 3817).items.join(' '), /去重/);
+});
