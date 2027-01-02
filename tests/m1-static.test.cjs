@@ -5404,3 +5404,27 @@ test('guardian regen magnitude applies (v3820)', () => {
   assert.ok(cl.latestVersion >= 3820);
   assert.match(cl.entries.find(e => e.version === 3820).items.join(' '), /蓋亞/);
 });
+
+test('pet second bonuses apply: star_fairy cdr / thunder_fox spd / shadow_fox crit (v3821)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3821);
+  // buffText promises (source of truth for the formulas).
+  assert.match(index, /buffText: \(lv\) => `最大魔力 \+\$\{14 \+ lv \* 3\}%・冷卻 -\$\{4 \+ Math\.floor\(lv \* 0\.8\)\}%`/);
+  assert.match(index, /buffText: \(lv\) => `攻擊 \+\$\{10 \+ lv \* 2\}%・移速 \+\$\{6 \+ Math\.floor\(lv \* 0\.9\)\}%`/);
+  assert.match(index, /buffText: \(lv\) => `攻擊 \+\$\{8 \+ lv \* 2\}%・暴擊 \+\$\{8 \+ lv\}%`/);
+  // Mechanism now accumulates the same formulas x evolve buffMult.
+  assert.match(index, /else if \(pid === 'star_fairy'\) \{ petMpPct \+= \(\(14 \+ lv \* 3\) \/ 100\) \* em; petCdr \+= \(\(4 \+ Math\.floor\(lv \* 0\.8\)\) \/ 100\) \* em; \} \/\/ v3821/);
+  assert.match(index, /else if \(pid === 'thunder_fox'\) \{ petAtkPct \+= \(\(10 \+ lv \* 2\) \/ 100\) \* em; petSpdPct \+= \(\(6 \+ Math\.floor\(lv \* 0\.9\)\) \/ 100\) \* em; \} \/\/ v3821/);
+  assert.match(index, /else if \(pid === 'shadow_fox'\) \{ petAtkPct \+= \(\(8 \+ lv \* 2\) \/ 100\) \* em; petCrit \+= \(\(8 \+ lv\) \/ 100\) \* em; \} \/\/ v3821/);
+  // Wired into the derived totals (existing caps: cdr 0.60, crit 0.95 via petCrit).
+  assert.match(index, /cdr: Math\.min\(0\.60, \(g\.cdr \|\| 0\) \+ jb\.cdr \+ pb\.cdr \+ \(mb\.cdr \|\| 0\) \+ \(zs\.cdr \|\| 0\) \+ petCdr\), \/\/ v3821/);
+  assert.match(index, /const _moveAdd = \(g\.spdPct \|\| 0\) \+ \(mb\.spdAdd \|\| 0\) \+ pb\.spdPct \+ \(zs\.movePct \|\| 0\) \+ petSpdPct; \/\/ v3704 additive sources; v3821/);
+  assert.match(index, /passive: pb\.spdPct \|\| 0, pet: petSpdPct, \/\/ v3821/);
+  assert.match(index, /\['寵物', b\.pet\]/);
+  // Old display-only single-bonus lines are gone.
+  assert.ok(!index.includes("else if (pid === 'star_fairy') petMpPct +="));
+  assert.ok(!index.includes("else if (pid === 'thunder_fox') petAtkPct +="));
+  assert.ok(!index.includes("else if (pid === 'shadow_fox') petAtkPct +="));
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3821);
+  assert.match(cl.entries.find(e => e.version === 3821).items.join(' '), /米拉/);
+});
