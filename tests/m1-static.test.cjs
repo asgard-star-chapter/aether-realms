@@ -5353,3 +5353,25 @@ test('pet roster sanitize + supply clamp + potion integer (v3817)', () => {
   assert.ok(cl.latestVersion >= 3817);
   assert.match(cl.entries.find(e => e.version === 3817).items.join(' '), /去重/);
 });
+
+test('F1-F8 customizable skill hotkeys (v3818)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3818);
+  // Eight slots, defaults F1-F4 skills + magic/pet/potions, invalid -> empty.
+  assert.match(index, /const FKEY_DEFAULTS = \['skill0','skill1','skill2','skill3','magic','pet','potHp','potMp'\];/);
+  assert.match(index, /function fkeySlots\(\) \{/);
+  assert.match(index, /\[0,1,2,3,4,5,6,7\]\.map\(i => HOTBAR_ACTIONS\.includes\(player\.fkeys\[i\]\) \? player\.fkeys\[i\] : 'empty'\)/);
+  // Runner dispatches the same action set as the 5-8 hotbar.
+  const run = index.slice(index.indexOf('function runFkey('), index.indexOf('function renderHotBar()'));
+  for (const s of ["a.startsWith('skill')", "usePotion('hp')", "usePotion('mp')", 'castPetSkill(false)', 'castMagicSkill(bestM)', 'openHotbarModal()']) assert.ok(run.includes(s), s);
+  // Keydown: F1-F8 only, preventDefault, behind existing modal/typing guards.
+  assert.match(index, /else if \(\/\^F\[1-8\]\$\/\.test\(e\.code\)\) \{ e\.preventDefault\(\); runFkey\(Number\(e\.code\.slice\(1\)\) - 1\); \}/);
+  // Settings modal rows + click handler persist the binding.
+  assert.match(index, /data-fkey="\$\{i\}:\$\{x\}"/);
+  assert.match(index, /player\.fkeys\[Number\(i\)\] = x;/);
+  // Persisted in save, restored on load with defaults for old saves.
+  assert.match(index, /fkeys: fkeySlots\(\)\.slice\(\), \/\/ v3818/);
+  assert.match(index, /player\.fkeys = Array\.isArray\(data\.fkeys\) \? data\.fkeys\.slice\(0, 8\) : FKEY_DEFAULTS\.slice\(\);/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3818);
+  assert.match(cl.entries.find(e => e.version === 3818).items.join(' '), /F1–F8/);
+});
