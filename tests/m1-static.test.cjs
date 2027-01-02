@@ -5512,3 +5512,24 @@ test('regular heal/mp skill amounts scale with skill level (v3826)', () => {
   assert.ok(cl.latestVersion >= 3826);
   assert.match(cl.entries.find(e => e.version === 3826).items.join(' '), /治療/);
 });
+
+test('buff/control durations only extend, never shorten (v3827)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3827);
+  // Pet/zodiac/AI/high-tier sources already used Math.max; early regular
+  // skills assigned directly, truncating longer running buffs/control.
+  assert.match(index, /player\.buffGale = Math\.max\(player\.buffGale \|\| 0, 8\); player\.buffAtk = Math\.max\(player\.buffAtk \|\| 0, 7\); \/\/ v3827/);
+  assert.match(index, /player\.buffAtk = Math\.max\(player\.buffAtk \|\| 0, 9\); player\.buffShield = Math\.max\(player\.buffShield \|\| 0, 7\); \/\/ v3827/);
+  assert.match(index, /if \(sk\.id === 'cry'\) player\.buffAtk = Math\.max\(player\.buffAtk \|\| 0, 8\); \/\/ v3827/);
+  assert.match(index, /if \(sk\.id === 'starheal'\) player\.buffShield = Math\.max\(player\.buffShield \|\| 0, 6\); \/\/ v3827/);
+  assert.match(index, /if \(sk\.id === 'serenade'\) player\.buffShield = Math\.max\(player\.buffShield \|\| 0, 6\); \/\/ v3827/);
+  assert.match(index, /m\.stun = Math\.max\(m\.stun \|\| 0, 1\.2\); \} \}\); \/\/ v3827 control only extends/);
+  assert.match(index, /m\.slow = Math\.max\(m\.slow \|\| 0, 2\.8\); \} \}\); \/\/ v3827/);
+  assert.match(index, /m\.slow = Math\.max\(m\.slow \|\| 0, 3\.0\); \} \}\); \/\/ v3827/);
+  assert.match(index, /if \(!m\.isBoss && sk\.lv >= 50\) m\.stun = Math\.max\(m\.stun \|\| 0, 1\.2\); \/\/ v3827/);
+  // No bare numeric buff/stun/slow assignment remains (auto-buff is guarded <=0).
+  assert.ok(!/player\.buff(Atk|Gale|Shield) = \d/.test(index.replace(/buffAtk = 8; spawnFloat\(player\.gx, player\.gy - 0\.4, '✨ 自動增益'/, '')));
+  assert.ok(!/m\.(stun|slow) = \d/.test(index));
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3827);
+  assert.match(cl.entries.find(e => e.version === 3827).items.join(' '), /只會延長/);
+});
