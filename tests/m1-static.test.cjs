@@ -5468,3 +5468,16 @@ test('forest_sprite basic-attack heal proc applies like lumi (v3823)', () => {
   assert.ok(cl.latestVersion >= 3823);
   assert.match(cl.entries.find(e => e.version === 3823).items.join(' '), /艾露/);
 });
+
+test('gemini/libra zodiac proc online parity (v3824)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3824);
+  // Both single-target procs now queue the hit and clamp online hp at 1,
+  // like aries/leo/scorpio and sagittarius/aquarius already did.
+  assert.match(index, /const b = Math\.round\(baseD \* 0\.72\);\s+if \(mmoStatus === 'online' && !targetMob\._localOnly\) \{ targetMob\.hp = Math\.max\(1, targetMob\.hp - b\); queueMobHit\(targetMob\.uid, b, false\); \} else targetMob\.hp -= b; targetMob\.hurtFlash = 0\.12; \/\/ v3824 gemini/);
+  assert.match(index, /const b = Math\.round\(baseD \* 0\.65\);\s+if \(mmoStatus === 'online' && !targetMob\._localOnly\) \{ targetMob\.hp = Math\.max\(1, targetMob\.hp - b\); queueMobHit\(targetMob\.uid, b, false\); \} else targetMob\.hp -= b; spawnFloat\(targetMob\.gx, targetMob\.gy - 0\.4, `-\$\{b\}`, pr\.color, 12\); \/\/ v3824 libra/);
+  // No bare local-only targetMob hp subtract remains in the proc function.
+  assert.ok(!/^\s+targetMob\.hp -= b;/m.test(index));
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3824);
+  assert.match(cl.entries.find(e => e.version === 3824).items.join(' '), /幻影雙擊/);
+});
