@@ -81,6 +81,12 @@ function assertSafeWrite(previous, incoming, expectedUpdatedAt, goldAllowance) {
       // enhancement caps at +15; clamp abnormal saves instead of
       // letting ilv inflate the stat cap or plus inflate multipliers.
       if (it.lv !== undefined) it.lv = Math.max(1, Math.min(250, Math.floor(Number(it.lv) || 1)));
+      else if (it.level === undefined) { // v3822 legacy generated items have no lv and were capped at 105; estimate from creation price and persist
+        const _mult = { common: 1, fine: 1.35, uncommon: 1.35, rare: 1.75, epic: 1.9, legend: 2.35, mythic: 2.8 }[it.rarity] || 1;
+        const _enh = Math.max(0, Math.min(15, Math.floor(Number(it.enh || it.plus) || 0)));
+        const _price = Number(it.price) || 0;
+        if (_price > 0) it.lv = Math.max(1, Math.min(250, Math.round(((_price / (_mult * Math.pow(1.18, _enh))) - 28) / 16)));
+      }
       if (it.level !== undefined) it.level = Math.max(1, Math.min(250, Math.floor(Number(it.level) || 1)));
       for (const k of ['enh', 'plus', 'enhance']) {
         if (it[k] !== undefined) it[k] = Math.max(0, Math.min(15, Math.floor(Number(it[k]) || 0)));
