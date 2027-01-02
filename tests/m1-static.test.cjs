@@ -5808,3 +5808,30 @@ test('auction mine + leaderboard offline + zodiac pity parity (v3841)', () => {
   assert.ok(cl.latestVersion >= 3841);
   assert.match(cl.entries.find(e => e.version === 3841).items.join(' '), /我的上架/);
 });
+
+test('effective skill cd + tower preview + weakness + explore/pity/streak parity (v3842)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3842);
+  // Skill book shows effective cooldown with the casting formula, both tabs.
+  assert.match(index, /const effCd = \(sk\) => Number\(\(sk\.cd \* \(1 - _cdr\)\)\.toFixed\(1\)\); \/\/ v3842/);
+  assert.ok(index.includes('冷卻 ${effCd(sk)}s${_cdr > 0 ? `（基礎 ${sk.cd}s）` : \'\'}・威力加成'), 'regular cd display not effective');
+  assert.ok(index.includes('冷卻 ${effCd(sk)}s${_cdr > 0 ? `（基礎 ${sk.cd}s）` : \'\'}・倍率'), 'ultimate cd display missing');
+  assert.match(index, /magicCds\[sk\.id\] = sk\.cd \* \(1 - d\.cdr\);/);
+  assert.match(index, /player\.skillCds\[idx\] = sk\.cd \* \(1 - d\.cdr\);/);
+  // Tower preview uses the new-best rule (30% + no shards on re-clear).
+  assert.match(index, /const _nextNew = next > \(t\.best \|\| 0\); \/\/ v3842/);
+  assert.ok(index.includes('清層獎勵 ${_nextGold.toLocaleString()}G / ${_nextFaith} 信仰${_nextNew && next % 5 === 0'), 'tower preview not parity');
+  assert.ok(index.includes('首次攻克每 5 層寶石碎片 ×3，已攻克樓層獎勵 30%'), 'tower shard rule missing');
+  assert.match(index, /const gold = Math\.round\(\(300 \+ f \* 120\) \* \(isNewBest \? 1 : 0\.3\)\);/);
+  // Weakness handbook: no 30-kind slice, names not raw ids.
+  assert.ok(!index.includes('kinds.slice(0, 30)'), 'weakness 30-slice remains');
+  assert.ok(index.includes('${(MONSTER_TYPES[id] && MONSTER_TYPES[id].name) || id}'), 'weakness raw id remains');
+  // Explore claim counts the same non-hidden set the panel displays.
+  assert.ok(index.includes('player.visitedMaps.filter(id => MAPS[id] && !MAPS[id].hidden).length < t.need) return; // v3842'), 'explore claim not parity');
+  assert.ok(!index.includes('player.visitedMaps.length < t.need'), 'explore length claim remains');
+  // Pity/streak handlers re-check the displayed target before paying.
+  assert.ok(index.includes("(ensureLife().enhance || 0) < t) return; /* v3842"), 'pity guard missing');
+  assert.ok(index.includes("((player.checkIn && player.checkIn.total) || 0) < t) return; /* v3842"), 'streak guard missing');
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3842);
+  assert.match(cl.entries.find(e => e.version === 3842).items.join(' '), /弱點手冊/);
+});
