@@ -5662,3 +5662,23 @@ test('side quest reward text matches grant (v3834)', () => {
   assert.ok(cl.latestVersion >= 3834);
   assert.match(cl.entries.find(e => e.version === 3834).items.join(' '), /信仰/);
 });
+
+test('auto-sell/check-in fold toast equals credit + Lyra desc (v3835)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3835);
+  // No toast may interpolate raw item price / nonexistent sell field.
+  assert.ok(!index.includes('+${dr.item.price}G'), 'raw price toast remains');
+  assert.ok(!index.includes('it.sell || 100'), 'check-in it.sell remains');
+  // Credit and toast share one computed variable at each patched site.
+  assert.match(index, /const _sellGold = sellPriceOf\(dr\.item\) \|\| derivedItemPrice\(dr\.item\); \/\/ v3835[\s\S]{0,120}player\.gold = safeGold\(\) \+ _sellGold;[\s\S]{0,260}\+\$\{_sellGold\}G/);
+  assert.match(index, /const _soldGold = sellPriceOf\(sold\) \|\| derivedItemPrice\(sold\); \/\/ v3835[\s\S]{0,120}player\.gold = safeGold\(\) \+ _soldGold;[\s\S]{0,200}\+\$\{_soldGold\}G/);
+  assert.match(index, /const _foldGold = Math\.max\(50, sellPriceOf\(it\) \|\| derivedItemPrice\(it\)\); \/\/ v3835[\s\S]{0,80}player\.gold \+= _foldGold;[\s\S]{0,160}\+\$\{_foldGold\.toLocaleString\(\)\}G/);
+  // generateItem indeed stamps price (the field sellPriceOf reads).
+  assert.match(index, /price: Math\.round\(\(28 \+ lv \* 16\) \* rar\.mult\)/);
+  // Lyra desc matches the shared healer magnitude (12% / 5s), heal unchanged.
+  assert.ok(index.includes("desc: '音波輸出並每 5 秒為隊長回復 12% 最大生命值。'"));
+  assert.ok(!index.includes("desc: '音波輸出並定時為隊長回復 10%"));
+  assert.match(index, /const heal = Math\.max\(12, Math\.round\(player\.maxHp \* 0\.12 \* aiTierMult\(idx\)\)\);/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3835);
+  assert.match(cl.entries.find(e => e.version === 3835).items.join(' '), /自動售出/);
+});
