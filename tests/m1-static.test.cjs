@@ -5723,3 +5723,21 @@ test('bestiary capped stats + pet-snack desc + check-in toast (v3837)', () => {
   assert.ok(cl.latestVersion >= 3837);
   assert.match(cl.entries.find(e => e.version === 3837).items.join(' '), /怪物圖鑑/);
 });
+
+test('recommended stat pri + world-event desc parity (v3838)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3838);
+  // pri mirrors getDerivedStats primary: mage/cleric INT, ranger DEX, rest STR.
+  assert.match(index, /const pri = \(player\.classId === 'mage' \|\| player\.classId === 'cleric'\) \? \['int', 'vit'\] : player\.classId === 'ranger' \? \['dex', 'vit'\] : \['str', 'vit'\]; \/\/ v3838/);
+  assert.ok(!index.includes("player.classId === 'vanguard' ? ['str', 'vit']"), 'old INT-default pri remains');
+  // Attack formula itself unchanged (the source pri mirrors).
+  assert.match(index, /const isMag = player\.classId === 'mage' \|\| player\.classId === 'cleric';\s+const isDex = player\.classId === 'ranger';\s+let atk = \(isMag \? intel \* 2\.6 \+ str \* 0\.5 : isDex \? dex \* 2\.2 \+ str \* 1\.1 : str \* 2\.4 \+ dex \* 0\.6\)/);
+  // World-event desc must not promise unimplemented window bonuses.
+  for (const bad of ['信仰獎勵加倍', '討伐獎勵提升', '信仰靜靜累積']) assert.ok(!index.includes(bad), bad + ' remains');
+  assert.ok(index.includes("desc:'晨光灑落，冒險者齊聚廣場'"));
+  assert.ok(index.includes("desc:'月光照耀大地，夜色寧靜'"));
+  // Claim handler reward unchanged: fixed 1500G + 80 faith, starfall +2 shards.
+  assert.match(index, /player\.gold \+= 1500; player\.faithPts \+= 80;\s+if \(cur\.ev\.id === 'starfall'\) player\.gemShards = \(Number\(player\.gemShards\) \|\| 0\) \+ 2;/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3838);
+  assert.match(cl.entries.find(e => e.version === 3838).items.join(' '), /推薦配點/);
+});
