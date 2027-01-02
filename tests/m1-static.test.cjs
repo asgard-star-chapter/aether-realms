@@ -5481,3 +5481,16 @@ test('gemini/libra zodiac proc online parity (v3824)', () => {
   assert.ok(cl.latestVersion >= 3824);
   assert.match(cl.entries.find(e => e.version === 3824).items.join(' '), /幻影雙擊/);
 });
+
+test('gear-score detail legacy lv parity (v3825)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3825);
+  // Detail must use itemLevelOf like calcGearScore, not item.lv||1, so
+  // legacy items show their estimated base level and detail total matches
+  // bag score / leaderboard gearScore.
+  assert.match(index, /const lv = itemLevelOf\(item\); \/\/ v3825 detail lv parity/);
+  assert.ok(!index.includes('const lv = Math.max(1, Number(item.lv) || 1);'));
+  assert.match(index, /const lv = itemLevelOf\(item\); \/\/ v3822/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3825);
+  assert.match(cl.entries.find(e => e.version === 3825).items.join(' '), /評分細項/);
+});
