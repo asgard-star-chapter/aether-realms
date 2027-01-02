@@ -5389,3 +5389,18 @@ test('skill4/skill5 bindable + F1-F6 defaults (v3819)', () => {
   assert.ok(cl.latestVersion >= 3819);
   assert.match(cl.entries.find(e => e.version === 3819).items.join(' '), /第 5、6 招/);
 });
+
+test('guardian regen magnitude applies (v3820)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3820);
+  // Regen value scales the rate (Luna 1 -> 2.5%/s unchanged, Gaia 2 -> 5%/s), capped.
+  assert.match(index, /const _guardianRegenRate = Math\.min\(0\.08, 0\.025 \* Math\.max\(0, g\.regen \|\| 0\)\); \/\/ v3820/);
+  assert.match(index, /const r = map\.safe \? 0\.14 : _guardianRegenRate; \/\/ v3820 safe-map rate unchanged/);
+  // The old boolean-only flat rate is gone.
+  assert.ok(!index.includes('const r = map.safe ? 0.14 : 0.025;'));
+  // Source values that must differ: Luna regen 1, Gaia regen 2.
+  assert.match(index, /luna: \{[^}]*buff: \{ mpPct: 0\.3, cdr: 0\.15, regen: 1 \}/);
+  assert.match(index, /gaia: \{[^}]*buff: \{ hpPct: 0\.35, regen: 2 \}/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3820);
+  assert.match(cl.entries.find(e => e.version === 3820).items.join(' '), /蓋亞/);
+});
