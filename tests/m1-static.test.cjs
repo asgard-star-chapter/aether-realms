@@ -5453,3 +5453,18 @@ test('item lv stamp + legacy estimate: gear no longer capped at 105 (v3822)', ()
   assert.ok(cl.latestVersion >= 3822);
   assert.match(cl.entries.find(e => e.version === 3822).items.join(' '), /裝備等級/);
 });
+
+test('forest_sprite basic-attack heal proc applies like lumi (v3823)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3823);
+  // buffText promise: both lumi and forest_sprite say 攻擊回復HP.
+  assert.equal((index.match(/攻擊回復HP/g) || []).length >= 2, true);
+  // Mechanism: basic-attack heal proc covers forest_sprite, same 45% / formula.
+  assert.match(index, /if \(\(player\.activePet === 'lumi' \|\| player\.activePet === 'forest_sprite'\) && player\.hp < player\.maxHp && Math\.random\(\) < 0\.45\) \{ \/\/ v3823/);
+  assert.match(index, /const h = Math\.round\(player\.maxHp \* \(0\.04 \+ pLv \* 0\.006\)\);/);
+  // Old lumi-only proc is gone; penguin slow/mp branch unchanged.
+  assert.ok(!index.includes("if (player.activePet === 'lumi' && player.hp"));
+  assert.match(index, /else if \(player\.activePet === 'penguin'\) \{/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3823);
+  assert.match(cl.entries.find(e => e.version === 3823).items.join(' '), /艾露/);
+});
