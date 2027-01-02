@@ -5494,3 +5494,21 @@ test('gear-score detail legacy lv parity (v3825)', () => {
   assert.ok(cl.latestVersion >= 3825);
   assert.match(cl.entries.find(e => e.version === 3825).items.join(' '), /評分細項/);
 });
+
+test('regular heal/mp skill amounts scale with skill level (v3826)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3826);
+  // Magic book promises 每級威力 +15% for regular skills; damage used skMult
+  // but heal/mp-restore amounts were fixed % (heal-only skills gained 0).
+  assert.match(index, /const sh = Math\.round\(player\.maxHp \* 0\.22 \* skMult\); \/\/ v3826/);
+  assert.match(index, /const lh = Math\.round\(player\.maxHp \* 0\.32 \* skMult\); \/\/ v3826/);
+  assert.match(index, /const pct = \(sk\.id === 'cry' \? 0\.25 : sk\.id === 'starheal' \? 0\.45 : 0\.55\) \* skMult; \/\/ v3826/);
+  assert.match(index, /const h = Math\.round\(player\.maxHp \* 0\.30 \* skMult\); \/\/ v3826/);
+  assert.match(index, /const pct = \(sk\.id === 'ygg_dew' \? 0\.48 : 0\.38\) \* skMult; \/\/ v3826/);
+  assert.match(index, /player\.maxMp \* 0\.35 \* skMult\)\); \/\/ v3826/);
+  assert.match(index, /const hAmt = Math\.round\(d\.maxHp \* 0\.22 \* skMult\); \/\/ v3826/);
+  assert.match(index, /const hAmt = Math\.round\(d\.maxHp \* healPct \* skMult\); \/\/ v3826/);
+  assert.match(index, /\? 0\.38 : 0\.14\) \* skMult\); \/\/ v3826/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3826);
+  assert.match(cl.entries.find(e => e.version === 3826).items.join(' '), /治療/);
+});
