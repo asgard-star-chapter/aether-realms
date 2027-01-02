@@ -5637,3 +5637,28 @@ test('heal/mp floats show actual credited amount (v3833)', () => {
   assert.ok(cl.latestVersion >= 3833);
   assert.match(cl.entries.find(e => e.version === 3833).items.join(' '), /實際回復量/);
 });
+
+test('side quest reward text matches grant (v3834)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3834);
+  // Every static side quest rewardText lists its gold AND faith (potions extra).
+  const start = index.indexOf('const SIDE_QUESTS');
+  const block = index.slice(start, index.indexOf('];', start));
+  const rows = [...block.matchAll(/rewardGold: (\d+), rewardFaith: (\d+), rewardText: '([^']+)'/g)];
+  assert.ok(rows.length >= 18, 'static side quests: ' + rows.length);
+  for (const m of rows) {
+    assert.ok(m[3].includes(m[1] + 'G') && m[3].includes(m[2] + ' 信仰'), 'rewardText omits grant: ' + m[3]);
+  }
+  assert.ok(index.includes("rewardText: '150G + 15 信仰點 + 生命藥水×4'"));
+  assert.ok(index.includes("rewardText: '180G + 20 信仰點 + 魔力藥水×4'"));
+  // Claim-all toast reports the potions it grants.
+  assert.match(index, /totalPotHp \+= 4/);
+  assert.match(index, /totalPotMp \+= 4/);
+  assert.match(index, /生命藥水×\$\{totalPotHp\}/);
+  assert.match(index, /魔力藥水×\$\{totalPotMp\}/);
+  // Grant amounts unchanged (display-only fix).
+  assert.match(index, /if \(sq\.id === 'sq_kills'\) \{ player\.potHp \+= 4;/);
+  assert.match(index, /if \(sq\.id === 'sq_equip'\) \{ player\.potMp \+= 4;/);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3834);
+  assert.match(cl.entries.find(e => e.version === 3834).items.join(' '), /信仰/);
+});
