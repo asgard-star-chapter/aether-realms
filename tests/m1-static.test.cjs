@@ -5428,3 +5428,28 @@ test('pet second bonuses apply: star_fairy cdr / thunder_fox spd / shadow_fox cr
   assert.ok(cl.latestVersion >= 3821);
   assert.match(cl.entries.find(e => e.version === 3821).items.join(' '), /米拉/);
 });
+
+test('item lv stamp + legacy estimate: gear no longer capped at 105 (v3822)', () => {
+  const appV = Number(index.match(/APP_RES_VERSION = (\d+)/)[1]); assert.ok(appV >= 3822);
+  // Creation stamps lv on every item source.
+  assert.match(index, /uid: nextUid\+\+, slot, rarity: rKey, lv: Math\.max\(1, Math\.min\(250/);
+  assert.match(index, /rarity: 'legend', lv: req\.lv, \/\/ v3822/);
+  assert.match(index, /rarity: 'legend', lv, \/\/ v3822/);
+  assert.match(index, /lv: info\.reqLv, price: it\.sell \|\| 0/);
+  // Client estimator + gear score/display use it.
+  assert.match(index, /function itemLevelOf\(it\)/);
+  assert.match(index, /const lv = itemLevelOf\(item\); \/\/ v3822/);
+  assert.match(index, /基礎Lv\.\$\{d\.lv \|\| 1\}/);
+  // Server PK profile estimates legacy lv too.
+  assert.match(server, /legacy items: estimate from creation price/);
+  // Functional: legacy Lv.100 legend weapon (price 3826, atk 954) survives
+  // save-protection unclamped and gets lv estimated+persisted as 100.
+  const { assertSafeWrite } = require(path.join(root, 'save-protection.js'));
+  const save = { characters: [{ name: 'T', lv: 100, inventory: [{ uid: 1, slot: 'weapon', rarity: 'legend', price: 3826, atk: 954, def: 0, hp: 0, mp: 0 }], equip: {} }] };
+  assertSafeWrite(null, save, null);
+  assert.equal(save.characters[0].inventory[0].lv, 100);
+  assert.equal(save.characters[0].inventory[0].atk, 954);
+  const cl = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json'), 'utf8'));
+  assert.ok(cl.latestVersion >= 3822);
+  assert.match(cl.entries.find(e => e.version === 3822).items.join(' '), /裝備等級/);
+});

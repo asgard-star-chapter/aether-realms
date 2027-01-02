@@ -503,7 +503,13 @@ function pkProfileFromChar(c) {
   const equip = (c && (c.equip || c.equipment)) || {};
   for (const it of Object.values(equip)) {
     if (!it || typeof it !== 'object') continue;
-    const ilv = Math.max(1, Math.min(lv + 15, Math.round(Number(it.lv || it.level) || 1)));
+    let _ilvRaw = Math.round(Number(it.lv || it.level) || 0); // v3822 legacy items: estimate from creation price like save-protection
+    if (!_ilvRaw && Number(it.price) > 0) {
+      const _mult = { common: 1, fine: 1.35, uncommon: 1.35, rare: 1.75, epic: 1.9, legend: 2.35, mythic: 2.8 }[it.rarity] || 1;
+      const _enh = Math.max(0, Math.min(15, Math.floor(Number(it.enh || it.plus) || 0)));
+      _ilvRaw = Math.round(((Number(it.price) / (_mult * Math.pow(1.18, _enh))) - 28) / 16);
+    }
+    const ilv = Math.max(1, Math.min(lv + 15, _ilvRaw || 1));
     const cap = 100 + ilv * ilv * 5;
     eqAtk += num(it.atk, 0, cap); eqDef += num(it.def, 0, cap);
     eqCrit += num(it.crit, 0, 0.25);
